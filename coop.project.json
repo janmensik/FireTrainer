@@ -1,0 +1,125 @@
+{
+  "name": "FireTrainer_coop",
+  "tree": {
+    "$className": "DataModel",
+    "Workspace": {
+      "$className": "Workspace",
+      "Baseplate": {
+        "$className": "Part",
+        "$properties": {
+          "Anchored": true,
+          "Locked": true,
+          "Size": [
+            512,
+            4,
+            512
+          ],
+          "CFrame": [
+            0,
+            -2,
+            0,
+            1,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            1
+          ],
+          "Color": [
+            0.32,
+            0.42,
+            0.28
+          ],
+          "Material": "Grass"
+        }
+      },
+      "SpawnLocation": {
+        "$className": "SpawnLocation",
+        "$properties": {
+          "Anchored": true,
+          "Neutral": true,
+          "Duration": 0,
+          "Size": [
+            8,
+            1,
+            8
+          ],
+          "CFrame": [
+            -23,
+            0.5,
+            26,
+            1,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            1
+          ],
+          "Color": [
+            0.51,
+            0.53,
+            0.57
+          ],
+          "Material": "Concrete"
+        }
+      }
+    },
+    "Lighting": {
+      "$className": "Lighting",
+      "$properties": {
+        "Technology": "ShadowMap",
+        "GlobalShadows": true,
+        "Brightness": 2.6,
+        "Ambient": [
+          0.36,
+          0.37,
+          0.4
+        ],
+        "OutdoorAmbient": [
+          0.47,
+          0.49,
+          0.53
+        ],
+        "EnvironmentDiffuseScale": 0.6,
+        "EnvironmentSpecularScale": 0.7,
+        "ClockTime": 14.5,
+        "ShadowSoftness": 0.25
+      }
+    },
+    "ReplicatedStorage": {
+      "Shared": {
+        "$path": "src/shared"
+      },
+      "TestPlan": {
+        "$className": "StringValue",
+        "$properties": {
+          "Value": "FOTO HADICE PROVOZ"
+        }
+      }
+    },
+    "ServerScriptService": {
+      "Server": {
+        "$path": "src/server"
+      },
+      "AutoTest": {
+        "$path": "tests/AutoTest.server.luau"
+      }
+    },
+    "StarterPlayer": {
+      "StarterPlayerScripts": {
+        "Client": {
+          "$path": "src/client"
+        },
+        "AutoTest": {
+          "$path": "tests/CoopTest.client.luau"
+        }
+      }
+    }
+  }
+}

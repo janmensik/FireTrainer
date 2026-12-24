@@ -1,5 +1,5 @@
 --!strict
--- Správa nebezpečí na místě zásahu: IDP/SCBA, sálavé teplo, LPG/EV, backdraft v garáži a AI provoz
+-- Správa nebezpečí na místě zásahu: IDP/SCBA, sálavé teplo, LPG/EV a backdraft v garáži
 
 local Workspace = game:GetService("Workspace")
 local Players = game:GetService("Players")
@@ -283,30 +283,9 @@ end
 
 function HazardService.Init()
 	local accum = 0.0
-	local trafficTimer = 0.0
 
 	RunService.Heartbeat:Connect(function(dt)
 		accum += dt
-		trafficTimer += dt
-
-		if trafficTimer >= Config.Tactics.TRAFFIC_INTERVAL then
-			trafficTimer = 0.0
-			-- Zkontrolujeme, zda je silniční scéna a zda jsou postaveny kužely
-			local active = Workspace:FindFirstChild("ActiveScenario")
-			if active and active:FindFirstChild("RoadSurface") then
-				local cones = #CollectionService:GetTagged("SafetyPerimeter")
-				if cones < Config.Tactics.CONE_MIN_COUNT then
-					-- Pokud některý hráč stojí na vozovce, upozorníme na provoz
-					for _, p in ipairs(Players:GetPlayers()) do
-						local hrp = p.Character and p.Character.PrimaryPart
-						if hrp and math.abs(hrp.Position.X) < 13 then
-							InstructorService.TriggerRule("NO_PERIMETER_CONES", p)
-						end
-					end
-				end
-			end
-		end
-
 		if accum < 0.5 then
 			return
 		end

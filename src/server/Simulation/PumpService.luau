@@ -146,17 +146,25 @@ function PumpService.Init()
 			InstructorService.TriggerRule("PUMP_OVERPRESSURE")
 		end
 
-		local burstOccurred = false
+		local hosesChanged = false
+		-- Naplnění nebo vyprázdnění hadice změní její tloušťku
+		for hoseId, hose in pairs(hoses) do
+			local state = res.ByHose[hoseId]
+			local pressure = if state then state.PressureBar else 0
+			if (pressure > 1) ~= (hose.Pressure > 1) then
+				hosesChanged = true
+			end
+			hose.Pressure = pressure
+			hose.Flow = if state then state.FlowLpm else 0
+		end
 		for hoseId, hState in pairs(res.ByHose) do
 			local hose = hoses[hoseId]
 			if hose then
-				hose.Pressure = hState.PressureBar
-				hose.Flow = hState.FlowLpm
 				if not hose.Burst and hState.PressureBar > Config.Water.PRESSURE.BURST_THRESHOLD then
 					overpressureTimers[hoseId] = (overpressureTimers[hoseId] or 0) + stepDt
 					if overpressureTimers[hoseId] >= Config.Water.PRESSURE.BURST_TIME_SEC then
 						hose.Burst = true
-						burstOccurred = true
+						hosesChanged = true
 						InstructorService.TriggerRule("HOSE_BURST")
 					end
 				else
@@ -165,7 +173,7 @@ function PumpService.Init()
 			end
 		end
 
-		if burstOccurred then
+		if hosesChanged then
 			HoseService.BroadcastHoses()
 		end
 	end)

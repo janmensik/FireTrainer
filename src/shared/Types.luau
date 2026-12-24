@@ -20,8 +20,10 @@ export type HoseRecord = {
 	EndSocketId: string?, -- nil pokud je hadice nesena nebo položena volně
 	CarrierUserId: number?,
 	ControlPoints: { Vector3 },
-	MaxLength: number,
-	CurrentLength: number,
+	Sections: number, -- počet spojených hadic, každá má 20 m
+	Joints: { number }, -- vzdálenosti spojek mezi hadicemi od začátku (studs po trase)
+	MaxLength: number, -- studs
+	CurrentLength: number, -- studs, natažená část
 	Pressure: number,
 	Flow: number,
 	Burst: boolean,

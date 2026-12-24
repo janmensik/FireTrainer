@@ -46,10 +46,14 @@ Každý spuštěný scénář je zabalen do jednoho kontejneru `Workspace.Active
 * **Vítr (`ActiveScenario` atributy):**
   * `WindDirection` (`Vector3`, jednotkový horizontální vektor směru větru)
   * `WindSpeed` (`number`, m/s, výchozí `3.0–8.0`)
-* **Jízdní pruhy AI provozu (pouze silniční scéna):**
-  * `TrafficWaypoint` díly s atributy `LaneId` a `Order`.
-* **Zóna bezpečnosti:**
-  * Položené kužely (`DeployedCone`) a vytyčovací páska (`DeployedTape`) s tagem `SafetyPerimeter`.
+* **Měřítko:** `Config.STUDS_PER_METER = 2.8` (postava 1,8 m, auto 4,6 m). Jedna hadice B i C má 20 m = 56 studs.
+* **Provoz (`TrafficService`, `ReplicatedStorage.Traffic`):**
+  * Každé auto je `Configuration` s atributy `Dir`, `X`, `Z`, `V`, `Braking`, `Horn`, `Skid`, `Model`; modely posouvá klient (`TrafficController`) z předloh v `ReplicatedStorage.TrafficCars`.
+  * Jezdí se vpravo: pruh +X vede k -Z. U elektromobilu zabírá pravý pruh nabíjecí stání, jezdí jen protisměr.
+  * Atributy složky: `Enabled` (vypne provoz), `ClosedPlus` / `ClosedMinus` (směr uzavřen).
+* **Uzavření místa (`PerimeterService`):**
+  * Kužely (`DeployedCone`) a sloupky pásky (`TapePost`) mají tag `SafetyPerimeter`; samotná páska je `DeployedTape`.
+  * Směr je uzavřený, když před místem zásahu stojí v jeho polovině vozovky aspoň 2 kužely nebo sloupky. Kus se sebere klávesou F.
 
 ### 2.2 Hořící vozidlo (`ScenarioCar` – varianty `ICE`, `LPG`, `EV`)
 * **Atributy na modelu:**
@@ -111,6 +115,10 @@ Jakýkoli port, ke kterému lze připojit hadici B, hadici C nebo proudnici, mus
 | `ConnectedHoseId` | `string` | ID připojené hadice nebo `""`, pokud je port volný. |
 | `HasNozzle` | `boolean` | `true`, pokud je na konec připojena proudnice. |
 
+**Hadice (`HoseService`):** vedení má `Sections` spojených hadic po 20 m (nejvýš 5) a `Joints` s polohou spojek. Volný konec na zemi je `HOSE_END_n`: s hadicí stejného typu v ruce se připojí další, bez ní se konec zvedne, na konec C se nasadí proudnice. Když hasič s hadicí padne nebo odejde ze hry, konec zůstane ležet a jde použít.
+
+**Rozdělovač (`DistributorBuilder`):** hliníkový odlitek B-CBC, vstup `_IN` na +Z, výstupy `_L`, `_M`, `_R` na -Z. Páka podél výstupu = otevřeno, napříč = zavřeno.
+
 ### 3.2 Nástroje (`Tool` generované přes `EquipmentService`)
 Všechny nástroje se vytvářejí programově (nebo klonováním z předlohy se standardním `Handle` orientovaným dopředu `-Z`, s `Attachment`em `TipAttachment` na ústí proudnice):
 * `HadiceB` (hadice B75)
@@ -128,6 +136,11 @@ Všechny nástroje se vytvářejí programově (nebo klonováním z předlohy se
     * `BracedByUserId` (`number`, `0` pokud nikdo nejistí, jinak `UserId` hasiče H2/H4 stojícího za střelcem)
 * `Termokamera` (ruční TIC)
 * `Halligan` (ruční páčidlo pro otevírání kapoty, oken, vrat)
-* `Kuzel` (výstražný kužel, stohovatelný po více kusech)
-* `Paska` (vytyčovací páska mezi dva body)
+* `Kuzel` (výstražný kužel; kliknutím na zem se položí další kus)
+* `Paska` (kliknutí postaví sloupek, další nejvýš 24 studs daleko se s ním spojí páskou)
 * `PPV` (přenosný přetlakový ventilátor; po položení na zem model `PlacedPPV` s atributem `FanRunning: boolean` a směrovým kuželem)
+
+---
+
+## 4. Zvuky (`SoundController`)
+Všechna čísla zvuků jsou v tabulce `IDS` na začátku souboru; výměna zvuku znamená změnit jedno číslo. Smyčky (oheň, voda, čerpadlo, dýchání, píšťalka, ventilátor, únik plynu, auta) se řídí atributy ve scéně, jednorázové zvuky změnou atributu.

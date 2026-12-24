@@ -3,6 +3,9 @@ local RS = game:GetService("ReplicatedStorage")
 local f = Instance.new("RemoteFunction")
 f.Name = "AutoTestServer"
 f.Parent = RS
+local event = Instance.new("RemoteEvent")
+event.Name = "TestLog"
+event.Parent = RS
 local FULL = 1e6
 local last = FULL
 f.OnServerInvoke = function(player, cmd, a, b, c)
@@ -25,6 +28,11 @@ f.OnServerInvoke = function(player, cmd, a, b, c)
 		return d
 	elseif cmd == "set" then
 		a:SetAttribute(b, c)
+	end
+	if cmd == "log" then
+		event:FireAllClients(player.Name .. " " .. a)
+	elseif cmd == "kill" then
+		hum.Health = 0
 	end
 	return true
 end

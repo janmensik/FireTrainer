@@ -30,9 +30,16 @@ InstructorRules.Rules = {
 	NO_PERIMETER_CONES = {
 		Id = "NO_PERIMETER_CONES",
 		MlCode = "BŘ ML O.14 / N.10",
-		Message = "Zasahujete v neuzavřené komunikaci bez výstražných kuželů – hrozí střet s provozem!",
+		Message = "Pohybujete se na neuzavřené silnici a přijíždí auto! Před místo zásahu dejte kužely nebo pásku (aspoň 2 kusy v každém směru).",
 		Severity = "Danger",
 		CooldownSec = 16,
+	},
+	TRAFFIC_HIT = {
+		Id = "TRAFFIC_HIT",
+		MlCode = "BŘ ML O.14 / N.10",
+		Message = "Srazilo vás projíždějící auto! Nejdřív zapněte majáky a uzavřete silnici, teprve potom pracujte na vozovce.",
+		Severity = "Danger",
+		CooldownSec = 6,
 	},
 	SMOKE_NO_SCBA = {
 		Id = "SMOKE_NO_SCBA",

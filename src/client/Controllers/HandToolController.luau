@@ -1,5 +1,5 @@
 --!strict
--- Ovládání pokládaných nástrojů (Rozdělovač, Výstražný kužel, Přetlakový ventilátor PPV)
+-- Ovládání pokládaných nástrojů (rozdělovač, kužel, páska, ventilátor PPV)
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -15,6 +15,7 @@ local mouse = player:GetMouse()
 local PLACEABLE: { [string]: boolean } = {
 	Rozdelovac = true,
 	Kuzel = true,
+	Paska = true,
 	PPV = true,
 }
 

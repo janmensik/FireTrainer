@@ -8,6 +8,7 @@ local UserInputService = game:GetService("UserInputService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("Config"))
 local Remotes = require(Shared:WaitForChild("Net"):WaitForChild("Remotes"))
 local Theme = require(script.Parent.Parent:WaitForChild("UI"):WaitForChild("Theme"))
 
@@ -138,8 +139,8 @@ function StagingController.EnterStagingMode()
 		local cf = CFrame.new(hitPos.X, 4.3, hitPos.Z) * CFrame.Angles(0, math.rad(yawDeg), 0)
 		ghost:PivotTo(cf)
 
-		local dist = (Vector3.new(hitPos.X, 0, hitPos.Z) - getFireOrigin()).Magnitude
-		local safeColor = if dist >= 10 then Color3.fromRGB(45, 200, 110) else Color3.fromRGB(220, 60, 50)
+		local dist = (Vector3.new(hitPos.X, 0, hitPos.Z) - getFireOrigin()).Magnitude / Config.STUDS_PER_METER
+		local safeColor = if dist >= Config.Tactics.CAS_MIN_SAFE_DISTANCE then Color3.fromRGB(45, 200, 110) else Color3.fromRGB(220, 60, 50)
 		ghost.PrimaryPart.Color = safeColor
 		infoLabel.Text = string.format(
 			"Vzdálenost CAS od požáru: %.1f m (min. 10 m) | Q/E otočení | LMB potvrdit",

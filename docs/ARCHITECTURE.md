@@ -148,8 +148,8 @@ Na rozdíl od jednoduchých proměnných v v1 řeší v2 vodní síť jako **ori
 ### 3.2 `HoseService` + `HoseVisualController` (Walk-and-Lay bez fyzických glitchů)
 * **Proč ne `RopeConstraint`?** V Robloxu `RopeConstraint` mezi dvěma díly nebo s postavou způsobuje škubání, zasekávání o kolize a vypadá jako tenká rovná struna.
 * **Řešení v2:**
-  * Server eviduje pouze logický záznam hadice: `{ Id, Type = "B"|"C", StartSocket, EndSocketOrCarrier, ControlPoints: {Vector3}, MaxLength, CurrentLength, Pressure, Burst }`.
-  * Během nesení hadice (`Carrier = Player`) server vzorkuje pozici hráče každých ~1.5 m do `ControlPoints` (omezuje délku na max. `20 m` na hadici; při natažení na maximum zastaví další prodlužování a upozorní HUDem, že je třeba hadici položit nebo napojit další díl).
+  * Server eviduje pouze logický záznam hadice: `{ Id, Type = "B"|"C", StartSocket, EndSocketOrCarrier, ControlPoints: {Vector3}, Sections, Joints, MaxLength, CurrentLength, Pressure, Burst }`.
+  * Během nesení hadice (`Carrier = Player`) server vzorkuje pozici hráče každých ~2.5 studs do `ControlPoints` (omezuje délku na max. `20 m` na hadici; při natažení na maximum zastaví další prodlužování a upozorní HUDem, že je třeba hadici položit nebo napojit další díl).
   * **Klient** vykresluje hadice lokálně pomocí sítě plynulých `Beam` segmentů (s texturou požární hadice, šířkou měnící se podle tlaku – plochá prázdná hadice vs. kulatá natlakovaná hadice!) ukotvených na terén pomocí lehkého raycastu dolů (`-Y`). Výsledek: **0 fyzikálních kolizí, 0 lagů serveru, realistické ležení hadice po cestě, kudy hasič skutečně šel.**
   * **Pohyb s připojenou proudnicí a odložení:**
     * Když má hráč v ruce `Proudnice` napojenou na koncovku hadice C (`AttachedSocketId`), koncový bod hadice plynule sleduje ruku hasiče až do vyčerpání délky hadice (`20 m` od rozdělovače). Při dosažení maximální délky server jemně omezí další vzdalování hráče od rozdělovače a zobrazí upozornění na napnutou hadici.

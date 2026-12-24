@@ -14,6 +14,8 @@ local ThermalCameraController = require(Controllers:WaitForChild("ThermalCameraC
 local ScbaController = require(Controllers:WaitForChild("ScbaController"))
 local HandToolController = require(Controllers:WaitForChild("HandToolController"))
 local VehicleLightsController = require(Controllers:WaitForChild("VehicleLightsController"))
+local TrafficController = require(Controllers:WaitForChild("TrafficController"))
+local SoundController = require(Controllers:WaitForChild("SoundController"))
 
 ToastController.Init()
 StagingController.Init()
@@ -26,5 +28,7 @@ ThermalCameraController.Init()
 ScbaController.Init()
 HandToolController.Init()
 VehicleLightsController.Init()
+TrafficController.Init()
+SoundController.Init()
 
 print("[Client] FireTrainer v2 úspěšně inicializován.")

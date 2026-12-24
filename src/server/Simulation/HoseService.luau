@@ -10,10 +10,12 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Types = require(Shared:WaitForChild("Types"))
+local Ground = require(Shared:WaitForChild("Ground"))
 local Remotes = require(Shared:WaitForChild("Net"):WaitForChild("Remotes"))
 
 local Core = script.Parent.Parent:WaitForChild("Core")
 local InstructorService = require(Core:WaitForChild("InstructorService"))
+local DistributorBuilder = require(Core:WaitForChild("DistributorBuilder"))
 
 local HoseService = {}
 
@@ -21,6 +23,8 @@ local sockets: { [string]: BasePart } = {}
 local hoses: { [string]: Types.HoseRecord } = {}
 local carryingByPlayer: { [Player]: string } = {} -- HoseId nesené hasičem
 local nextId = 0
+
+local SECTION = Config.Water.HOSE.SECTION_LENGTH
 
 local function allocId(prefix: string): string
 	nextId += 1
@@ -82,10 +86,8 @@ local function createSocketPart(
 	p.Name = name
 	p.Size = Vector3.new(0.75, 0.75, 0.75)
 	p.CFrame = cframe
-	p.Color = if socketKind == "B_Out" or socketKind == "B_In"
-		then Color3.fromRGB(190, 190, 200)
-		else Color3.fromRGB(230, 190, 60)
-	p.Material = Enum.Material.Metal
+	p.Transparency = 1 -- spojku kreslí DistributorBuilder nebo klient na konci hadice
+	p.CanQuery = false
 	p.Anchored = true
 	p.CanCollide = false
 	p.Parent = parent
@@ -104,7 +106,7 @@ local function createSocketPart(
 
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.ActionText = "Připojit / Ventil"
-	prompt.ObjectText = socketId
+	prompt.ObjectText = "Spojka"
 	prompt.HoldDuration = 0.2
 	prompt.MaxActivationDistance = 8
 	prompt.RequiresLineOfSight = false
@@ -134,10 +136,18 @@ local function tightenHose(hose: Types.HoseRecord)
 		table.remove(pts, 2)
 	end
 	hose.CurrentLength = pathLength(pts)
+	-- Za spojkou nesmí být víc než zbývající hadice, před ní také ne
+	for i, at in ipairs(hose.Joints) do
+		local behind = (hose.Sections - i) * SECTION
+		hose.Joints[i] = math.min(i * SECTION, math.max(at, hose.CurrentLength - behind))
+	end
 end
 
-local function notifyTooShort(player: Player)
-	InstructorService.Notify(player, "Hadice", "Hadice je napnutá na maximum. Konec položte (G) a s další hadicí v ruce vedení prodlužte (E).")
+local function notifyTooShort(player: Player, sections: number)
+	InstructorService.Notify(player, "Hadice", string.format(
+		"Vedení je napnuté na celých %.0f m. Konec položte (G), vezměte do ruky další hadici a připojte ji na konec (E).",
+		sections * Config.Water.HOSE.SECTION_METERS
+	))
 end
 
 local function setPromptEnabled(socket: BasePart, enabled: boolean)
@@ -189,7 +199,7 @@ local function followNozzle(player: Player): boolean
 		return false
 	end
 	if not inReach(hose, target) then
-		notifyTooShort(player)
+		notifyTooShort(player, hose.Sections)
 		return false
 	end
 
@@ -212,7 +222,7 @@ local function followNozzle(player: Player): boolean
 	return true
 end
 
--- Položení rozdělovače, PPV nebo kuželu na zem
+-- Položení rozdělovače nebo PPV na zem (kužely a pásku řeší PerimeterService)
 local function handlePlaceEquipment(player: Player, equipKind: string, targetCFrame: CFrame)
 	local char = player.Character
 	if not char or not char.PrimaryPart then
@@ -230,47 +240,33 @@ local function handlePlaceEquipment(player: Player, equipKind: string, targetCFr
 		model.Name = "PlacedDistributor"
 		model:SetAttribute("EquipmentId", distId)
 
-		local baseCF = CFrame.new(targetCFrame.Position.X, 0.35, targetCFrame.Position.Z)
+		local baseCF = CFrame.new(Ground.Snap(targetCFrame.Position) + Vector3.new(0, DistributorBuilder.HEIGHT, 0))
 			* (targetCFrame - targetCFrame.Position)
-
-		local base = Instance.new("Part")
+		local base = Instance.new("Part") -- neviditelná obálka odlitku
 		base.Name = "Base"
-		base.Size = Vector3.new(1.9, 0.55, 1.9)
+		base.Size = Vector3.new(1.6, 0.6, 1.5)
 		base.CFrame = baseCF
-		base.Color = Color3.fromRGB(195, 28, 28)
-		base.Material = Enum.Material.Metal
+		base.Transparency = 1
 		base.Anchored = true
 		base.Parent = model
 		model.PrimaryPart = base
+		local levers = DistributorBuilder.Build(model, baseCF)
 
-		-- Madlo rozdělovače + 3 ventilová kola
-		local handle = Instance.new("Part")
-		handle.Name = "CarryHandle"
-		handle.Size = Vector3.new(1.1, 0.14, 0.2)
-		handle.CFrame = baseCF * CFrame.new(0, 0.55, 0)
-		handle.Color = Color3.fromRGB(35, 38, 42)
-		handle.Material = Enum.Material.Metal
-		handle.Anchored = true
-		handle.CanCollide = false
-		handle.Parent = model
-
-		for _, vx in ipairs({ -0.65, 0, 0.65 }) do
-			local wheel = Instance.new("Part")
-			wheel.Name = "ValveWheel"
-			wheel.Shape = Enum.PartType.Cylinder
-			wheel.Size = Vector3.new(0.14, 0.48, 0.48)
-			wheel.CFrame = baseCF * CFrame.new(vx, 0.42, -0.55) * CFrame.Angles(0, 0, math.rad(90))
-			wheel.Color = Color3.fromRGB(220, 40, 40)
-			wheel.Material = Enum.Material.SmoothPlastic
-			wheel.Anchored = true
-			wheel.CanCollide = false
-			wheel.Parent = model
+		createSocketPart("InletB", baseCF * CFrame.new(0, 0, DistributorBuilder.INLET_Z), model, distId .. "_IN", "B_In", distId, true)
+		for _, o in ipairs(DistributorBuilder.Outlets) do
+			local socket = createSocketPart(
+				"Outlet" .. o.Key,
+				baseCF * o.Offset * CFrame.new(0, 0, -DistributorBuilder.OUTLET_LEN),
+				model,
+				distId .. "_" .. o.Key,
+				if o.Key == "M" then "B_Out" else "C_Out",
+				distId,
+				false
+			)
+			socket:GetAttributeChangedSignal("ValveOpen"):Connect(function()
+				DistributorBuilder.SetLever(levers[o.Key], baseCF, o, socket:GetAttribute("ValveOpen") == true)
+			end)
 		end
-
-		createSocketPart("InletB", baseCF * CFrame.new(0, 0, 1.05), model, distId .. "_IN", "B_In", distId, true)
-		createSocketPart("OutletL", baseCF * CFrame.new(-0.95, 0, -0.95), model, distId .. "_L", "C_Out", distId, false)
-		createSocketPart("OutletM", baseCF * CFrame.new(0, 0, -1.15), model, distId .. "_M", "B_Out", distId, false)
-		createSocketPart("OutletR", baseCF * CFrame.new(0.95, 0, -0.95), model, distId .. "_R", "C_Out", distId, false)
 
 		model.Parent = active
 		local tool = char:FindFirstChild("Rozdelovac")
@@ -278,41 +274,6 @@ local function handlePlaceEquipment(player: Player, equipKind: string, targetCFr
 			tool:Destroy()
 		end
 		InstructorService.LogEvent("Rozdělovač položen na místě zásahu.")
-	elseif equipKind == "Kuzel" then
-		local coneModel = Instance.new("Model")
-		coneModel.Name = "DeployedCone"
-		local pos = Vector3.new(targetCFrame.Position.X, 0, targetCFrame.Position.Z)
-
-		local function addConePart(name: string, size: Vector3, yOff: number, color: Color3, mat: Enum.Material, isCyl: boolean)
-			local p = Instance.new("Part")
-			p.Name = name
-			p.Size = size
-			p.CFrame = CFrame.new(pos + Vector3.new(0, yOff, 0))
-				* (if isCyl then CFrame.Angles(0, 0, math.rad(90)) else CFrame.identity)
-			if isCyl then
-				p.Shape = Enum.PartType.Cylinder
-			end
-			p.Color = color
-			p.Material = mat
-			p.Anchored = true
-			p.CanCollide = (name == "ConeBase")
-			p.Parent = coneModel
-			return p
-		end
-
-		-- Černá gumová základna + stupňovaný oranžový kužel s bílými reflexními pruhy
-		local base = addConePart("ConeBase", Vector3.new(1.35, 0.16, 1.35), 0.08, Color3.fromRGB(26, 26, 28), Enum.Material.Rubber, false)
-		coneModel.PrimaryPart = base
-		local orange = Color3.fromRGB(255, 98, 15)
-		local whiteRefl = Color3.fromRGB(245, 248, 255)
-		addConePart("ConeTier1", Vector3.new(0.42, 1.05, 1.05), 0.37, orange, Enum.Material.SmoothPlastic, true)
-		addConePart("ConeStripe1", Vector3.new(0.28, 0.88, 0.88), 0.72, whiteRefl, Enum.Material.Neon, true)
-		addConePart("ConeTier2", Vector3.new(0.32, 0.74, 0.74), 1.02, orange, Enum.Material.SmoothPlastic, true)
-		addConePart("ConeStripe2", Vector3.new(0.26, 0.58, 0.58), 1.31, whiteRefl, Enum.Material.Neon, true)
-		addConePart("ConeTip", Vector3.new(0.34, 0.38, 0.38), 1.61, orange, Enum.Material.SmoothPlastic, true)
-
-		coneModel.Parent = active
-		CollectionService:AddTag(coneModel, "SafetyPerimeter")
 	elseif equipKind == "PPV" then
 		local existingPpv = active:FindFirstChild("PlacedPPV")
 		if existingPpv then
@@ -389,6 +350,18 @@ local function detachNozzleFrom(socketId: string?)
 	end
 end
 
+-- Hasič vezme volný konec položené hadice do ruky
+local function takeEnd(player: Player, hose: Types.HoseRecord, socket: BasePart)
+	local socketId = hose.EndSocketId :: string
+	detachNozzleFrom(socketId)
+	hose.EndSocketId = nil
+	hose.CarrierUserId = player.UserId
+	carryingByPlayer[player] = hose.Id
+	sockets[socketId] = nil
+	socket:Destroy()
+	HoseService.BroadcastHoses()
+end
+
 -- Univerzální akce na WaterSocket (připojení hadice, přepnutí ventilu, napojení proudnice)
 local function handleSocketAction(player: Player, socketId: string, action: string)
 	local socket = sockets[socketId]
@@ -422,12 +395,21 @@ local function handleSocketAction(player: Player, socketId: string, action: stri
 				oldSocket:SetAttribute("HasNozzle", false)
 				setPromptEnabled(oldSocket, true)
 			end
+			detachNozzleFrom(socketId) -- předání proudu: předchozí proudnice se odpojí
 			nozzle:SetAttribute("AttachedSocketId", socketId)
 			socket:SetAttribute("HasNozzle", true)
 			if nozzle.Parent ~= char then
 				nozzle.Parent = char
 			end
 			InstructorService.LogEvent("Proudnice C připojena k vedení.")
+		end
+		return
+	end
+
+	if action == "PickUpEnd" then
+		local laid = hoses[connectedHoseId]
+		if laid and laid.EndSocketId == socketId and string.sub(socketId, 1, 8) == "HOSE_END" and not carryingByPlayer[player] then
+			takeEnd(player, laid, socket)
 		end
 		return
 	end
@@ -443,7 +425,7 @@ local function handleSocketAction(player: Player, socketId: string, action: stri
 				return
 			end
 			if not inReach(hose, socket.Position) then
-				notifyTooShort(player)
+				notifyTooShort(player, hose.Sections)
 				return
 			end
 
@@ -463,22 +445,15 @@ local function handleSocketAction(player: Player, socketId: string, action: stri
 			if not char:FindFirstChild(if laid.HoseType == "B" then "HadiceB" else "HadiceC") then
 				return
 			end
-			local section = if laid.HoseType == "B"
-				then Config.Water.HOSE.MAX_LENGTH_B
-				else Config.Water.HOSE.MAX_LENGTH_C
-			if laid.MaxLength >= section * Config.Water.HOSE.MAX_SECTIONS then
+			if laid.Sections >= Config.Water.HOSE.MAX_SECTIONS then
 				InstructorService.Notify(player, "Hadice", "Vedení už má nejvyšší počet hadic. Přesuňte rozdělovač blíž k požáru.")
 				return
 			end
-			detachNozzleFrom(socketId)
-			laid.MaxLength += section
-			laid.EndSocketId = nil
-			laid.CarrierUserId = player.UserId
-			carryingByPlayer[player] = laid.Id
-			sockets[socketId] = nil
-			socket:Destroy()
-			InstructorService.LogEvent(string.format("Vedení %s prodlouženo na %.0f m.", laid.HoseType, laid.MaxLength))
-			HoseService.BroadcastHoses()
+			laid.Sections += 1
+			laid.MaxLength = laid.Sections * SECTION
+			table.insert(laid.Joints, laid.CurrentLength)
+			takeEnd(player, laid, socket)
+			InstructorService.LogEvent(string.format("Vedení %s prodlouženo na %.0f m.", laid.HoseType, laid.Sections * Config.Water.HOSE.SECTION_METERS))
 			return
 		end
 
@@ -486,37 +461,22 @@ local function handleSocketAction(player: Player, socketId: string, action: stri
 		if connectedHoseId ~= "" then
 			return
 		end
-		local toolB = char:FindFirstChild("HadiceB")
-		local toolC = char:FindFirstChild("HadiceC")
-
-		if toolB and kind == "B_Out" then
-			local hid = allocId("HoseB")
+		local hoseType: Types.HoseType? = if kind == "B_Out" and char:FindFirstChild("HadiceB")
+			then "B"
+			elseif kind == "C_Out" and char:FindFirstChild("HadiceC") then "C"
+			else nil
+		if hoseType then
+			local hid = allocId("Hose" .. hoseType)
 			hoses[hid] = {
 				Id = hid,
-				HoseType = "B",
+				HoseType = hoseType,
 				StartSocketId = socketId,
 				EndSocketId = nil,
 				CarrierUserId = player.UserId,
 				ControlPoints = { socket.Position },
-				MaxLength = Config.Water.HOSE.MAX_LENGTH_B,
-				CurrentLength = 0.0,
-				Pressure = 0.0,
-				Flow = 0.0,
-				Burst = false,
-			}
-			socket:SetAttribute("ConnectedHoseId", hid)
-			carryingByPlayer[player] = hid
-			HoseService.BroadcastHoses()
-		elseif toolC and kind == "C_Out" then
-			local hid = allocId("HoseC")
-			hoses[hid] = {
-				Id = hid,
-				HoseType = "C",
-				StartSocketId = socketId,
-				EndSocketId = nil,
-				CarrierUserId = player.UserId,
-				ControlPoints = { socket.Position },
-				MaxLength = Config.Water.HOSE.MAX_LENGTH_C,
+				Sections = 1,
+				Joints = {},
+				MaxLength = SECTION,
 				CurrentLength = 0.0,
 				Pressure = 0.0,
 				Flow = 0.0,
@@ -527,6 +487,20 @@ local function handleSocketAction(player: Player, socketId: string, action: stri
 			HoseService.BroadcastHoses()
 		end
 	end
+end
+
+-- Vytvoří na zemi volný konec hadice, ke kterému lze připojit proudnici nebo další hadici
+local function layEnd(hose: Types.HoseRecord, dropPos: Vector3)
+	local active = Workspace:FindFirstChild("ActiveScenario") or Workspace
+	local endSocketId = allocId("HOSE_END")
+	local endKind: Types.SocketKind = if hose.HoseType == "B" then "B_Out" else "C_Out"
+	createSocketPart(endSocketId, CFrame.new(dropPos), active, endSocketId, endKind, hose.Id, true)
+	table.insert(hose.ControlPoints, dropPos)
+	tightenHose(hose)
+	hose.EndSocketId = endSocketId
+	hose.CarrierUserId = nil
+	sockets[endSocketId]:SetAttribute("ConnectedHoseId", hose.Id)
+	HoseService.BroadcastHoses()
 end
 
 -- Položení volné koncovky nesené hadice na zem (vytvoří WaterSocket pro proudnici)
@@ -551,26 +525,41 @@ local function handleDropHoseEnd(player: Player, worldPos: Vector3)
 		dropPos = Vector3.new(reached.X, 0.35, reached.Z)
 	end
 
-	local active = Workspace:FindFirstChild("ActiveScenario") or Workspace
-	local endSocketId = allocId("HOSE_END")
-	local endKind: Types.SocketKind = if hose.HoseType == "B" then "B_Out" else "C_Out"
-	createSocketPart(
-		endSocketId,
-		CFrame.new(dropPos),
-		active,
-		endSocketId,
-		endKind,
-		hose.Id,
-		true
-	)
-
-	table.insert(hose.ControlPoints, dropPos)
-	tightenHose(hose)
-	hose.EndSocketId = endSocketId
-	hose.CarrierUserId = nil
 	carryingByPlayer[player] = nil
-	sockets[endSocketId]:SetAttribute("ConnectedHoseId", hose.Id)
-	HoseService.BroadcastHoses()
+	layEnd(hose, dropPos)
+end
+
+-- Hasič odešel ze hry, padl nebo si vzal novou postavu: hadice ani proudnice nesmí zůstat zablokované
+local function releaseAbandoned()
+	for player, hoseId in pairs(carryingByPlayer) do
+		local char = player.Character
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		if player.Parent == Players and char and char.PrimaryPart and hum and hum.Health > 0 then
+			continue
+		end
+		carryingByPlayer[player] = nil
+		local hose = hoses[hoseId]
+		if hose then
+			local last = hose.ControlPoints[#hose.ControlPoints]
+			layEnd(hose, Vector3.new(last.X, 0.35, last.Z))
+		end
+	end
+
+	local used: { [string]: boolean } = {}
+	for _, p in ipairs(Players:GetPlayers()) do
+		for _, holder in ipairs({ (p.Character :: any) or false, (p:FindFirstChildOfClass("Backpack") :: any) or false }) do
+			local nozzle = holder and holder:FindFirstChild("Proudnice")
+			if nozzle then
+				used[(nozzle:GetAttribute("AttachedSocketId") or "") :: string] = true
+			end
+		end
+	end
+	for id, socket in pairs(sockets) do
+		if socket:GetAttribute("HasNozzle") == true and not used[id] then
+			socket:SetAttribute("HasNozzle", false)
+			setPromptEnabled(socket, true)
+		end
+	end
 end
 
 function HoseService.Reset()
@@ -585,6 +574,14 @@ function HoseService.Init()
 	refreshSockets()
 	CollectionService:GetInstanceAddedSignal("WaterSocket"):Connect(refreshSockets)
 	CollectionService:GetInstanceRemovedSignal("WaterSocket"):Connect(refreshSockets)
+
+	-- Kdo se připojí později, dostane už položené hadice
+	Players.PlayerAdded:Connect(function(player)
+		player.CharacterAdded:Once(function()
+			task.wait(1)
+			HoseService.BroadcastHoses()
+		end)
+	end)
 
 	Remotes.Get("PlaceEquipment").OnServerEvent:Connect(function(player, kind, cf)
 		if typeof(kind) ~= "string" or typeof(cf) ~= "CFrame" then
@@ -621,8 +618,7 @@ function HoseService.Init()
 			local hose = hoses[hoseId]
 			local char = player.Character
 			if not hose or not char or not char.PrimaryPart then
-				carryingByPlayer[player] = nil
-				continue
+				continue -- uklidí releaseAbandoned
 			end
 
 			local pos = char.PrimaryPart.Position - Vector3.new(0, 2.5, 0)
@@ -636,7 +632,14 @@ function HoseService.Init()
 					tightenHose(hose)
 					dirty = true
 				else
-					notifyTooShort(player)
+					-- Konec zůstane přesně tam, kam hadice dosáhne
+					local reach = pts[1] + (pos - pts[1]).Unit * hose.MaxLength * 0.999
+					if (reach - last).Magnitude > 0.3 then
+						table.insert(pts, reach)
+						tightenHose(hose)
+						dirty = true
+					end
+					notifyTooShort(player, hose.Sections)
 				end
 			end
 		end
@@ -647,6 +650,7 @@ function HoseService.Init()
 			end
 		end
 
+		releaseAbandoned()
 		if dirty then
 			HoseService.BroadcastHoses()
 		end

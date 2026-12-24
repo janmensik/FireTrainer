@@ -187,7 +187,7 @@ local function buildBody(k: ModelKit.Kit)
 		else
 			CollectionService:AddTag(second, "CAS_Shutter")
 			second:SetAttribute("Category", "Tech")
-			addPrompt(second, "Vybavení: TIC, PPV, Halligan, Kužely", "Nástavba CAS")
+			addPrompt(second, "Vybavení: TIC, PPV, Halligan, kužely, páska", "Nástavba CAS")
 		end
 
 		-- Bílý pruh s retroreflexním obrysem přes celou nástavbu včetně rolet

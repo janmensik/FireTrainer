@@ -67,7 +67,7 @@ function StagingService.CheckCasTactics(cas: Model)
 	local targetPos = getScenarioOrigin()
 	local dist = (casPos - targetPos).Magnitude
 
-	if dist < Config.Tactics.CAS_MIN_SAFE_DISTANCE then
+	if dist < Config.Tactics.CAS_MIN_SAFE_DISTANCE * Config.STUDS_PER_METER then
 		InstructorService.TriggerRule("CAS_TOO_CLOSE")
 	end
 

@@ -1,4 +1,4 @@
--- Automatický průchod všemi scénáři: benzin, LPG, elektromobil, garáž (jen v testovacím sestavení)
+-- Automatický průchod scénáři podle ReplicatedStorage.TestPlan (jen v testovacím sestavení)
 local Players = game:GetService("Players")
 local RS = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -17,7 +17,7 @@ local cas = workspace:WaitForChild("CAS")
 local car = active:WaitForChild("ScenarioCar")
 local bp, road = workspace.Baseplate, active:WaitForChild("RoadSurface")
 check("vozovka nad terenem", road.Position.Y + road.Size.Y / 2 > bp.Position.Y + bp.Size.Y / 2, `teren {bp.Position.Y + bp.Size.Y / 2}`)
-check("spawn mimo CAS", (hrp.Position - Vector3.new(-10, 3, 22)).Magnitude < 8, tostring(hrp.Position))
+check("spawn mimo CAS", (hrp.Position - Vector3.new(-23, 3, 26)).Magnitude < 8, tostring(hrp.Position))
 
 local function damage() -- poškození od posledního volání
 	local d = srv:InvokeServer("damage")
@@ -186,8 +186,8 @@ local function testIce()
 	walk(Vector3.new(-4.2, 0, -18.8))
 	ok, s = spray(car.CabinFire, "Fog", 120) check("kabina uhasena", ok, s)
 	ok, s = spray(car.SpillFire, "Fog", 120) check("palivo uhaseno mlhou", ok, s)
-	walk(Vector3.new(-9, 0, -45)) task.wait(0.5)
-	check("hadice nejde natahnout pres 20", (he.Position - outL.Position).Magnitude < 21, string.format("%.1f studu", (he.Position - outL.Position).Magnitude))
+	walk(Vector3.new(-9, 0, -72)) task.wait(0.5)
+	check("hadice C konci na 20 m (56 studs)", (he.Position - outL.Position).Magnitude < 57, string.format("%.1f studu", (he.Position - outL.Position).Magnitude))
 	bind:Disconnect() cam.CameraType = Enum.CameraType.Custom
 	task.wait(12)
 	local re = false
@@ -418,7 +418,133 @@ local function testGarage()
 	check("PPV vycistil garaz", ok, string.format("kour %.2f -> %.2f za %.1f s", s0, zone:GetAttribute("SmokeDensity"), t))
 end
 
-for _, t in { { "GARAZ", testGarage }, { "LPG", testLpg }, { "EV", testEv }, { "BENZIN", function() load("Car", "ICE") testIce() end } } do
+-- Hadice po 20 m, prodloužení další hadicí, zvednutí konce
+local hoseList = {}
+remotes.HoseSync.OnClientEvent:Connect(function(l) hoseList = l end)
+local M = 2.8 -- studs na metr
+local function testHoses()
+	load("Car", "ICE")
+	for _, t in { "HadiceB", "HadiceC", "Rozdelovac", "Proudnice" } do remotes.EquipGear:FireServer(t) end
+	task.wait(0.5)
+	local b1 = cas.Outlet_B1
+	goto(ground(b1.Position) + Vector3.new(0, 0, 3)) equip("HadiceB") press(b1)
+	check("vyzva u spojky", b1:FindFirstChildOfClass("ProximityPrompt").ActionText ~= "Připojit / Ventil", b1:FindFirstChildOfClass("ProximityPrompt").ActionText)
+	walk(Vector3.new(-3, 0, 60)) walk(Vector3.new(-3, 0, 95))
+	remotes.DropHoseEnd:FireServer(hrp.Position) task.wait(0.5)
+	local e = find("HOSE_END")
+	local d = ((e.Position - b1.Position) * Vector3.new(1, 0, 1)).Magnitude / M
+	check("jedna hadice B konci na 20 m", d <= 20.05 and d > 18.5, string.format("%.1f m, vedeni %d", d, hoseList[1].Sections))
+	goto(ground(e.Position) + Vector3.new(-1.5, 0, 0)) equip("HadiceC") press(e)
+	check("hadici C na B pripojit nejde", find("HOSE_END") == e)
+	equip("HadiceB") press(e)
+	check("dalsi hadice B pripojena", hoseList[1].Sections == 2 and find("HOSE_END") == nil)
+	walk(Vector3.new(-3, 0, 125)) walk(Vector3.new(-3, 0, 150))
+	remotes.DropHoseEnd:FireServer(hrp.Position) task.wait(0.5)
+	e = find("HOSE_END")
+	d = ((e.Position - b1.Position) * Vector3.new(1, 0, 1)).Magnitude / M
+	check("dve hadice konci na 40 m", d <= 40.05 and d > 37, string.format("%.1f m, spojka v %.1f m", d, hoseList[1].Joints[1] / M))
+	hum:UnequipTools() goto(ground(e.Position) + Vector3.new(-1.5, 0, 0)) press(e)
+	check("konec jde znovu zvednout", hoseList[1].CarrierUserId == player.UserId)
+	remotes.DropHoseEnd:FireServer(hrp.Position) task.wait(0.4)
+end
+
+local function testTraffic()
+	load("Car", "ICE")
+	set(RS.Traffic, "Enabled", true)
+	local T = RS.Traffic
+	local function carIn(dir, from, to)
+		for _, c in T:GetChildren() do
+			local s = c:GetAttribute("Z") * dir
+			if c:GetAttribute("Dir") == dir and s > from and s < to then return c end
+		end
+	end
+	hum:UnequipTools() goto(Vector3.new(-23, 0, -60))
+	local ok, t = waitFor(75, function() return carIn(1, -200, -100) end)
+	check("auta jezdi", ok, string.format("prvni za %.0f s", t))
+	local c = carIn(1, -200, -100)
+	check("rychlost bez majaku", c and c:GetAttribute("V") > 30, c and c:GetAttribute("V"))
+	waitFor(20, function() return c:GetAttribute("Z") > -85 end)
+	damage()
+	srv:InvokeServer("tp", Vector3.new(-10.9, 3.2, c:GetAttribute("Z") + 11)) task.wait(1)
+	check("nahle vstoupeni pred auto = srazka", damage() > 20 and math.abs(hrp.Position.X) > 13, tostring(hrp.Position))
+	-- Hasič stojí v pruhu dost daleko: auto zastaví
+	goto(Vector3.new(-10.9, 0, -30)) damage()
+	ok = waitFor(60, function() local q = carIn(1, -60, -30) return q and q:GetAttribute("V") < 0.5 end)
+	check("ridic pred hasicem zastavi", ok and damage() < 1)
+	goto(Vector3.new(-17, 0, -30))
+	ok = waitFor(15, function() local q = carIn(1, -60, 20) return q and q:GetAttribute("V") > 5 end)
+	check("po uvolneni jede dal", ok)
+	-- Majáky zpomalí
+	goto(ground(cas.WheelChockSpot.Position) + Vector3.new(-3, 0, 0)) press(cas.WheelChockSpot)
+	goto(Vector3.new(-23, 0, -45)) task.wait(3)
+	local fast = false
+	for _, q in T:GetChildren() do fast = fast or q:GetAttribute("V") > 21 end
+	check("majaky provoz zpomali", not fast)
+	for _, n in { "Kuzel", "Paska" } do remotes.EquipGear:FireServer(n) end task.wait(0.4)
+	goto(Vector3.new(-17, 0, -60)) equip("Kuzel")
+	remotes.PlaceEquipment:FireServer("Kuzel", CFrame.new(-7, 0, -60)) task.wait(0.4)
+	check("jeden kuzel nestaci", T:GetAttribute("ClosedPlus") == false)
+	remotes.PlaceEquipment:FireServer("Kuzel", CFrame.new(-12.5, 0, -60)) task.wait(0.4)
+	check("dva kuzely smer uzavrou", T:GetAttribute("ClosedPlus") == true)
+	ok, t = waitFor(90, function() local q = carIn(1, -100, -62) return q and q:GetAttribute("V") < 0.2 end)
+	check("auto pred kuzely zastavi", ok, string.format("%.0f s", t))
+	waitFor(25, function() local n = 0 for _, q in T:GetChildren() do if q:GetAttribute("Dir") == 1 and q:GetAttribute("V") < 0.2 then n += 1 end end return n > 1 end)
+	cam.CameraType = Enum.CameraType.Scriptable cam.CFrame = CFrame.lookAt(Vector3.new(4, 9, -44), Vector3.new(-10, 1, -74))
+	log("FOTO kolona") task.wait(8) cam.CameraType = Enum.CameraType.Custom
+	-- Druhý směr páskou
+	goto(Vector3.new(17, 0, 45)) equip("Paska")
+	remotes.PlaceEquipment:FireServer("Paska", CFrame.new(13, 0, 45)) task.wait(0.3)
+	remotes.PlaceEquipment:FireServer("Paska", CFrame.new(3, 0, 45)) task.wait(0.4)
+	check("paska natazena", active:FindFirstChild("DeployedTape") ~= nil)
+	check("paska uzavre druhy smer", T:GetAttribute("ClosedMinus") == true)
+	ok = waitFor(60, function() local q = carIn(-1, -100, -47) return q and q:GetAttribute("V") < 0.2 end)
+	check("auto pred paskou zastavi", ok)
+	cam.CameraType = Enum.CameraType.Scriptable cam.CFrame = CFrame.lookAt(Vector3.new(-6, 7, 36), Vector3.new(9, 2, 52))
+	log("FOTO paska") task.wait(8) cam.CameraType = Enum.CameraType.Custom
+	hum:UnequipTools()
+	for _, q in active:GetChildren() do
+		if q.Name == "DeployedCone" and q.PrimaryPart.Position.X < -10 then goto(ground(q.PrimaryPart.Position) + Vector3.new(-3, 0, 0)) press(q.PrimaryPart) break end
+	end
+	check("kuzel jde sebrat, smer se otevre", T:GetAttribute("ClosedPlus") == false)
+	goto(Vector3.new(-23, 0, -60))
+	ok = waitFor(15, function() local q = carIn(1, -100, -30) return q and q:GetAttribute("V") > 3 end)
+	check("kolona se rozjede", ok)
+	set(T, "Enabled", false)
+end
+
+local function photos()
+	load("Car", "ICE")
+	for _, t in { "HadiceB", "HadiceC", "Rozdelovac", "Proudnice" } do remotes.EquipGear:FireServer(t) end
+	task.wait(0.5)
+	local dp = Vector3.new(-20, 0, 20)
+	goto(dp + Vector3.new(0, 0, 5)) equip("Rozdelovac") task.wait(0.5)
+	cam.CameraType = Enum.CameraType.Scriptable
+	local h = char.Rozdelovac.Handle.Position
+	cam.CFrame = CFrame.lookAt(h + Vector3.new(1.5, 1.6, -3), h) log("FOTO v ruce") task.wait(7)
+	remotes.PlaceEquipment:FireServer("Rozdelovac", CFrame.new(dp)) task.wait(0.5)
+	cam.CFrame = CFrame.lookAt(dp + Vector3.new(1.9, 2.4, -2.6), dp + Vector3.new(0, 0.35, 0)) log("FOTO rozdelovac zepredu") task.wait(8)
+	local outL = find("Distributor_%d+_L$")
+	local inl = find("_IN$")
+	goto(ground(cas.Outlet_B1.Position) + Vector3.new(0, 0, 3)) equip("HadiceB") press(cas.Outlet_B1)
+	walk(Vector3.new(-8, 0, 30)) walk(dp + Vector3.new(0, 0, 4)) press(inl)
+	goto(dp + Vector3.new(-3, 0, -2)) equip("HadiceC") press(outL)
+	walk(dp + Vector3.new(-1, 0, -34)) remotes.DropHoseEnd:FireServer(hrp.Position) task.wait(0.4)
+	press(find("HOSE_END")) walk(dp + Vector3.new(4, 0, -60)) remotes.DropHoseEnd:FireServer(hrp.Position) task.wait(0.4)
+	hum:UnequipTools() goto(dp + Vector3.new(-3, 0, -2)) press(outL)
+	cam.CameraType = Enum.CameraType.Scriptable
+	cam.CFrame = CFrame.lookAt(dp + Vector3.new(-2.2, 3, 3.4), dp + Vector3.new(0, 0.3, 0)) log("FOTO rozdelovac s hadicemi") task.wait(8)
+	cam.CFrame = CFrame.lookAt(dp + Vector3.new(3, 3, -29), dp + Vector3.new(-1, 0, -34)) log("FOTO spojka") task.wait(8)
+	cam.CFrame = CFrame.lookAt(dp + Vector3.new(-16, 16, 18), dp + Vector3.new(4, 0, -10)) log("FOTO vedeni") task.wait(8)
+	cam.CameraType = Enum.CameraType.Custom
+end
+
+local ALL = {
+	FOTO = photos, HADICE = testHoses, PROVOZ = testTraffic, GARAZ = testGarage, LPG = testLpg, EV = testEv,
+	BENZIN = function() load("Car", "ICE") testIce() end,
+}
+set(RS:WaitForChild("Traffic"), "Enabled", false)
+for _, name in string.split(RS:WaitForChild("TestPlan").Value, " ") do
+	local t = { name, ALL[name] }
 	log("== " .. t[1])
 	noz = nil
 	local ok, err = xpcall(t[2], debug.traceback)

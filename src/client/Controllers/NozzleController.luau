@@ -22,6 +22,7 @@ local hudGui: ScreenGui? = nil
 local renderConn: RBXScriptConnection? = nil
 local aimAccum = 0.0
 local lastHitDistByUser: { [number]: number } = {}
+local lastAimByUser: { [number]: Vector3 } = {}
 
 local function sendControl(ctrl: string, val: any)
 	Remotes.Get("UpdateNozzleControl"):FireServer(ctrl, val)
@@ -94,6 +95,53 @@ local function getAimDirection(origin: Vector3): Vector3?
 		return look
 	end
 	return dir.Unit
+end
+
+-- Proud vody z ústí proudnice, zkrácený podle překážky zjištěné serverem
+local function drawWater(tool: Instance, handle: BasePart, aimDir: Vector3?, hitDist: number?)
+	local isOpen = tool:GetAttribute("NozzleOpen") == true
+	local pat = (tool:GetAttribute("Pattern") or Config.NozzlePatterns.COMPACT) :: string
+	local flow = (tool:GetAttribute("EffectiveFlow") or 0) :: number
+	local tip = handle:FindFirstChild("WaterTip") :: Attachment?
+	if not tip then
+		tip = Instance.new("Attachment")
+		tip.Name = "WaterTip"
+		tip.Parent = handle
+	end
+	local pe = tip:FindFirstChild("WaterEmitter") :: ParticleEmitter?
+	if not pe then
+		pe = Instance.new("ParticleEmitter")
+		pe.Name = "WaterEmitter"
+		pe.Texture = "rbxasset://textures/particles/smoke_main.dds"
+		pe.Color = ColorSequence.new(Color3.fromRGB(205, 232, 255))
+		pe.Transparency = NumberSequence.new(0.15, 0.75)
+		pe.LightInfluence = 0.4
+		pe.EmissionDirection = Enum.NormalId.Front
+		pe.Parent = tip
+	end
+	if aimDir then
+		tip.WorldCFrame = CFrame.lookAt(handle.Position + aimDir * 1.1, handle.Position + aimDir * 2.1)
+	end
+	if not isOpen or flow <= 0 then
+		pe.Enabled = false
+		return
+	end
+	pe.Enabled = true
+	pe.Rate = math.clamp(flow, 30, 220)
+	local dist = hitDist or Config.Fire.COOLING[pat :: any].Distance
+	local speed = math.clamp(dist * 2.2, 8, 42)
+	pe.Speed = NumberRange.new(speed * 0.85, speed * 1.1)
+	pe.Lifetime = NumberRange.new(math.clamp(dist / speed, 0.15, 0.9))
+	if pat == Config.NozzlePatterns.COMPACT then
+		pe.SpreadAngle = Vector2.new(2, 2)
+		pe.Size = NumberSequence.new(0.18, 0.45)
+	elseif pat == Config.NozzlePatterns.FOG then
+		pe.SpreadAngle = Vector2.new(25, 25)
+		pe.Size = NumberSequence.new(0.3, 1.4)
+	else
+		pe.SpreadAngle = Vector2.new(60, 60)
+		pe.Size = NumberSequence.new(0.6, 2.8)
+	end
 end
 
 local function startHud(tool: Tool)
@@ -202,47 +250,7 @@ local function startHud(tool: Tool)
 		-- Vizuální proud vody z ústí proudnice (zkrácený podle okluze ze serveru)
 		local handle = tool:FindFirstChild("Handle") :: BasePart?
 		if handle then
-			local tip = handle:FindFirstChild("WaterTip") :: Attachment?
-			if not tip then
-				tip = Instance.new("Attachment")
-				tip.Name = "WaterTip"
-				tip.Parent = handle
-			end
-			local pe = tip:FindFirstChild("WaterEmitter") :: ParticleEmitter?
-			if not pe then
-				pe = Instance.new("ParticleEmitter")
-				pe.Name = "WaterEmitter"
-				pe.Texture = "rbxasset://textures/particles/smoke_main.dds"
-				pe.Color = ColorSequence.new(Color3.fromRGB(205, 232, 255))
-				pe.Transparency = NumberSequence.new(0.15, 0.75)
-				pe.LightInfluence = 0.4
-				pe.EmissionDirection = Enum.NormalId.Front
-				pe.Parent = tip
-			end
-			local aimDir = getAimDirection(handle.Position)
-			if aimDir then
-				tip.WorldCFrame = CFrame.lookAt(handle.Position + aimDir * 1.1, handle.Position + aimDir * 2.1)
-			end
-			if isOpen and flow > 0 then
-				pe.Enabled = true
-				pe.Rate = math.clamp(flow, 30, 220)
-				local hitDist = lastHitDistByUser[player.UserId] or Config.Fire.COOLING[pat :: any].Distance
-				local speed = math.clamp(hitDist * 2.2, 8, 42)
-				pe.Speed = NumberRange.new(speed * 0.85, speed * 1.1)
-				pe.Lifetime = NumberRange.new(math.clamp(hitDist / speed, 0.15, 0.9))
-				if pat == Config.NozzlePatterns.COMPACT then
-					pe.SpreadAngle = Vector2.new(2, 2)
-					pe.Size = NumberSequence.new(0.18, 0.45)
-				elseif pat == Config.NozzlePatterns.FOG then
-					pe.SpreadAngle = Vector2.new(25, 25)
-					pe.Size = NumberSequence.new(0.3, 1.4)
-				else
-					pe.SpreadAngle = Vector2.new(60, 60)
-					pe.Size = NumberSequence.new(0.6, 2.8)
-				end
-			else
-				pe.Enabled = false
-			end
+			drawWater(tool, handle, getAimDirection(handle.Position), lastHitDistByUser[player.UserId])
 		end
 
 		-- Odesílání směru míření ze středu kamery (15 Hz)
@@ -273,9 +281,23 @@ local function startHud(tool: Tool)
 end
 
 function NozzleController.Init()
-	Remotes.Get("WaterBeamFeedback").OnClientEvent:Connect(function(uid, dist)
+	Remotes.Get("WaterBeamFeedback").OnClientEvent:Connect(function(uid, dist, dir)
 		if typeof(uid) == "number" and typeof(dist) == "number" then
 			lastHitDistByUser[uid] = dist
+			if typeof(dir) == "Vector3" then
+				lastAimByUser[uid] = dir
+			end
+		end
+	end)
+
+	-- Voda ostatních hasičů; vlastní proud kreslí HUD proudnice
+	RunService.RenderStepped:Connect(function()
+		for _, other in ipairs(Players:GetPlayers()) do
+			local nozzle = other ~= player and other.Character and other.Character:FindFirstChild("Proudnice")
+			local handle = nozzle and nozzle:FindFirstChild("Handle")
+			if nozzle and handle and handle:IsA("BasePart") then
+				drawWater(nozzle, handle, lastAimByUser[other.UserId] or handle.CFrame.LookVector, lastHitDistByUser[other.UserId])
+			end
 		end
 	end)
 

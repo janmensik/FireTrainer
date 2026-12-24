@@ -3,6 +3,9 @@
 
 local Config = {}
 
+-- Měřítko světa: postava má 5,2 studs (1,8 m) a auto 12,6 studs (4,6 m)
+Config.STUDS_PER_METER = 2.8
+
 -- Hydraulika a vodní síť
 Config.Water = {
 	TANK_CAPACITY = 4000.0, -- litry v nádrži CAS
@@ -27,10 +30,10 @@ Config.Water = {
 	},
 
 	HOSE = {
-		MAX_LENGTH_B = 20.0, -- m (jedna hadice B75)
-		MAX_LENGTH_C = 20.0, -- m (jedna hadice C52)
-		MAX_SECTIONS = 3, -- kolik hadic lze spojit za sebou v jednom vedení
-		SAMPLE_INTERVAL = 1.5, -- m (rozestup bodů křivky při tažení)
+		SECTION_METERS = 20.0, -- m, délka jedné hadice B75 i C52
+		SECTION_LENGTH = 20.0 * 2.8, -- studs, tatáž délka v měřítku světa
+		MAX_SECTIONS = 5, -- kolik hadic lze spojit za sebou v jednom vedení
+		SAMPLE_INTERVAL = 2.5, -- studs (rozestup bodů křivky při tažení)
 		FRICTION_B_PER_20M = 0.6, -- bar při 400 l/min
 		FRICTION_C_PER_20M = 1.2, -- bar při 250 l/min
 	},
@@ -61,7 +64,7 @@ Config.Fire = {
 	TEMP_LPG_RESEAT = 70.0, -- °C (pojistný ventil se po ochlazení zase zavře)
 	TEMP_LPG_VALVE_MELT = 180.0, -- °C (multiventil už nejde uzavřít, plyn musí vyhořet)
 
-	RADIANT_DANGER_DIST = 6.5, -- m (sálavé teplo bez clony)
+	RADIANT_DANGER_DIST = 6.5, -- studs (sálavé teplo bez clony)
 	RADIANT_SHIELD_FACTOR = 0.15, -- vodní clona 120° propustí jen 15 % sálání
 
 	COOLING = {
@@ -143,10 +146,27 @@ Config.SCBA = {
 -- Taktická pravidla pro CAS a perimetr (BŘ ML O.5, O.14)
 Config.Tactics = {
 	CAS_MIN_SAFE_DISTANCE = 10.0, -- m (minimální bezpečný odstup CAS)
-	CAS_LPG_SAFE_DISTANCE = 15.0, -- m (zvýšený odstup při plynu)
-	CONE_MIN_COUNT = 2, -- minimální počet kuželů pro zpomalení AI provozu
-	TRAFFIC_SPEED = 24.0, -- studs/s
-	TRAFFIC_INTERVAL = 9.0, -- s mezi auty
+	TAPE_MAX_SPAN = 24.0, -- studs mezi dvěma sloupky pásky
+}
+
+-- Provoz na silnici (BŘ ML O.14, N.10). Vzdálenosti ve studs, rychlosti ve studs/s
+Config.Traffic = {
+	START_DELAY = 25.0, -- s po načtení scénáře, než přijede první auto
+	INTERVAL_MIN = 7.0, -- s mezi auty v jednom směru
+	INTERVAL_MAX = 14.0,
+	MAX_PER_DIRECTION = 4,
+	ROAD_END = 235.0, -- kde auta přijíždějí a mizí
+	LANE_X = 10.9, -- objíždění místa zásahu krajem vozovky
+	LANE_X_GARAGE = 7.0, -- vpravo zasahuje do krajnice zeď garáže
+	SPEED = 36.0, -- 46 km/h
+	SPEED_BEACONS = 20.0, -- řidič vidí majáky CAS
+	ACCEL = 9.0,
+	BRAKE = 20.0,
+	SIGHT = 55.0, -- na jakou vzdálenost si řidič všimne překážky bez výstrahy
+	GAP = 9.0, -- odstup od nárazníku k překážce
+	CLOSE_MARKERS = 2, -- kolik kuželů nebo sloupků pásky uzavře směr
+	MARKER_MIN_AHEAD = 6.0, -- o kolik musí stát před místem zásahu
+	HIT_DAMAGE = 1.6, -- poškození na studs/s rychlosti auta
 }
 
 return Config

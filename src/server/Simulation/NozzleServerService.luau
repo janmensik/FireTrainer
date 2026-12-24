@@ -85,6 +85,14 @@ local function rayEntersPart(origin: Vector3, dir: Vector3, length: number, part
 	return false
 end
 
+-- Jistící hasič musí zůstat hned za proudařem
+local function isBraceClose(char: Model?, userId: number): boolean
+	local helper = Players:GetPlayerByUserId(userId)
+	local a = char and char.PrimaryPart
+	local b = helper and helper.Character and helper.Character.PrimaryPart
+	return a ~= nil and b ~= nil and (a.Position - b.Position).Magnitude <= 7.0
+end
+
 function NozzleServerService.IsPlayerProvidingShield(player: Player): boolean
 	local nozzle = getEquippedNozzle(player)
 	if not nozzle then
@@ -173,6 +181,11 @@ function NozzleServerService.Init()
 				continue
 			end
 
+			local helperId = (nozzle:GetAttribute("BracedByUserId") or 0) :: number
+			if helperId ~= 0 and not isBraceClose(player.Character, helperId) then
+				nozzle:SetAttribute("BracedByUserId", 0)
+			end
+
 			local isOpen = nozzle:GetAttribute("NozzleOpen") == true
 			local flow = (nozzle:GetAttribute("EffectiveFlow") or 0) :: number
 			local pressure = (nozzle:GetAttribute("EffectivePressure") or 0) :: number
@@ -199,7 +212,7 @@ function NozzleServerService.Init()
 
 				local result = Workspace:Raycast(aim.Origin, aim.Dir * maxDist, rcParams)
 				local hitDist = if result then (result.Position - aim.Origin).Magnitude else maxDist
-				Remotes.Get("WaterBeamFeedback"):FireAllClients(player.UserId, hitDist)
+				Remotes.Get("WaterBeamFeedback"):FireAllClients(player.UserId, hitDist, aim.Dir)
 
 				if result and result.Instance and result.Instance:IsA("BasePart") then
 					FireService.ApplyWaterToPart(result.Instance, pattern, flow, stepDt, player)

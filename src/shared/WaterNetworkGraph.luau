@@ -55,7 +55,7 @@ function WaterNetworkGraph.new(initialTankLevel: number?)
 	return self
 end
 
--- Pomocná funkce: výpočet třecí ztráty v hadici
+-- Pomocná funkce: výpočet třecí ztráty (voda teče celou délkou hadic, i když nejsou napnuté)
 local function calcFrictionLoss(hoseType: Types.HoseType, lengthMeters: number, flowLpm: number): number
 	if flowLpm <= 0 or lengthMeters <= 0 then
 		return 0.0
@@ -175,7 +175,7 @@ function WaterNetworkGraph:Step(
 			end
 		end
 
-		local bLoss = calcFrictionLoss("B", hoseB.CurrentLength, distFlowEstimate)
+		local bLoss = calcFrictionLoss("B", hoseB.Sections * Config.Water.HOSE.SECTION_METERS, distFlowEstimate)
 		local distPressure = math.max(0.0, sourcePressure - bLoss)
 		byHose[hoseB.Id] = { PressureBar = distPressure, FlowLpm = distFlowEstimate }
 		bySocket[endSocket.SocketId] = { PressureBar = distPressure, FlowLpm = distFlowEstimate, FreeDischarge = false }
@@ -224,7 +224,7 @@ function WaterNetworkGraph:Step(
 				byHose[hc.Id] = { PressureBar = distPressure, FlowLpm = 0 }
 				bySocket[hc.EndSocketId] = { PressureBar = distPressure, FlowLpm = 0, FreeDischarge = false }
 			else
-				local cLoss = calcFrictionLoss(hc.HoseType, hc.CurrentLength, noz.FlowSetting)
+				local cLoss = calcFrictionLoss(hc.HoseType, hc.Sections * Config.Water.HOSE.SECTION_METERS, noz.FlowSetting)
 				local nozzlePressure = math.max(0.0, distPressure - cLoss)
 				local pressureScale = if nozzlePressure < Config.Water.PRESSURE.MIN_WORKING
 					then (nozzlePressure / Config.Water.PRESSURE.MIN_WORKING) * 0.35

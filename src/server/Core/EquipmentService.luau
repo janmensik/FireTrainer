@@ -10,18 +10,19 @@ local Config = require(Shared:WaitForChild("Config"))
 local Remotes = require(Shared:WaitForChild("Net"):WaitForChild("Remotes"))
 
 local InstructorService = require(script.Parent:WaitForChild("InstructorService"))
+local DistributorBuilder = require(script.Parent:WaitForChild("DistributorBuilder"))
 
 local EquipmentService = {}
 
 local TOOL_DEFS: { [string]: { Color: Color3, Size: Vector3, Desc: string } } = {
-	HadiceB = { Color = Color3.fromRGB(235, 235, 235), Size = Vector3.new(1.2, 1.2, 0.6), Desc = "Požární hadice B75" },
-	HadiceC = { Color = Color3.fromRGB(245, 215, 70), Size = Vector3.new(1.0, 1.0, 0.5), Desc = "Požární hadice C52" },
-	Rozdelovac = { Color = Color3.fromRGB(190, 35, 35), Size = Vector3.new(1.5, 0.9, 1.5), Desc = "Rozdělovač B -> C/B/C" },
+	HadiceB = { Color = Color3.fromRGB(235, 235, 235), Size = Vector3.new(1.2, 1.2, 0.6), Desc = "Požární hadice B75, 20 m" },
+	HadiceC = { Color = Color3.fromRGB(245, 215, 70), Size = Vector3.new(1.0, 1.0, 0.5), Desc = "Požární hadice C52, 20 m" },
+	Rozdelovac = { Color = Color3.fromRGB(190, 35, 35), Size = Vector3.new(0.4, 0.4, 0.4), Desc = "Rozdělovač B-CBC (klikněte na zem a položte)" },
 	Proudnice = { Color = Color3.fromRGB(45, 48, 55), Size = Vector3.new(0.45, 0.45, 2.0), Desc = "Kombinovaná proudnice C52" },
 	Termokamera = { Color = Color3.fromRGB(230, 110, 20), Size = Vector3.new(0.6, 0.8, 0.9), Desc = "Termokamera (TIC)" },
 	Halligan = { Color = Color3.fromRGB(150, 155, 165), Size = Vector3.new(0.3, 0.3, 2.6), Desc = "Páčidlo Halligan" },
-	Kuzel = { Color = Color3.fromRGB(245, 105, 20), Size = Vector3.new(1.1, 1.6, 1.1), Desc = "Výstražný kužel" },
-	Paska = { Color = Color3.fromRGB(230, 40, 40), Size = Vector3.new(0.6, 0.6, 0.6), Desc = "Vytyčovací páska" },
+	Kuzel = { Color = Color3.fromRGB(245, 105, 20), Size = Vector3.new(1.1, 1.6, 1.1), Desc = "Výstražný kužel (klikněte na zem a položte)" },
+	Paska = { Color = Color3.fromRGB(230, 40, 40), Size = Vector3.new(0.6, 0.6, 0.6), Desc = "Vytyčovací páska (klikněte na zem, kde má stát sloupek)" },
 	PPV = { Color = Color3.fromRGB(220, 175, 30), Size = Vector3.new(1.6, 1.6, 1.2), Desc = "Přetlakový ventilátor" },
 }
 
@@ -70,6 +71,16 @@ local function decorateTool(toolName: string, handle: BasePart)
 		addToolPart(handle, Vector3.new(0.5, 0.75, 0.75), CFrame.new(0, -0.35, 0) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(255, 98, 15), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder)
 		addToolPart(handle, Vector3.new(0.32, 0.56, 0.56), CFrame.new(0, 0.05, 0) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(245, 248, 255), Enum.Material.Neon, Enum.PartType.Cylinder)
 		addToolPart(handle, Vector3.new(0.45, 0.38, 0.38), CFrame.new(0, 0.42, 0) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(255, 98, 15), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder)
+	elseif toolName == "Rozdelovac" then
+		handle.Transparency = 1
+		DistributorBuilder.Build(handle, CFrame.new(), handle)
+	elseif toolName == "Paska" then
+		-- Cívka pásky s volným koncem
+		handle.Transparency = 1
+		addToolPart(handle, Vector3.new(0.3, 0.7, 0.7), CFrame.identity, Color3.fromRGB(214, 34, 34), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder)
+		addToolPart(handle, Vector3.new(0.31, 0.46, 0.46), CFrame.identity, Color3.fromRGB(245, 245, 245), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder)
+		addToolPart(handle, Vector3.new(0.33, 0.24, 0.24), CFrame.identity, Color3.fromRGB(40, 42, 46), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder)
+		addToolPart(handle, Vector3.new(0.28, 0.02, 0.6), CFrame.new(0, 0.34, -0.3), Color3.fromRGB(245, 245, 245), Enum.Material.SmoothPlastic)
 	elseif toolName == "Halligan" then
 		handle.Material = Enum.Material.Metal
 		addToolPart(handle, Vector3.new(0.75, 0.22, 0.22), CFrame.new(0, 0.1, -1.2), Color3.fromRGB(175, 180, 190), Enum.Material.Metal)
@@ -174,6 +185,7 @@ function EquipmentService.BindCasShutters(casModel: Model)
 						EquipmentService.GiveTool(player, "Termokamera")
 						EquipmentService.GiveTool(player, "Halligan")
 						EquipmentService.GiveTool(player, "Kuzel")
+						EquipmentService.GiveTool(player, "Paska")
 						EquipmentService.GiveTool(player, "PPV")
 					end
 				end)

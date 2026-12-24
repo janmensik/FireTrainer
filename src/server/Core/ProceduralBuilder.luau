@@ -179,7 +179,7 @@ function ProceduralBuilder.EnsureBaseWorld()
 		local spawn = Instance.new("SpawnLocation")
 		spawn.Name = "SpawnLocation"
 		spawn.Size = Vector3.new(8, 1, 8)
-		spawn.CFrame = CFrame.new(-10, 0.5, 22)
+		spawn.CFrame = CFrame.new(-23, 0.5, 26)
 		spawn.Anchored = true
 		spawn.CanCollide = true
 		spawn.Neutral = true
@@ -196,22 +196,22 @@ function ProceduralBuilder.BuildEnvironment(container: Instance)
 	-- Vozovka
 	makePart(
 		"RoadSurface",
-		Vector3.new(28, 0.2, 220),
+		Vector3.new(28, 0.2, 500),
 		CFrame.new(0, 0.1, 0),
 		Color3.fromRGB(48, 50, 56),
 		Enum.Material.Asphalt,
 		container
 	)
 	-- Přerušovaná středová čára a krajnice
-	for z = -100, 100, 14 do
+	for z = -238, 238, 14 do
 		makePart("RoadStripe", Vector3.new(0.36, 0.22, 6.5), CFrame.new(0, 0.12, z), Color3.fromRGB(235, 235, 235), Enum.Material.SmoothPlastic, container, true, false)
 	end
-	makePart("EdgeLineL", Vector3.new(0.3, 0.22, 220), CFrame.new(-13.2, 0.12, 0), Color3.fromRGB(225, 225, 225), Enum.Material.SmoothPlastic, container, true, false)
-	makePart("EdgeLineR", Vector3.new(0.3, 0.22, 220), CFrame.new(13.2, 0.12, 0), Color3.fromRGB(225, 225, 225), Enum.Material.SmoothPlastic, container, true, false)
+	makePart("EdgeLineL", Vector3.new(0.3, 0.22, 500), CFrame.new(-13.2, 0.12, 0), Color3.fromRGB(225, 225, 225), Enum.Material.SmoothPlastic, container, true, false)
+	makePart("EdgeLineR", Vector3.new(0.3, 0.22, 500), CFrame.new(13.2, 0.12, 0), Color3.fromRGB(225, 225, 225), Enum.Material.SmoothPlastic, container, true, false)
 
 	-- Betonové obrubníky podél vozovky
-	makePart("CurbL", Vector3.new(0.8, 0.45, 220), CFrame.new(-14.4, 0.225, 0), Color3.fromRGB(150, 152, 156), Enum.Material.Concrete, container)
-	makePart("CurbR", Vector3.new(0.8, 0.45, 220), CFrame.new(14.4, 0.225, 0), Color3.fromRGB(150, 152, 156), Enum.Material.Concrete, container)
+	makePart("CurbL", Vector3.new(0.8, 0.45, 500), CFrame.new(-14.4, 0.225, 0), Color3.fromRGB(150, 152, 156), Enum.Material.Concrete, container)
+	makePart("CurbR", Vector3.new(0.8, 0.45, 500), CFrame.new(14.4, 0.225, 0), Color3.fromRGB(150, 152, 156), Enum.Material.Concrete, container)
 
 	-- Nadzemní hydrant u krajnice (český typ s přírubou a víkem)
 	local hydrantModel = Instance.new("Model")
