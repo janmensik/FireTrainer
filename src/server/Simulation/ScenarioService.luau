@@ -56,7 +56,12 @@ function ScenarioService.LoadScenario(scenarioId: Types.ScenarioId, variant: str
 		simState:SetAttribute("WindDirection", windDir)
 	end
 
-	InstructorService.LogEvent(string.format("Spuštěn scénář: %s (%s).", scenarioId, variant or "Standard"))
+	local title = if scenarioId == "Garage"
+		then "požár v garáži"
+		elseif variant == "LPG" then "požár auta na LPG"
+		elseif variant == "EV" then "požár elektromobilu"
+		else "požár benzinového auta"
+	InstructorService.LogEvent(string.format("Spuštěn scénář: %s.", title))
 end
 
 function ScenarioService.Init()

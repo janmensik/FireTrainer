@@ -31,6 +31,29 @@ local function tempToColor(tempC: number): Color3
 	end
 end
 
+local HIDDEN: { [string]: string } = { LpgMultivalve = "nádrž", EvBatteryFire = "baterie" }
+
+local function hiddenSource(origin: Vector3, surface: Vector3, dir: Vector3): { Name: string, Temp: number }?
+	local parts = {}
+	for _, part in ipairs(CollectionService:GetTagged("ThermalTarget")) do
+		if HIDDEN[part.Name] then
+			table.insert(parts, part)
+		end
+	end
+	if #parts == 0 then
+		return nil
+	end
+	local rc = RaycastParams.new()
+	rc.FilterType = Enum.RaycastFilterType.Include
+	rc.FilterDescendantsInstances = parts
+	local res = Workspace:Raycast(origin, dir * ((surface - origin).Magnitude + 3), rc)
+	if not res then
+		return nil
+	end
+	local temp = res.Instance:GetAttribute("Heat") or res.Instance:GetAttribute("SurfaceTemp")
+	return { Name = HIDDEN[res.Instance.Name], Temp = (temp or 22) :: number }
+end
+
 local function closeTic()
 	if conn then
 		conn:Disconnect()
@@ -112,13 +135,19 @@ local function openTic()
 		-- Bodové měření teploty pod středem kamery
 		local rc = RaycastParams.new()
 		rc.FilterType = Enum.RaycastFilterType.Exclude
+		local ignored: { Instance } = CollectionService:GetTagged("CompartmentZone")
 		if player.Character then
-			rc.FilterDescendantsInstances = { player.Character }
+			table.insert(ignored, player.Character)
 		end
+		rc.FilterDescendantsInstances = ignored
 		local hit = Workspace:Raycast(cam.CFrame.Position, cam.CFrame.LookVector * 60, rc)
 		if hit and hit.Instance then
 			local t = hit.Instance:GetAttribute("Heat") or hit.Instance:GetAttribute("SurfaceTemp")
-			if typeof(t) == "number" then
+			-- Nádrž LPG a trakční baterie jsou těsně za plechem, měří se jejich plášť
+			local hidden = hiddenSource(cam.CFrame.Position, hit.Position, cam.CFrame.LookVector)
+			if hidden then
+				spotLabel.Text = string.format("+\n%s %.0f °C", hidden.Name, hidden.Temp)
+			elseif typeof(t) == "number" then
 				spotLabel.Text = string.format("+\n%.0f °C", t)
 			else
 				spotLabel.Text = "+\n22 °C"

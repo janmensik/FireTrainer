@@ -137,7 +137,7 @@ local function tightenHose(hose: Types.HoseRecord)
 end
 
 local function notifyTooShort(player: Player)
-	InstructorService.Notify(player, "Hadice", "Hadice je napnutá na maximum. Postavte rozdělovač blíž nebo konec položte (G).")
+	InstructorService.Notify(player, "Hadice", "Hadice je napnutá na maximum. Konec položte (G) a s další hadicí v ruce vedení prodlužte (E).")
 end
 
 local function setPromptEnabled(socket: BasePart, enabled: boolean)
@@ -362,12 +362,29 @@ local function handlePlaceEquipment(player: Player, equipKind: string, targetCFr
 		prompt.ObjectText = "Přetlaková ventilace"
 		prompt.HoldDuration = 0.2
 		prompt.MaxActivationDistance = 8
+		prompt.RequiresLineOfSight = false -- střed ventilátoru zakrývá náboj rotoru
 		prompt.Parent = fanBody
 
 		ppv.Parent = active
 		local tool = char:FindFirstChild("PPV")
 		if tool then
 			tool:Destroy()
+		end
+	end
+end
+
+-- Odpojí proudnici, která je na daném konci (nil = všechny, při změně scénáře)
+local function detachNozzleFrom(socketId: string?)
+	for _, p in ipairs(Players:GetPlayers()) do
+		for _, nozzle in ipairs({ (p.Character :: any) or false, (p:FindFirstChildOfClass("Backpack") :: any) or false }) do
+			nozzle = nozzle and nozzle:FindFirstChild("Proudnice")
+			if nozzle and (socketId == nil or nozzle:GetAttribute("AttachedSocketId") == socketId) then
+				nozzle:SetAttribute("AttachedSocketId", "")
+				nozzle:SetAttribute("NozzleOpen", false)
+				nozzle:SetAttribute("EffectivePressure", 0)
+				nozzle:SetAttribute("EffectiveFlow", 0)
+				nozzle:SetAttribute("RecoilForce", 0)
+			end
 		end
 	end
 end
@@ -436,6 +453,31 @@ local function handleSocketAction(player: Player, socketId: string, action: stri
 			hose.CarrierUserId = nil
 			carryingByPlayer[player] = nil
 			socket:SetAttribute("ConnectedHoseId", hose.Id)
+			HoseService.BroadcastHoses()
+			return
+		end
+
+		-- Prodloužení: další hadice na volný konec položeného vedení
+		local laid = hoses[connectedHoseId]
+		if laid and laid.EndSocketId == socketId and string.sub(socketId, 1, 8) == "HOSE_END" then
+			if not char:FindFirstChild(if laid.HoseType == "B" then "HadiceB" else "HadiceC") then
+				return
+			end
+			local section = if laid.HoseType == "B"
+				then Config.Water.HOSE.MAX_LENGTH_B
+				else Config.Water.HOSE.MAX_LENGTH_C
+			if laid.MaxLength >= section * Config.Water.HOSE.MAX_SECTIONS then
+				InstructorService.Notify(player, "Hadice", "Vedení už má nejvyšší počet hadic. Přesuňte rozdělovač blíž k požáru.")
+				return
+			end
+			detachNozzleFrom(socketId)
+			laid.MaxLength += section
+			laid.EndSocketId = nil
+			laid.CarrierUserId = player.UserId
+			carryingByPlayer[player] = laid.Id
+			sockets[socketId] = nil
+			socket:Destroy()
+			InstructorService.LogEvent(string.format("Vedení %s prodlouženo na %.0f m.", laid.HoseType, laid.MaxLength))
 			HoseService.BroadcastHoses()
 			return
 		end
@@ -534,6 +576,7 @@ end
 function HoseService.Reset()
 	table.clear(hoses)
 	table.clear(carryingByPlayer)
+	detachNozzleFrom(nil)
 	refreshSockets()
 	HoseService.BroadcastHoses()
 end

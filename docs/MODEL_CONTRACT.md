@@ -55,8 +55,12 @@ Každý spuštěný scénář je zabalen do jednoho kontejneru `Workspace.Active
 * **Atributy na modelu:**
   * `DriveType`: `"ICE"` | `"LPG"` | `"EV"`
   * `EvPluggedIn`: (`boolean`, pouze u `EV` se nabíjecí kabel táhne k `ChargingPost`)
+  * `EvChargerOn`: (`boolean`, pouze `EV`) stanice je pod napětím; vypíná ji `ChargerStop`
   * `EvHvDisabled`: (`boolean`)
+  * `BatteryWatchSec`, `BatteryStable`: sledování baterie ochlazené pod 60 °C
+  * `TankRuptured`: (`boolean`, pouze `LPG`)
   * `GasValveClosed`: (`boolean`, pouze u `LPG`)
+* **Každé auto má právě jeden pohon.** Benzin: motor, kabina, rozlité palivo. LPG: motor, kabina, nádrž (bez rozlitého benzinu). EV: kabina a baterie (bez motoru, masky, výfuku a paliva).
 * **Otevíratelné / páčitelné překážky (Okluze!):**
   * Díly `Hood` (kapota), `Trunk` (kufr), `DriverDoor` s tagem `BreachablePart`:
     * Atributy: `IsOpen` (`boolean`), `RequiresTool` (`boolean`, např. deformovaná kapota vyžaduje `Halligan`), `SurfaceTemp` (`number`, °C – měřitelné termokamerou).
@@ -64,19 +68,19 @@ Každý spuštěný scénář je zabalen do jednoho kontejneru `Workspace.Active
 * **Ohniska (`FireNode`, CollectionService tag `FireNode`):**
   * `EngineFire`: pod `Hood`, `FuelClass="Solid"`, `Heat=650`, `Fuel=100`, `BlockedBy="Hood"`.
   * `CabinFire`: uvnitř kabiny, `FuelClass="Solid"`, `Heat=550`, `Fuel=80`.
-  * `SpillFire` (volitelně): na zemi pod autem, `FuelClass="Liquid"`, `Heat=500`, `Fuel=70` (citlivé na vzkypění kompaktním proudem > 250 °C).
-  * `LpgTankFire` (pouze `LPG`): v kufru/podvozku, `FuelClass="GasLeak"`, `TankTemp`, `ReliefValveOpen` (`boolean`).
+  * `SpillFire` (pouze `ICE`): na zemi pod autem, `FuelClass="Liquid"`, `Heat=500`, `Fuel=70` (citlivé na vzkypění kompaktním proudem > 250 °C).
+  * `LpgTankFire` (pouze `LPG`): v kufru/podvozku, `FuelClass="GasLeak"`, `Leaking` (`boolean`). Stav nádrže nese `LpgMultivalve`: `SurfaceTemp`, `GasLeft` (0..100), `ReliefOpen`, `GasCloud` (0..1). Počítá ho `GasTankService`.
   * `EvBatteryFire` (pouze `EV`): v podvozku, `FuelClass="BatteryHV"`, `Heat=750`, `ThermalRunaway` (`boolean`), vyžaduje sražení pod `60 °C`.
 * **Speciální interakční body:**
   * `LpgMultivalve`: tag `LpgValve`, `ProximityPrompt` (vyžaduje přístup s minimálním sáláním nebo pod vodní clonou).
-  * `ChargingPlug` / `HvDisconnect`: tag `EvSafetyPoint`, `ProximityPrompt`.
+  * `ChargerStop` / `ChargingPlug` / `HvDisconnect` (v tomto pořadí; `HvDisconnect` je pod kapotou): tag `EvSafetyPoint`, `ProximityPrompt`.
   * Body jsou zčásti zapuštěné v karoserii, jejich prompty proto mají `RequiresLineOfSight=false`.
 * **Vzhled:** staví ho `CarBuilder.luau`; `CarBody` a `CarCabin` jsou neviditelné obálky pro kolize, zásah vodou a termokameru.
 
 ### 2.3 Garáž (`ScenarioGarage`)
 * **Kompartment (`CompartmentZone`, neviditelný objemový `BasePart`):**
   * Tag `CompartmentZone`.
-  * Atributy: `CeilingGasTemp` (`number`, °C), `SmokeDensity` (`number`, `0..1`), `BackdraftRisk` (`number`, `0..1`), `IsVentilated` (`boolean`).
+  * Atributy: `CeilingGasTemp` (`number`, °C), `SmokeDensity` (`number`, `0..1`), `BackdraftRisk` (`number`, `0..1`, počítá `GarageService`), `BackdraftHappened` (`boolean`), `IsVentilated` (`boolean`).
 * **Otvory (přiváděcí / odváděcí):**
   * `MainDoor` (garážová vrata): tag `GarageDoor`, atributy `IsOpen` (`boolean`), `SurfaceTemp` (`number`), `OpeningRole="Intake"`.
     * Vnější senzor `DoorApproachZone` před vraty kontroluje, zda hráč při otevírání stojí bezpečně **mimo osu vrat** (`ML P.14`).

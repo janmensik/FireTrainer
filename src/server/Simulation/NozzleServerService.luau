@@ -51,7 +51,7 @@ end
 -- Objemové (neviditelné) díly, kterými voda volně prochází
 local function getVolumeParts(): { Instance }
 	local list: { Instance } = {}
-	for _, tag in ipairs({ "FireNode", "CompartmentZone" }) do
+	for _, tag in ipairs({ "FireNode", "CompartmentZone", "LpgValve" }) do
 		for _, inst in ipairs(CollectionService:GetTagged(tag)) do
 			table.insert(list, inst)
 		end
@@ -72,6 +72,17 @@ local function isPathClear(origin: Vector3, node: BasePart, rcParams: RaycastPar
 	return car ~= nil
 		and res.Instance:IsDescendantOf(car)
 		and (res.Position - node.Position).Magnitude <= CAR_SHELL_DEPTH
+end
+
+local function rayEntersPart(origin: Vector3, dir: Vector3, length: number, part: BasePart): boolean
+	local half = part.Size / 2
+	for d = 0, length, 1 do
+		local p = part.CFrame:PointToObjectSpace(origin + dir * d)
+		if math.abs(p.X) < half.X and math.abs(p.Y) < half.Y and math.abs(p.Z) < half.Z then
+			return true
+		end
+	end
+	return false
 end
 
 function NozzleServerService.IsPlayerProvidingShield(player: Player): boolean
@@ -210,8 +221,23 @@ function NozzleServerService.Init()
 					end
 				end
 
+				-- Nádrž LPG se chladí i přes karoserii (voda stéká po podlaze kufru)
+				for _, tank in ipairs(CollectionService:GetTagged("LpgValve")) do
+					if tank:IsA("BasePart") then
+						local toTank = tank.Position - aim.Origin
+						local dist = toTank.Magnitude
+						if dist <= maxDist and dist > 0.2 then
+							local ang = math.acos(math.clamp(toTank.Unit:Dot(aim.Dir), -1, 1))
+							if ang <= halfAngleRad + math.atan(1.2 / dist) and isPathClear(aim.Origin, tank, rcParams) then
+								FireService.ApplyWaterToPart(tank, pattern, flow, stepDt, player)
+							end
+						end
+					end
+				end
+
+				-- Kouřovou vrstvu chladí jen voda, která se do prostoru opravdu dostane (ne přes zeď)
 				for _, zone in ipairs(CollectionService:GetTagged("CompartmentZone")) do
-					if zone:IsA("BasePart") and (zone.Position - aim.Origin).Magnitude <= maxDist + 6 then
+					if zone:IsA("BasePart") and rayEntersPart(aim.Origin, aim.Dir, hitDist, zone) then
 						FireService.ApplyWaterToPart(zone, pattern, flow, stepDt, player)
 					end
 				end

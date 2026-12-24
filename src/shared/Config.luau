@@ -29,6 +29,7 @@ Config.Water = {
 	HOSE = {
 		MAX_LENGTH_B = 20.0, -- m (jedna hadice B75)
 		MAX_LENGTH_C = 20.0, -- m (jedna hadice C52)
+		MAX_SECTIONS = 3, -- kolik hadic lze spojit za sebou v jednom vedení
 		SAMPLE_INTERVAL = 1.5, -- m (rozestup bodů křivky při tažení)
 		FRICTION_B_PER_20M = 0.6, -- bar při 400 l/min
 		FRICTION_C_PER_20M = 1.2, -- bar při 250 l/min
@@ -57,6 +58,9 @@ Config.Fire = {
 	TEMP_LPG_RELIEF = 95.0, -- °C (otevření pojistného ventilu LPG/CNG nádrže)
 	TEMP_LPG_BLEVE = 220.0, -- °C (kritické přehřátí nádrže bez chlazení)
 
+	TEMP_LPG_RESEAT = 70.0, -- °C (pojistný ventil se po ochlazení zase zavře)
+	TEMP_LPG_VALVE_MELT = 180.0, -- °C (multiventil už nejde uzavřít, plyn musí vyhořet)
+
 	RADIANT_DANGER_DIST = 6.5, -- m (sálavé teplo bez clony)
 	RADIANT_SHIELD_FACTOR = 0.15, -- vodní clona 120° propustí jen 15 % sálání
 
@@ -83,6 +87,48 @@ Config.Fire = {
 			HalfAngleDeg = 60.0,
 		},
 	},
+}
+
+-- Nádrž LPG (BŘ ML D.5). Časy jsou zkrácené, aby se scénář stihl za jedno cvičení
+Config.Lpg = {
+	START_TEMP = 40.0, -- °C na začátku scénáře
+	HEAT_BY_FIRE = { -- °C/s od jednotlivých hořících ohnisek
+		CabinFire = 0.15,
+		EngineFire = 0.06,
+		LpgTankFire = 0.19,
+	},
+	NATURAL_COOLING = 0.1, -- °C/s, když nic nehoří
+	WATER_COOLING = { Compact = 3.0, Fog = 4.5, Shield = 1.5 }, -- °C/s při 150 l/min
+	LEAK_PER_SEC = 0.2, -- % náplně/s při úniku z armatury
+	RELIEF_PER_SEC = 0.6, -- % náplně/s přes otevřený pojistný ventil
+	CLOUD_FILL_SEC = 14.0, -- za jak dlouho nehořící únik vytvoří výbušný oblak
+	CLOUD_CLEAR_SEC = 25.0, -- za jak dlouho se oblak po uzavření rozptýlí
+	JET_LENGTH = 11.0, -- studs, výšleh z pojistného ventilu dozadu od auta
+	JET_RADIUS = 2.6,
+	JET_DAMAGE = 20.0, -- za sekundu
+	CLOUD_DAMAGE = 45.0,
+	CLOUD_RADIUS = 11.0,
+	BLEVE_DAMAGE = 110.0,
+	BLEVE_RADIUS = 26.0,
+}
+
+-- Elektromobil (BŘ ML D.7)
+Config.Ev = {
+	SHOCK_DAMAGE = 15.0, -- za sekundu hašení vozidla pod napětím ze stanice
+	TOXIC_DIST = 12.0, -- studs od hořící baterie
+	TOXIC_DAMAGE = 3.0, -- za sekundu bez nasazené masky
+	STABLE_WATCH_SEC = 30.0, -- sledování ochlazené baterie (ve skutečnosti 45 minut)
+}
+
+-- Backdraft v uzavřené garáži (BŘ ML P.14)
+Config.Backdraft = {
+	MIN_GAS_TEMP = 250.0, -- °C, pod touto teplotou nehrozí
+	FULL_GAS_TEMP = 450.0,
+	TRIGGER_RISK = 0.35,
+	DELAY_SEC = 1.6, -- od otevření vrat do výšlehu
+	LENGTH = 15.0, -- studs před vraty
+	HALF_WIDTH = 5.0,
+	DAMAGE = 70.0,
 }
 
 -- Dýchací technika (IDP / SCBA) a nebezpečí

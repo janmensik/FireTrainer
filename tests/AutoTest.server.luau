@@ -3,13 +3,28 @@ local RS = game:GetService("ReplicatedStorage")
 local f = Instance.new("RemoteFunction")
 f.Name = "AutoTestServer"
 f.Parent = RS
-f.OnServerInvoke = function(player, cmd, a)
+local FULL = 1e6
+local last = FULL
+f.OnServerInvoke = function(player, cmd, a, b, c)
 	local char = player.Character
+	local hum = char.Humanoid
 	if cmd == "tp" then
 		char:PivotTo(CFrame.new(a))
 	elseif cmd == "heal" then
-		char.Humanoid.MaxHealth = 1e6
-		char.Humanoid.Health = 1e6
+		-- Bez samovolného léčení, aby šlo poškození měřit
+		local regen = char:FindFirstChild("Health")
+		if regen then
+			regen:Destroy()
+		end
+		hum.MaxHealth = FULL
+		hum.Health = FULL
+		last = FULL
+	elseif cmd == "damage" then
+		local d = last - hum.Health
+		last = hum.Health
+		return d
+	elseif cmd == "set" then
+		a:SetAttribute(b, c)
 	end
 	return true
 end

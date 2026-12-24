@@ -15,6 +15,8 @@ local InstructorService = require(Core:WaitForChild("InstructorService"))
 
 local FireService = {}
 
+local lastShock: { [Player]: number } = setmetatable({}, { __mode = "k" }) :: any
+
 local function setFireVisuals(part: BasePart, active: boolean, heat: number)
 	local fire = part:FindFirstChildOfClass("Fire")
 	if fire then
@@ -44,6 +46,14 @@ function FireService.ApplyWaterToPart(
 		return
 	end
 	local flowScale = flowLpm / Config.Water.DEFAULT_FLOW
+
+	-- Nádrž LPG má velkou tepelnou setrvačnost, chladne pomaleji než plech
+	if CollectionService:HasTag(hitPart, "LpgValve") then
+		local temp = (hitPart:GetAttribute("SurfaceTemp") or Config.Fire.TEMP_AMBIENT) :: number
+		local rate = Config.Lpg.WATER_COOLING[pattern] * flowScale
+		hitPart:SetAttribute("SurfaceTemp", math.max(Config.Fire.TEMP_AMBIENT, temp - rate * dt))
+		return
+	end
 
 	-- 1. Chlazení překážky / povrchu (kapota, dveře, vrata)
 	local surfTemp = hitPart:GetAttribute("SurfaceTemp")
@@ -81,26 +91,47 @@ function FireService.ApplyWaterToPart(
 		exp.Position = hitPart.Position
 		exp.BlastRadius = 5
 		exp.BlastPressure = 0
+		exp.DestroyJointRadiusPercent = 0 -- jinak výbuch rovnou zabije každého v dosahu
 		exp.Parent = Workspace
+		local hum = shooter.Character and shooter.Character:FindFirstChildOfClass("Humanoid")
+		if hum then
+			hum:TakeDamage(30 * dt)
+		end
 		return
 	end
 
 	-- EV připojené k nabíječce -> riziko úrazu elektrickým proudem
 	local car = hitPart:FindFirstAncestor("ScenarioCar")
-	if car and car:GetAttribute("DriveType") == "EV" and car:GetAttribute("EvPluggedIn") == true then
+	if car and car:GetAttribute("DriveType") == "EV" and car:GetAttribute("EvPluggedIn") == true and car:GetAttribute("EvChargerOn") == true then
 		InstructorService.TriggerRule("EV_CHARGING_SHOCK", shooter)
+		-- Proud může v jednom kroku zasáhnout víc ohnisek, šok se počítá jen jednou
+		local now = os.clock()
+		local first = now - (lastShock[shooter] or 0) > dt * 0.5
 		local hum = shooter.Character and shooter.Character:FindFirstChildOfClass("Humanoid")
-		if hum then
-			hum:TakeDamage(15 * dt)
+		if hum and first then
+			lastShock[shooter] = now
+			hum:TakeDamage(Config.Ev.SHOCK_DAMAGE * dt)
 		end
 	end
 
 	local nextHeat = math.max(Config.Fire.TEMP_AMBIENT, heat - coolCfg.HeatReduction * flowScale * dt)
 	local nextFuel = math.max(0.0, fuel - coolCfg.FuelReduction * flowScale * dt)
 
-	-- Plyn unikající z LPG/CNG nelze sfouknout, dokud není zavřený multiventil
-	if fuelClass == "GasLeak" and car and car:GetAttribute("GasValveClosed") ~= true then
-		nextFuel = math.max(25.0, nextFuel)
+	-- Trakční baterie nemá palivo, které by voda odebrala: rozhoduje jen ochlazení pod bezpečnou teplotu
+	if fuelClass == "BatteryHV" then
+		nextFuel = fuel
+		if pattern ~= Config.NozzlePatterns.SHIELD then
+			nextHeat = math.max(Config.Fire.TEMP_AMBIENT, heat - 36.0 * flowScale * dt)
+		end
+	end
+
+	-- Hořící únik plynu: mlha ani clona ho nezhasí, silný kompaktní proud plamen srazí,
+	-- plyn ale uniká dál (výbušnou směs řeší GasTankService)
+	if fuelClass == "GasLeak" and hitPart:GetAttribute("Leaking") == true then
+		nextFuel = fuel
+		nextHeat = if pattern == Config.NozzlePatterns.COMPACT
+			then math.max(Config.Fire.TEMP_AMBIENT, heat - 110.0 * flowScale * dt)
+			else math.max(320.0, nextHeat)
 	end
 
 	hitPart:SetAttribute("Heat", nextHeat)
@@ -134,21 +165,48 @@ function FireService.Init()
 			if active and fuel > 0 then
 				-- Přirozené hoření udržuje vysokou teplotu
 				heat = heat + (640.0 - heat) * 0.08 * stepDt
-			elseif fuelClass == "BatteryHV" and heat > Config.Fire.TEMP_EV_SAFE then
+			elseif fuelClass == "BatteryHV" and fuel > 0 and heat > Config.Fire.TEMP_EV_SAFE then
 				-- Thermal runaway EV baterie, pokud není pod 60 °C
 				heat = math.min(720.0, heat + 18.0 * stepDt)
 				if heat > Config.Fire.TEMP_IGNITION then
 					active = true
 					InstructorService.TriggerRule("EV_THERMAL_RUNAWAY")
 				end
-			elseif fuel <= 0 then
+			elseif fuel <= 2.0 or heat < Config.Fire.TEMP_IGNITION then
 				heat = math.max(Config.Fire.TEMP_AMBIENT, heat - 10.0 * stepDt)
+			end
+
+			if fuel <= 2.0 and fuelClass ~= "BatteryHV" then
+				active = false
 			end
 
 			inst:SetAttribute("Heat", heat)
 			inst:SetAttribute("SurfaceTemp", heat)
 			inst:SetAttribute("Active", active)
 			setFireVisuals(inst, active, heat)
+		end
+
+		-- Karoserie, kapota a vrata se ohřívají od ohnisek téhož objektu a po uhašení chladnou
+		for _, inst in ipairs(CollectionService:GetTagged("ThermalTarget")) do
+			local model = inst:FindFirstAncestorOfClass("Model")
+			if
+				not inst:IsA("BasePart")
+				or not model
+				or CollectionService:HasTag(inst, "FireNode")
+				or CollectionService:HasTag(inst, "LpgValve")
+				or CollectionService:HasTag(inst, "RescueVictim")
+			then
+				continue
+			end
+			local hottest = Config.Fire.TEMP_AMBIENT
+			for _, f in ipairs(CollectionService:GetTagged("FireNode")) do
+				if f:IsDescendantOf(model) then
+					local share = if f:GetAttribute("Active") == true then 0.4 else 0.25
+					hottest = math.max(hottest, ((f:GetAttribute("Heat") or 0) :: number) * share)
+				end
+			end
+			local temp = (inst:GetAttribute("SurfaceTemp") or Config.Fire.TEMP_AMBIENT) :: number
+			inst:SetAttribute("SurfaceTemp", temp + (hottest - temp) * math.min(1, 0.02 * stepDt))
 		end
 
 		-- Aktualizace kompartmentů (garáž)
@@ -160,7 +218,12 @@ function FireService.Init()
 						activeFires += 1
 					end
 				end
-				if activeFires > 0 then
+				local hasAir = false
+				for _, door in ipairs(CollectionService:GetTagged("GarageDoor")) do
+					hasAir = hasAir or door:GetAttribute("IsOpen") == true
+				end
+				-- V zavřené garáži požár jen doutná bez kyslíku, po otevření vrat se rozhoří
+				if activeFires > 0 and hasAir then
 					local gasTemp = (zone:GetAttribute("CeilingGasTemp") or 200) :: number
 					local smoke = (zone:GetAttribute("SmokeDensity") or 0.5) :: number
 					zone:SetAttribute("CeilingGasTemp", math.min(580, gasTemp + 8 * stepDt))

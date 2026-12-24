@@ -6,6 +6,7 @@ local Workspace = game:GetService("Workspace")
 local CollectionService = game:GetService("CollectionService")
 
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("Config"))
 local Types = require(Shared:WaitForChild("Types"))
 
 local ModelKit = require(script.Parent:WaitForChild("ModelKit"))
@@ -244,7 +245,8 @@ function ProceduralBuilder.BuildCarScenario(container: Instance, driveType: Type
 	car.Name = "ScenarioCar"
 	car:SetAttribute("DriveType", driveType)
 	car:SetAttribute("EvPluggedIn", driveType == "EV")
-	car:SetAttribute("EvHvDisabled", false)
+	car:SetAttribute("EvChargerOn", driveType == "EV")
+	car:SetAttribute("EvHvDisabled", driveType ~= "EV")
 	car:SetAttribute("GasValveClosed", false)
 
 	local carCenter = CFrame.new(4, 0, -24)
@@ -257,37 +259,45 @@ function ProceduralBuilder.BuildCarScenario(container: Instance, driveType: Type
 	CollectionService:AddTag(body, "ThermalTarget")
 	body:SetAttribute("SurfaceTemp", 180)
 
-	-- Kapota (okluze motoru)
+	-- Kapota (okluze motoru, u elektromobilu servisního odpojovače)
 	CollectionService:AddTag(hood, "BreachablePart")
 	CollectionService:AddTag(hood, "ThermalTarget")
 	hood:SetAttribute("IsOpen", false)
 	hood:SetAttribute("RequiresTool", true)
-	hood:SetAttribute("SurfaceTemp", 310)
+	hood:SetAttribute("SurfaceTemp", if driveType == "EV" then 70 else 310)
 	local hoodPrompt = Instance.new("ProximityPrompt")
 	hoodPrompt.ActionText = "Vypáčit kapotu (Halligan)"
-	hoodPrompt.ObjectText = "Kapota motoru"
+	hoodPrompt.ObjectText = if driveType == "EV" then "Kapota, pod ní odpojovač HV" else "Kapota motoru"
 	hoodPrompt.HoldDuration = 0.5
 	hoodPrompt.MaxActivationDistance = 7
 	hoodPrompt.Parent = hood
 
-	-- Ohniska
-	addFireNode("EngineFire", Vector3.new(3.8, 1.4, 3.0), carCenter * CFrame.new(0, 1.85, -4.3), "Solid", 650, 100, "Hood", car)
+	-- Ohniska: každý pohon má jen to, co v něm skutečně může hořet
 	addFireNode("CabinFire", Vector3.new(4.0, 1.4, 4.2), carCenter * CFrame.new(0, 2.8, 0.4), "Solid", 520, 85, nil, car)
-	addFireNode("SpillFire", Vector3.new(4.5, 0.4, 4.5), carCenter * CFrame.new(-3.2, 0.3, -1.5), "Liquid", 480, 75, nil, car)
+	if driveType ~= "EV" then
+		addFireNode("EngineFire", Vector3.new(3.8, 1.4, 3.0), carCenter * CFrame.new(0, 1.85, -4.3), "Solid", 650, 100, "Hood", car)
+	end
+	if driveType == "ICE" then
+		addFireNode("SpillFire", Vector3.new(4.5, 0.4, 4.5), carCenter * CFrame.new(-3.2, 0.3, -1.5), "Liquid", 480, 75, nil, car)
+	end
 
-	-- Specifika LPG / CNG
+	-- Specifika LPG: nádrž s multiventilem v zavazadlovém prostoru
 	if driveType == "LPG" then
 		local lpgTank = makePart(
 			"LpgMultivalve",
-			Vector3.new(2.2, 1.2, 2.2),
+			Vector3.new(3.0, 1.2, 1.2),
 			carCenter * CFrame.new(0, 2.1, 4.8),
-			Color3.fromRGB(220, 180, 40),
+			Color3.fromRGB(70, 120, 80),
 			Enum.Material.Metal,
 			car
 		)
+		lpgTank.Shape = Enum.PartType.Cylinder
 		CollectionService:AddTag(lpgTank, "LpgValve")
 		CollectionService:AddTag(lpgTank, "ThermalTarget")
-		lpgTank:SetAttribute("SurfaceTemp", 130)
+		lpgTank:SetAttribute("SurfaceTemp", Config.Lpg.START_TEMP)
+		lpgTank:SetAttribute("GasLeft", 100)
+		lpgTank:SetAttribute("ReliefOpen", false)
+		lpgTank:SetAttribute("GasCloud", 0)
 		local p = Instance.new("ProximityPrompt")
 		p.ActionText = "Uzavřít multiventil LPG"
 		p.ObjectText = "Tlaková nádrž LPG"
@@ -296,6 +306,53 @@ function ProceduralBuilder.BuildCarScenario(container: Instance, driveType: Type
 		-- Bod je zapuštěný v karoserii, prompt proto nesmí záviset na přímé viditelnosti
 		p.RequiresLineOfSight = false
 		p.Parent = lpgTank
+
+		-- Výšleh z pojistného ventilu: šikmo vzhůru za auto
+		local jet = Instance.new("Attachment")
+		jet.Name = "ReliefJet"
+		jet.Parent = lpgTank
+		jet.WorldCFrame = CFrame.lookAt(
+			(carCenter * CFrame.new(0, 2.4, 5.8)).Position,
+			(carCenter * CFrame.new(0, 3.4, 10)).Position
+		)
+		local flame = Instance.new("ParticleEmitter")
+		flame.Name = "JetFlame"
+		flame.Texture = "rbxasset://textures/particles/fire_main.dds"
+		flame.Color = ColorSequence.new(Color3.fromRGB(255, 215, 130), Color3.fromRGB(255, 95, 25))
+		flame.LightEmission = 0.9
+		flame.Size = NumberSequence.new(0.9, 3.4)
+		flame.Transparency = NumberSequence.new(0.1, 1)
+		flame.EmissionDirection = Enum.NormalId.Front
+		flame.SpreadAngle = Vector2.new(6, 6)
+		flame.Speed = NumberRange.new(22, 27)
+		flame.Lifetime = NumberRange.new(0.35, 0.48)
+		flame.Rate = 140
+		flame.Enabled = false
+		flame.Parent = jet
+		local glow = Instance.new("PointLight")
+		glow.Color = Color3.fromRGB(255, 150, 60)
+		glow.Range = 26
+		glow.Brightness = 2
+		glow.Enabled = false
+		glow.Parent = jet
+
+		-- Plyn unikající bez plamene: těžší než vzduch, drží se u země
+		local low = Instance.new("Attachment")
+		low.Name = "Unik"
+		low.Parent = lpgTank
+		low.WorldPosition = (carCenter * CFrame.new(0, 0.6, 6)).Position
+		local vapour = Instance.new("ParticleEmitter")
+		vapour.Name = "GasVapour"
+		vapour.Texture = "rbxasset://textures/particles/smoke_main.dds"
+		vapour.Color = ColorSequence.new(Color3.fromRGB(235, 240, 245))
+		vapour.Size = NumberSequence.new(1.5, 5)
+		vapour.Transparency = NumberSequence.new(0.6, 1)
+		vapour.SpreadAngle = Vector2.new(85, 10)
+		vapour.Speed = NumberRange.new(2, 4)
+		vapour.Lifetime = NumberRange.new(2, 3)
+		vapour.Rate = 30
+		vapour.Enabled = false
+		vapour.Parent = low
 
 		addFireNode("LpgTankFire", Vector3.new(2.4, 1.4, 2.4), carCenter * CFrame.new(0, 2.4, 4.8), "GasLeak", 580, 100, nil, car)
 	end
@@ -318,6 +375,24 @@ function ProceduralBuilder.BuildCarScenario(container: Instance, driveType: Type
 		post:block("StojanDisplej", Vector3.new(0.04, 0.6, 0.8), CFrame.new(-0.46, 1.1, 0), Color3.fromRGB(25, 45, 60), Enum.Material.Glass, { Shadow = false })
 		post:block("StojanKontrolka", Vector3.new(0.04, 0.08, 0.8), CFrame.new(-0.47, 0.65, 0), Color3.fromRGB(70, 230, 130), Enum.Material.Neon, { Shadow = false })
 		post:cyl("StojanZasuvka", 0.16, 0.5, CFrame.new(-0.48, 0.1, 0), Color3.fromRGB(20, 21, 24))
+		local stop = makePart(
+			"ChargerStop",
+			Vector3.new(0.3, 0.4, 0.4),
+			carCenter * CFrame.new(6.95, 3.0, 4.05),
+			Color3.fromRGB(215, 25, 25),
+			Enum.Material.SmoothPlastic,
+			car
+		)
+		CollectionService:AddTag(stop, "EvSafetyPoint")
+		stop:SetAttribute("PointKind", "ChargerStop")
+		local p0 = Instance.new("ProximityPrompt")
+		p0.ActionText = "Vypnout nabíjecí stanici"
+		p0.ObjectText = "Nouzové zastavení"
+		p0.HoldDuration = 0.4
+		p0.MaxActivationDistance = 6
+		p0.RequiresLineOfSight = false
+		p0.Parent = stop
+
 		local plug = makePart(
 			"ChargingPlug",
 			Vector3.new(0.7, 0.42, 0.42),
@@ -339,7 +414,7 @@ function ProceduralBuilder.BuildCarScenario(container: Instance, driveType: Type
 		local hvCut = makePart(
 			"HvDisconnect",
 			Vector3.new(0.7, 0.3, 0.45),
-			carCenter * CFrame.new(-1.9, 2.95, -2.3),
+			carCenter * CFrame.new(-1.3, 2.3, -3.6),
 			Color3.fromRGB(240, 120, 20),
 			Enum.Material.SmoothPlastic,
 			car
@@ -347,7 +422,8 @@ function ProceduralBuilder.BuildCarScenario(container: Instance, driveType: Type
 		CollectionService:AddTag(hvCut, "EvSafetyPoint")
 		hvCut:SetAttribute("PointKind", "HvDisconnect")
 		local p2 = Instance.new("ProximityPrompt")
-		p2.ActionText = "Deaktivovat HV okruh"
+		p2.ActionText = "Odpojit HV část"
+		p2.Enabled = false -- povolí se po otevření kapoty
 		p2.ObjectText = "Servisní odpojovač EV"
 		p2.HoldDuration = 0.4
 		p2.MaxActivationDistance = 7
@@ -389,7 +465,12 @@ function ProceduralBuilder.BuildGarageScenario(container: Instance)
 	-- Podlaha a stěny garáže
 	makePart("GarageFloor", Vector3.new(18, 0.4, 20), origin * CFrame.new(0, 0.2, 0), Color3.fromRGB(95, 95, 100), Enum.Material.Concrete, garage)
 	makePart("GarageRoof", Vector3.new(18, 0.6, 20), origin * CFrame.new(0, 9.3, 0), Color3.fromRGB(80, 80, 85), Enum.Material.Concrete, garage)
-	makePart("WallBack", Vector3.new(18, 9.0, 0.8), origin * CFrame.new(0, 4.5, -9.6), Color3.fromRGB(165, 155, 145), Enum.Material.Brick, garage)
+	-- Zadní stěna se skutečným otvorem pro okno (x 1.9 až 6.1, y 3.2 až 6.4)
+	local brick = Color3.fromRGB(165, 155, 145)
+	makePart("WallBackL", Vector3.new(10.9, 9.0, 0.8), origin * CFrame.new(-3.55, 4.5, -9.6), brick, Enum.Material.Brick, garage)
+	makePart("WallBackR", Vector3.new(2.9, 9.0, 0.8), origin * CFrame.new(7.55, 4.5, -9.6), brick, Enum.Material.Brick, garage)
+	makePart("WallBackLow", Vector3.new(4.2, 3.2, 0.8), origin * CFrame.new(4.0, 1.6, -9.6), brick, Enum.Material.Brick, garage)
+	makePart("WallBackTop", Vector3.new(4.2, 2.6, 0.8), origin * CFrame.new(4.0, 7.7, -9.6), brick, Enum.Material.Brick, garage)
 	makePart("WallLeft", Vector3.new(0.8, 9.0, 20), origin * CFrame.new(-8.6, 4.5, 0), Color3.fromRGB(165, 155, 145), Enum.Material.Brick, garage)
 	makePart("WallRight", Vector3.new(0.8, 9.0, 20), origin * CFrame.new(8.6, 4.5, 0), Color3.fromRGB(165, 155, 145), Enum.Material.Brick, garage)
 
@@ -411,6 +492,24 @@ function ProceduralBuilder.BuildGarageScenario(container: Instance)
 	doorPrompt.HoldDuration = 0.5
 	doorPrompt.MaxActivationDistance = 8
 	doorPrompt.Parent = door
+
+	-- Kouř tlačený spárou pod vraty: varování před backdraftem
+	local gap = Instance.new("Attachment")
+	gap.CFrame = CFrame.new(0, -3.2, 0.4)
+	gap.Parent = door
+	local seep = Instance.new("ParticleEmitter")
+	seep.Name = "SparaKour"
+	seep.Texture = "rbxasset://textures/particles/smoke_main.dds"
+	seep.Color = ColorSequence.new(Color3.fromRGB(75, 62, 48))
+	seep.Size = NumberSequence.new(1, 3.5)
+	seep.Transparency = NumberSequence.new(0.45, 1)
+	seep.EmissionDirection = Enum.NormalId.Back
+	seep.SpreadAngle = Vector2.new(70, 15)
+	seep.Speed = NumberRange.new(2, 4)
+	seep.Lifetime = NumberRange.new(1.2, 2)
+	seep.Rate = 25
+	seep.Enabled = false
+	seep.Parent = gap
 
 	-- Zadní okno / odváděcí otvor pro PPV
 	local backVent = makePart("BackWindow", Vector3.new(4.2, 3.2, 0.9), origin * CFrame.new(4.0, 4.8, -9.6), Color3.fromRGB(130, 175, 200), Enum.Material.Glass, garage)
@@ -447,7 +546,8 @@ function ProceduralBuilder.BuildGarageScenario(container: Instance)
 	victim:SetAttribute("SurfaceTemp", 37)
 	victim:SetAttribute("Rescued", false)
 	local rescuePrompt = Instance.new("ProximityPrompt")
-	rescuePrompt.ActionText = "Evakuovat osobu z garáže"
+	rescuePrompt.ActionText = "Naložit a vynést osobu"
+	rescuePrompt.RequiresLineOfSight = false
 	rescuePrompt.ObjectText = "Zasažená osoba"
 	rescuePrompt.HoldDuration = 0.6
 	rescuePrompt.MaxActivationDistance = 7

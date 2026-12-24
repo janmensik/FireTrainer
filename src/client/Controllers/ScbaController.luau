@@ -84,7 +84,14 @@ function ScbaController.Init()
 	smokeOverlay.BackgroundColor3 = Color3.fromRGB(15, 15, 18)
 	smokeOverlay.BackgroundTransparency = 1
 	smokeOverlay.ZIndex = -1
-	smokeOverlay.Parent = sg
+	-- Vlastní vrstva pod ostatními panely, přes celou obrazovku včetně horního okraje
+	local smokeGui = Instance.new("ScreenGui")
+	smokeGui.Name = "SmokeGui"
+	smokeGui.ResetOnSpawn = false
+	smokeGui.IgnoreGuiInset = true
+	smokeGui.DisplayOrder = -10
+	smokeGui.Parent = playerGui
+	smokeOverlay.Parent = smokeGui
 
 	RunService.RenderStepped:Connect(function()
 		local hasScba = player:GetAttribute("HasSCBA") == true

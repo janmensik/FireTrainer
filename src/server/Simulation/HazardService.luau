@@ -14,6 +14,7 @@ local Remotes = require(Shared:WaitForChild("Net"):WaitForChild("Remotes"))
 local Core = script.Parent.Parent:WaitForChild("Core")
 local InstructorService = require(Core:WaitForChild("InstructorService"))
 
+local GarageService = require(script.Parent:WaitForChild("GarageService"))
 local NozzleServerService = require(script.Parent:WaitForChild("NozzleServerService"))
 
 local HazardService = {}
@@ -28,6 +29,67 @@ local function anyShieldNear(pos: Vector3): boolean
 		end
 	end
 	return false
+end
+
+-- Sálání neprochází zdmi garáže
+local function behindWall(pos: Vector3, node: BasePart): boolean
+	local garage = node:FindFirstAncestor("ScenarioGarage")
+	if not garage then
+		return false
+	end
+	local walls = {}
+	for _, part in ipairs(garage:GetChildren()) do
+		if string.sub(part.Name, 1, 4) == "Wall" or part:HasTag("GarageDoor") then
+			table.insert(walls, part)
+		end
+	end
+	local rc = RaycastParams.new()
+	rc.FilterType = Enum.RaycastFilterType.Include
+	rc.FilterDescendantsInstances = walls
+	return Workspace:Raycast(pos, node.Position - pos, rc) ~= nil
+end
+
+-- Elektromobil: toxické zplodiny, nebezpečná osa vozidla a sledování ochlazené baterie (BŘ ML D.7)
+local function stepEv(car: Model, dt: number)
+	local battery = car:FindFirstChild("EvBatteryFire")
+	if not battery or not battery:IsA("BasePart") then
+		return
+	end
+	local burning = battery:GetAttribute("Active") == true
+	for _, player in ipairs(Players:GetPlayers()) do
+		local char = player.Character
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		local hrp = char and char.PrimaryPart
+		if not hum or not hrp or hum.Health <= 0 then
+			continue
+		end
+		local breathing = player:GetAttribute("ScbaMaskOn") == true
+			and ((player:GetAttribute("ScbaAirBar") or 0) :: number) > 0
+		if burning and not breathing and (hrp.Position - battery.Position).Magnitude < Config.Ev.TOXIC_DIST then
+			hum:TakeDamage(Config.Ev.TOXIC_DAMAGE * dt)
+			InstructorService.TriggerRule("EV_TOXIC_SMOKE", player)
+		end
+		local rel = battery.CFrame:PointToObjectSpace(hrp.Position)
+		if car:GetAttribute("EvHvDisabled") ~= true and math.abs(rel.X) < 2.6 and math.abs(rel.Z) > 6 and math.abs(rel.Z) < 13 then
+			InstructorService.TriggerRule("EV_AXIS", player)
+		end
+	end
+
+	local heat = (battery:GetAttribute("Heat") or 0) :: number
+	local watch = (car:GetAttribute("BatteryWatchSec") or 0) :: number
+	if heat > Config.Fire.TEMP_EV_SAFE then
+		car:SetAttribute("BatteryWatchSec", 0)
+		car:SetAttribute("BatteryStable", false)
+	elseif watch < Config.Ev.STABLE_WATCH_SEC then
+		car:SetAttribute("BatteryWatchSec", watch + dt)
+		if watch == 0 then
+			InstructorService.LogEvent("Baterie ochlazena pod 60 °C. Sledujte ji termokamerou (30 s, ve skutečnosti nejméně 45 minut).")
+		end
+		if watch + dt >= Config.Ev.STABLE_WATCH_SEC then
+			car:SetAttribute("BatteryStable", true)
+			InstructorService.LogEvent("Teplota baterie se nezvyšuje, vozidlo lze předat.")
+		end
+	end
 end
 
 local function bindScenarioPrompts()
@@ -62,7 +124,14 @@ local function bindScenarioPrompts()
 					part.CanCollide = false
 				end
 				prompt.Enabled = false
-				InstructorService.LogEvent(string.format("%s otevřel překážku: %s.", player.Name, part.Name))
+				-- Servisní odpojovač elektromobilu je přístupný až po otevření kapoty
+				local car = part:FindFirstAncestor("ScenarioCar")
+				local hv = car and car:FindFirstChild("HvDisconnect")
+				local hvPrompt = hv and hv:FindFirstChildOfClass("ProximityPrompt")
+				if hvPrompt then
+					hvPrompt.Enabled = true
+				end
+				InstructorService.LogEvent(string.format("%s otevřel kapotu.", player.Name))
 			end)
 		end
 	end
@@ -76,9 +145,13 @@ local function bindScenarioPrompts()
 				if vent:GetAttribute("IsOpen") == true then
 					return
 				end
+				if not player.Character or not player.Character:FindFirstChild("Halligan") then
+					InstructorService.Notify(player, "Vybavení", "K proražení okna vezměte do ruky Halligan (technická roleta CAS).")
+					return
+				end
 				vent:SetAttribute("IsOpen", true)
 				if vent:IsA("BasePart") then
-					vent.Transparency = 0.88
+					vent.Transparency = 1
 					vent.CanCollide = false
 				end
 				prompt.Enabled = false
@@ -99,18 +172,21 @@ local function bindScenarioPrompts()
 				if door:IsA("BasePart") and player.Character and player.Character.PrimaryPart then
 					local rel = door.CFrame:PointToObjectSpace(player.Character.PrimaryPart.Position)
 					local surfTemp = (door:GetAttribute("SurfaceTemp") or 22) :: number
-					if math.abs(rel.X) < 3.5 and surfTemp > 140 then
+					if math.abs(rel.X) < Config.Backdraft.HALF_WIDTH and surfTemp > 100 then
 						InstructorService.TriggerRule("GARAGE_DOOR_AXIS", player)
 						local hum = player.Character:FindFirstChildOfClass("Humanoid")
 						if hum then
-							hum:TakeDamage(22)
+							hum:TakeDamage(15)
 						end
 					end
 					door:SetAttribute("IsOpen", true)
-					door.CFrame = door.CFrame * CFrame.new(0, 5.8, 0)
+					local before = door.CFrame
+					-- Výklopná vrata se zasunou pod strop
+					door.CFrame = before * CFrame.new(0, 3.1, -3.7) * CFrame.Angles(math.rad(90), 0, 0)
 					door.CanCollide = false
 					prompt.Enabled = false
 					InstructorService.LogEvent("Garážová vrata otevřena.")
+					GarageService.OnDoorOpened(door, before)
 				end
 			end)
 		end
@@ -127,7 +203,14 @@ local function bindScenarioPrompts()
 					return
 				end
 				local temp = (valve:GetAttribute("SurfaceTemp") or 22) :: number
-				if temp > 100 and not anyShieldNear(valve.Position) then
+				if temp >= Config.Fire.TEMP_LPG_VALVE_MELT then
+					InstructorService.TriggerRule("LPG_VALVE_MELTED", player)
+					return
+				end
+				local flame = car:FindFirstChild("LpgTankFire")
+				local hot = temp > Config.Fire.TEMP_LPG_RELIEF or (flame ~= nil and flame:GetAttribute("Active") == true)
+				local hrp = player.Character and player.Character.PrimaryPart
+				if hot and not anyShieldNear(valve.Position) and not (hrp and anyShieldNear(hrp.Position)) then
 					InstructorService.TriggerRule("LPG_NO_SHIELD", player)
 					local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
 					if hum then
@@ -146,22 +229,38 @@ local function bindScenarioPrompts()
 		local prompt = evPt:FindFirstChildOfClass("ProximityPrompt")
 		if prompt and not prompt:GetAttribute("Bound") then
 			prompt:SetAttribute("Bound", true)
-			prompt.Triggered:Connect(function()
+			prompt.Triggered:Connect(function(player)
 				local car = evPt:FindFirstAncestor("ScenarioCar")
 				if not car then
 					return
 				end
 				local kind = evPt:GetAttribute("PointKind")
-				if kind == "ChargingPlug" then
+				if kind == "ChargerStop" then
+					car:SetAttribute("EvChargerOn", false)
+					local lamp = car:FindFirstChild("StojanKontrolka")
+					if lamp and lamp:IsA("BasePart") then
+						lamp.Color = Color3.fromRGB(90, 25, 22)
+					end
+					InstructorService.LogEvent("Nabíjecí stanice vypnuta tlačítkem nouzového zastavení.")
+				elseif kind == "ChargingPlug" then
+					if car:GetAttribute("EvChargerOn") == true then
+						InstructorService.Notify(player, "Nabíječka", "Konektor je během nabíjení zamčený. Nejdřív vypněte nabíjecí stanici.")
+						return
+					end
 					car:SetAttribute("EvPluggedIn", false)
 					local cable = evPt:FindFirstChild("ChargingCable")
 					if cable and cable:IsA("Beam") then
 						cable.Enabled = false
 					end
-					InstructorService.LogEvent("Nabíjecí kabel EV odpojen od sítě.")
+					evPt.Transparency = 1
+					InstructorService.LogEvent("Nabíjecí kabel odpojen od vozidla.")
 				elseif kind == "HvDisconnect" then
+					if car:GetAttribute("EvPluggedIn") == true then
+						InstructorService.Notify(player, "HV část", "Vozidlo je ještě připojené k nabíjecí stanici. Nejdřív ho odpojte.")
+						return
+					end
 					car:SetAttribute("EvHvDisabled", true)
-					InstructorService.LogEvent("HV okruh EV deaktivován.")
+					InstructorService.LogEvent("HV část elektromobilu odpojena servisním odpojovačem.")
 				end
 				prompt.Enabled = false
 			end)
@@ -174,12 +273,9 @@ local function bindScenarioPrompts()
 		if prompt and not prompt:GetAttribute("Bound") then
 			prompt:SetAttribute("Bound", true)
 			prompt.Triggered:Connect(function(player)
-				vic:SetAttribute("Rescued", true)
-				if vic:IsA("BasePart") then
-					vic.Transparency = 0.7
+				if vic:IsA("BasePart") and GarageService.PickUpVictim(player, vic) then
+					prompt.Enabled = false
 				end
-				prompt.Enabled = false
-				InstructorService.LogEvent(string.format("%s zachránil ohroženou osobu z garáže.", player.Name))
 			end)
 		end
 	end
@@ -218,6 +314,11 @@ function HazardService.Init()
 		accum = 0.0
 
 		bindScenarioPrompts()
+		local scenario = Workspace:FindFirstChild("ActiveScenario")
+		local scenarioCar = scenario and scenario:FindFirstChild("ScenarioCar")
+		if scenarioCar and scenarioCar:IsA("Model") and scenarioCar:GetAttribute("DriveType") == "EV" then
+			stepEv(scenarioCar, stepDt)
+		end
 
 		-- Kontrola hráčů: IDP/kouř a sálavé teplo
 		for _, player in ipairs(Players:GetPlayers()) do
@@ -264,7 +365,7 @@ function HazardService.Init()
 			for _, node in ipairs(CollectionService:GetTagged("FireNode")) do
 				if node:IsA("BasePart") and node:GetAttribute("Active") == true then
 					local d = (hrp.Position - node.Position).Magnitude
-					if d < Config.Fire.RADIANT_DANGER_DIST then
+					if d < Config.Fire.RADIANT_DANGER_DIST and not behindWall(hrp.Position, node) then
 						local dmg = (Config.Fire.RADIANT_DANGER_DIST - d) * 2.2 * stepDt
 						if shielded then
 							dmg = dmg * Config.Fire.RADIANT_SHIELD_FACTOR

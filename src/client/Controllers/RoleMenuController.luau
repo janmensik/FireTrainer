@@ -49,7 +49,7 @@ function RoleMenuController.Init()
 	scenBtn.Font = Enum.Font.SourceSansBold
 	scenBtn.TextSize = 14
 	scenBtn.TextColor3 = Theme.Colors.TextMain
-	scenBtn.Text = "Scénář: Auto (ICE)"
+	scenBtn.Text = "Požár auta: Benzín"
 	scenBtn.Parent = topBar
 	Theme.Corner(scenBtn, 6)
 
@@ -110,9 +110,9 @@ function RoleMenuController.Init()
 	sLayout.Parent = scenMenu
 
 	local scenarios = {
-		{ Label = "Požár auta: Benzín/Nafta (ICE)", Id = "Car", Var = "ICE" },
-		{ Label = "Požár auta: Plyn (LPG/CNG)", Id = "Car", Var = "LPG" },
-		{ Label = "Požár auta: Elektromobil (EV)", Id = "Car", Var = "EV" },
+		{ Label = "Požár auta: Benzín", Id = "Car", Var = "ICE" },
+		{ Label = "Požár auta: LPG", Id = "Car", Var = "LPG" },
+		{ Label = "Požár auta: Elektromobil", Id = "Car", Var = "EV" },
 		{ Label = "Požár v garáži (IDP + PPV)", Id = "Garage", Var = "Standard" },
 	}
 	for _, sc in ipairs(scenarios) do
@@ -127,10 +127,23 @@ function RoleMenuController.Init()
 		Theme.Corner(b, 6)
 		b.MouseButton1Click:Connect(function()
 			Remotes.Get("SelectScenario"):FireServer(sc.Id, sc.Var)
-			scenBtn.Text = sc.Label
 			scenMenu.Visible = false
 		end)
 	end
+
+	-- Popisek podle skutečně běžícího scénáře, i když ho přepnul jiný hráč
+	task.spawn(function()
+		local simState = ReplicatedStorage:WaitForChild("SimulationState")
+		local function updateLabel()
+			for _, sc in ipairs(scenarios) do
+				if sc.Id == simState:GetAttribute("ScenarioId") and sc.Var == simState:GetAttribute("Variant") then
+					scenBtn.Text = sc.Label
+				end
+			end
+		end
+		simState.AttributeChanged:Connect(updateLabel)
+		updateLabel()
+	end)
 
 	roleBtn.MouseButton1Click:Connect(function()
 		roleMenu.Visible = not roleMenu.Visible

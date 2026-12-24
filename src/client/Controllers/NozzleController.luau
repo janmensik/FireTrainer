@@ -77,7 +77,7 @@ local function getAimDirection(origin: Vector3): Vector3?
 	if player.Character then
 		table.insert(ignored, player.Character)
 	end
-	for _, tag in ipairs({ "FireNode", "CompartmentZone" }) do
+	for _, tag in ipairs({ "FireNode", "CompartmentZone", "LpgValve" }) do
 		for _, inst in ipairs(CollectionService:GetTagged(tag)) do
 			table.insert(ignored, inst)
 		end

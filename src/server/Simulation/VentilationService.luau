@@ -90,6 +90,10 @@ function VentilationService.Init()
 						zone:SetAttribute("IsVentilated", true)
 					end
 				end
+			elseif hasExhaust and not hasIntake then
+				-- Otevřené okno vypouští horké zplodiny, snižuje riziko backdraftu
+				zone:SetAttribute("SmokeDensity", math.max(0.0, smoke - 0.012 * stepDt))
+				zone:SetAttribute("CeilingGasTemp", math.max(Config.Fire.TEMP_AMBIENT, gasTemp - 5.0 * stepDt))
 			elseif hasIntake and hasExhaust then
 				-- Pomalé přirozené větrání
 				zone:SetAttribute("SmokeDensity", math.max(0.0, smoke - 0.02 * stepDt))

@@ -33,6 +33,8 @@ end
 function CarBuilder.Build(car: Model, center: CFrame, paint: Color3, driveType: string): (BasePart, BasePart)
 	local k = ModelKit.new(car, center)
 	local shade = paint:Lerp(BLACK, 0.35)
+	-- Značka "EL" pomáhá elektromobil poznat (BŘ ML D.7)
+	local plate = if driveType == "EV" then "EL 781 5A" else "4H2 7815"
 
 	-- Neviditelné obálky: kolize, zásah vodou a silueta pro termokameru
 	local body = k:block("CarBody", Vector3.new(5.5, 1.6, 12.6), CFrame.new(0, 1.6, 0), paint, nil, { Trans = 1, Collide = true, Shadow = false })
@@ -42,10 +44,21 @@ function CarBuilder.Build(car: Model, center: CFrame, paint: Color3, driveType: 
 	-- Podvozek a vnitřek motorového prostoru
 	k:block("Podlaha", Vector3.new(4.2, 0.35, 11.6), CFrame.new(0, 0.85, 0), BLACK, nil, FLAT)
 	k:block("PrahInterieru", Vector3.new(4.3, 1.5, 7.6), CFrame.new(0, 1.7, 1.75), BLACK, nil, FLAT)
-	k:block("Motor", Vector3.new(2.2, 0.95, 1.7), CFrame.new(0.3, 1.6, -4.4), SOOT, METAL)
-	k:block("MotorKryt", Vector3.new(1.7, 0.16, 1.3), CFrame.new(0.3, 2.14, -4.4), BLACK)
+	local ev = driveType == "EV"
+	if ev then
+		-- Střídač a oranžové vysokonapěťové kabely místo spalovacího motoru
+		k:block("Stridac", Vector3.new(2.4, 0.7, 1.8), CFrame.new(0.3, 1.6, -4.3), Color3.fromRGB(150, 155, 162), METAL)
+		k:block("StridacKryt", Vector3.new(2.0, 0.12, 1.4), CFrame.new(0.3, 2.0, -4.3), Color3.fromRGB(60, 64, 70))
+		k:hose("KabelHV", { Vector3.new(-0.6, 1.9, -4.8), Vector3.new(-1.2, 2.05, -4.3), Vector3.new(-1.3, 2.15, -3.6) }, 0.16, Color3.fromRGB(255, 120, 10), Enum.Material.Rubber)
+		k:hose("KabelHV", { Vector3.new(1.2, 1.9, -3.6), Vector3.new(1.4, 1.8, -2.9), Vector3.new(1.2, 1.3, -2.4) }, 0.16, Color3.fromRGB(255, 120, 10), Enum.Material.Rubber)
+	else
+		k:block("Motor", Vector3.new(2.2, 0.95, 1.7), CFrame.new(0.3, 1.6, -4.4), SOOT, METAL)
+		k:block("MotorKryt", Vector3.new(1.7, 0.16, 1.3), CFrame.new(0.3, 2.14, -4.4), BLACK)
+	end
 	k:block("Baterie", Vector3.new(0.75, 0.7, 0.6), CFrame.new(-1.5, 1.8, -3.4), Color3.fromRGB(35, 36, 40))
-	k:hose("HadiceMotoru", { Vector3.new(-0.9, 1.9, -5.4), Vector3.new(-1.1, 2.1, -4.6), Vector3.new(-0.5, 2.15, -4.0) }, 0.16, BLACK, Enum.Material.Rubber)
+	if not ev then
+		k:hose("HadiceMotoru", { Vector3.new(-0.9, 1.9, -5.4), Vector3.new(-1.1, 2.1, -4.6), Vector3.new(-0.5, 2.15, -4.0) }, 0.16, BLACK, Enum.Material.Rubber)
+	end
 	k:block("Prepazka", Vector3.new(4.2, 1.6, 0.12), CFrame.new(0, 1.9, -2.2), SOOT, nil, FLAT)
 
 	-- Bočnice s výřezy pro kola: blatník, dveře, zadní blatník
@@ -68,19 +81,31 @@ function CarBuilder.Build(car: Model, center: CFrame, paint: Color3, driveType: 
 		end
 		k:block("ListaOken", Vector3.new(0.06, 0.05, 6.6), CFrame.new(x - s * 0.02, 2.99, 1.2) * CFrame.Angles(math.rad(-2), 0, 0), CHROME, METAL, FLAT)
 	end
-	k:cyl("VickoNadrze", 0.05, 0.42, CFrame.new(HALF, 2.4, 4.75), shade, nil, FLAT)
+	k:cyl(if ev then "NabijeciZasuvka" else "VickoNadrze", 0.05, 0.42, CFrame.new(HALF, 2.4, 4.75), if ev then BLACK else shade, nil, FLAT)
+	if driveType == "LPG" then
+		-- Plnicí hrdlo a zelená nálepka LPG v rohu zadního skla (BŘ ML D.5)
+		k:cyl("PlniciHrdloLPG", 0.08, 0.2, CFrame.new(HALF, 2.0, 4.75), CHROME, METAL, FLAT)
+		local sticker = k:block("NalepkaLPG", Vector3.new(0.6, 0.34, 0.03), CFrame.new(1.45, 3.62, 4.78) * CFrame.Angles(math.rad(-61), 0, 0), Color3.fromRGB(25, 130, 60), nil, FLAT)
+		ModelKit.label(sticker, Enum.NormalId.Back, "LPG", Color3.new(1, 1, 1))
+	end
 
 	-- Čelo: nárazník se zaoblenými rohy, maska, světla, mlhovky, značka
 	k:plan("FrontBumper", HALF * 2 + 0.02, 0.75, 1.4, 0.55, CFrame.new(0, 1.1, -5.85), paint, nil, PAINT)
 	k:plan("NaraznikHorni", HALF * 2 - 0.04, 0.85, 1.2, 0.5, CFrame.new(0, 1.88, -5.8), paint, nil, PAINT)
 	k:plan("Spojler", HALF * 2 - 0.1, 0.16, 1.4, 0.55, CFrame.new(0, 0.7, -5.88), BLACK, nil, FLAT)
-	k:block("MaskaRam", Vector3.new(2.5, 0.66, 0.1), CFrame.new(0, 1.92, -6.39), CHROME, METAL, FLAT)
-	k:block("Grille", Vector3.new(2.36, 0.54, 0.1), CFrame.new(0, 1.92, -6.42), BLACK, nil, FLAT)
-	for i = -5, 5 do
-		k:block("ZebroMasky", Vector3.new(0.05, 0.52, 0.06), CFrame.new(i * 0.21, 1.92, -6.47), Color3.fromRGB(60, 62, 67), nil, FLAT)
+	if ev then
+		-- Elektromobil nemá masku chladiče, jen plné čelo se světelnou linkou
+		k:block("CeloEV", Vector3.new(2.5, 0.66, 0.1), CFrame.new(0, 1.92, -6.39), paint, nil, PAINT)
+		k:block("LinkaEV", Vector3.new(2.6, 0.05, 0.04), CFrame.new(0, 2.12, -6.45), LAMP_WHITE, Enum.Material.Neon, FLAT)
+	else
+		k:block("MaskaRam", Vector3.new(2.5, 0.66, 0.1), CFrame.new(0, 1.92, -6.39), CHROME, METAL, FLAT)
+		k:block("Grille", Vector3.new(2.36, 0.54, 0.1), CFrame.new(0, 1.92, -6.42), BLACK, nil, FLAT)
+		for i = -5, 5 do
+			k:block("ZebroMasky", Vector3.new(0.05, 0.52, 0.06), CFrame.new(i * 0.21, 1.92, -6.47), Color3.fromRGB(60, 62, 67), nil, FLAT)
+		end
 	end
 	k:block("DolniMrizka", Vector3.new(3.4, 0.36, 0.08), CFrame.new(0, 0.98, -6.53), BLACK, nil, FLAT)
-	VehicleParts.Plate(k, CFrame.new(0, 1.38, -6.58), "4H2 7815", false)
+	VehicleParts.Plate(k, CFrame.new(0, 1.38, -6.58), plate, false)
 	for _, s in ipairs({ -1, 1 }) do
 		-- Světlomet přetažený do blatníku
 		k:block(if s < 0 then "HeadlightL" else "HeadlightR", Vector3.new(0.95, 0.4, 0.14), CFrame.new(s * 1.78, 1.98, -6.36), Color3.fromRGB(36, 40, 46), Enum.Material.Glass, GLOSS)
@@ -91,11 +116,13 @@ function CarBuilder.Build(car: Model, center: CFrame, paint: Color3, driveType: 
 	end
 
 	-- Kapota: jeden díl kvůli vypáčení, motor je pod ní skutečně vidět
-	local hood = k:block("Hood", Vector3.new(4.36, 0.14, 4.0), CFrame.new(0, 2.68, -4.2) * CFrame.Angles(math.rad(-6.5), 0, 0), paint:Lerp(SOOT, 0.42), METAL, { Collide = true })
+	local hood = k:block("Hood", Vector3.new(4.36, 0.14, 4.0), CFrame.new(0, 2.68, -4.2) * CFrame.Angles(math.rad(-6.5), 0, 0), if ev then paint else paint:Lerp(SOOT, 0.42), METAL, { Collide = true })
 	hood:SetAttribute("HingeZ", 2.0) -- závěsy u čelního skla
 	local soot = ModelKit.new(hood, hood.CFrame)
-	soot:ell("Ohorelina", Vector3.new(3.2, 0.05, 2.7), CFrame.new(0.3, 0.06, 0.2), SOOT, nil, FLAT)
-	soot:ell("Ohorelina", Vector3.new(1.7, 0.06, 1.5), CFrame.new(-1.0, 0.06, -0.8), Color3.fromRGB(44, 36, 33), nil, FLAT)
+	if not ev then
+		soot:ell("Ohorelina", Vector3.new(3.2, 0.05, 2.7), CFrame.new(0.3, 0.06, 0.2), SOOT, nil, FLAT)
+		soot:ell("Ohorelina", Vector3.new(1.7, 0.06, 1.5), CFrame.new(-1.0, 0.06, -0.8), Color3.fromRGB(44, 36, 33), nil, FLAT)
+	end
 	for _, s in ipairs({ -1, 1 }) do
 		soot:block("ProlisKapoty", Vector3.new(0.07, 0.05, 3.7), CFrame.new(s * 1.45, 0.07, 0.1) * CFrame.Angles(0, s * math.rad(4), 0), shade, nil, FLAT)
 	end
@@ -155,7 +182,7 @@ function CarBuilder.Build(car: Model, center: CFrame, paint: Color3, driveType: 
 		k:block("ZadniBlinkr", Vector3.new(0.5, 0.1, 0.04), CFrame.new(s * 2.1, 2.36, 6.16), AMBER, nil, FLAT)
 		k:block("OdrazkaZadni", Vector3.new(0.7, 0.1, 0.04), CFrame.new(s * 1.95, 1.0, 6.51), LAMP_RED, nil, FLAT)
 	end
-	VehicleParts.Plate(k, CFrame.new(0, 2.16, 6.12), "4H2 7815", true)
+	VehicleParts.Plate(k, CFrame.new(0, 2.16, 6.12), plate, true)
 	if driveType ~= "EV" then
 		for _, s in ipairs({ -1, 1 }) do
 			k:tube("Vyfuk", Vector3.new(s * 1.6, 0.72, 5.9), Vector3.new(s * 1.6, 0.72, 6.62), 0.24, CHROME, METAL, FLAT)
