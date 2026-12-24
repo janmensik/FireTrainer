@@ -45,7 +45,8 @@ local function createGhost(): Model
 	local m = Instance.new("Model")
 	m.Name = "CasStagingGhost"
 	local p = Instance.new("Part")
-	p.Size = Vector3.new(6.5, 5.2, 18.0)
+	p.Size = Vector3.new(7.0, 8.4, 21.1)
+	p.PivotOffset = CFrame.new(0, 0, 1.5) -- kabina přesahuje před střed CAS
 	p.Anchored = true
 	p.CanCollide = false
 	p.Transparency = 0.45
@@ -134,7 +135,7 @@ function StagingController.EnterStagingMode()
 			return
 		end
 		local hitPos = mouse.Hit.Position
-		local cf = CFrame.new(hitPos.X, 2.6, hitPos.Z) * CFrame.Angles(0, math.rad(yawDeg), 0)
+		local cf = CFrame.new(hitPos.X, 4.3, hitPos.Z) * CFrame.Angles(0, math.rad(yawDeg), 0)
 		ghost:PivotTo(cf)
 
 		local dist = (Vector3.new(hitPos.X, 0, hitPos.Z) - getFireOrigin()).Magnitude
@@ -150,7 +151,7 @@ function StagingController.EnterStagingMode()
 		if not active or not ghost or not ghost.PrimaryPart then
 			return
 		end
-		local pos = ghost.PrimaryPart.Position
+		local pos = ghost:GetPivot().Position
 		local finalCf = CFrame.new(pos.X, 0, pos.Z) * CFrame.Angles(0, math.rad(yawDeg), 0)
 		Remotes.Get("ConfirmCasStaging"):FireServer(finalCf)
 		StagingController.ExitStagingMode()

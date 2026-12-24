@@ -41,6 +41,11 @@ function StagingService.ApplyCasFeatures(cas: Model, handbrake: boolean?, chocks
 	end
 	if chocks ~= nil then
 		cas:SetAttribute("ChocksPlaced", chocks)
+		for _, part in ipairs(cas:GetChildren()) do
+			if part.Name == "ZakladaciKlin" and part:IsA("BasePart") then
+				part.Transparency = if chocks then 0 else 1
+			end
+		end
 	end
 	if beacons ~= nil then
 		cas:SetAttribute("BeaconsOn", beacons)
@@ -50,10 +55,6 @@ function StagingService.ApplyCasFeatures(cas: Model, handbrake: boolean?, chocks
 			if light and light:IsA("PointLight") then
 				light.Enabled = beacons
 			end
-		end
-		local alley = cas:FindFirstChild("AmberAlley")
-		if alley and alley:IsA("BasePart") then
-			alley.Transparency = if beacons then 0 else 0.5
 		end
 	end
 end

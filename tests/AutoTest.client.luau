@@ -31,17 +31,19 @@ local function walk(pos)
 	end
 	task.wait(0.3)
 end
+local visible = {}
+local pps = game:GetService("ProximityPromptService")
+pps.PromptShown:Connect(function(q) visible[q] = true end)
+pps.PromptHidden:Connect(function(q) visible[q] = nil end)
 local function press(part)
 	local p = part:FindFirstChildOfClass("ProximityPrompt")
 	local c = workspace.CurrentCamera
 	c.CameraType = Enum.CameraType.Scriptable
 	local away = (hrp.Position - part.Position) * Vector3.new(1, 0, 1)
 	c.CFrame = CFrame.lookAt(hrp.Position + away.Unit * 6 + Vector3.new(0, 4, 0), part.Position)
-	local shown = false
-	local con = game:GetService("ProximityPromptService").PromptShown:Connect(function(q) if q == p then shown = true end end)
 	task.wait(0.6)
+	local shown = visible[p]
 	p:InputHoldBegin() task.wait(p.HoldDuration + 0.25) p:InputHoldEnd() task.wait(0.4)
-	con:Disconnect()
 	if not shown then log("INFO vyzva se nezobrazila:", part.Name) end
 	c.CameraType = Enum.CameraType.Custom
 end
@@ -65,6 +67,30 @@ end
 local function ground(p) return Vector3.new(p.X, 0, p.Z) end
 goto(ground(cas.WheelChockSpot.Position) + Vector3.new(-3, 0, 0)) press(cas.WheelChockSpot)
 check("kliny", cas:GetAttribute("ChocksPlaced") == true)
+
+-- Vystroj a tri stavy IDP
+local function stav()
+	task.wait(0.6)
+	local v = char:FindFirstChild("Vystroj")
+	return v and v:GetAttribute("StavIDP"), v
+end
+local s0, v0 = stav()
+check("oblecen hasic bez IDP", s0 == "Bez" and v0:FindFirstChild("Skorepina") and not v0:FindFirstChild("IDP_Lahev"), hum.RigType.Name)
+goto(ground(cas.Locker_PPE.Position) + Vector3.new(-4, 0, 0)) press(cas.Locker_PPE)
+local s1, v1 = stav()
+check("IDP na zadech, maska na prsou", s1 == "NaZadech" and v1:FindFirstChild("IDP_Lahev") and not v1:FindFirstChild("Kukla"))
+local air = player:GetAttribute("ScbaAirBar")
+task.wait(1.5)
+check("bez masky se vzduch nespotrebovava", player:GetAttribute("ScbaAirBar") == air)
+remotes.ToggleScbaMask:FireServer()
+local s2, v2 = stav()
+check("maska nasazena, dycha z IDP", s2 == "Pouziva" and v2:FindFirstChild("Kukla") and v2:FindFirstChild("IDP_Lahev"))
+task.wait(1.5)
+check("s maskou vzduch ubyva", player:GetAttribute("ScbaAirBar") < air, player:GetAttribute("ScbaAirBar"))
+remotes.ToggleScbaMask:FireServer()
+check("maska sejmuta", (stav()) == "NaZadech")
+press(cas.Locker_PPE)
+check("IDP odlozen", (stav()) == "Bez")
 goto(ground(cas.Shutter_Hoses.Position) + Vector3.new(-4, 0, 0)) press(cas.Shutter_Hoses)
 check("hadice ze skrine", player.Backpack:FindFirstChild("HadiceB") and player.Backpack:FindFirstChild("Proudnice"))
 

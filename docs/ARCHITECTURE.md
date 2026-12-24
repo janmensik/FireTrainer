@@ -32,7 +32,12 @@ FireTrainer/
     │   │   ├── RoleService.luau          # Dynamická správa rolí 1+5 a odemykání neobsazených funkcí
     │   │   ├── EquipmentService.luau     # Generátor Toolů, roletové skříně CAS, OOP/IDP výstroj
     │   │   ├── InstructorService.luau    # Detekce porušení BŘ, throttling toastů, deník událostí
-    │   │   └── ProceduralBuilder.luau    # Fallback stavitel CAS, aut, garáže a nástrojů (když chybí v Workspace)
+    │   │   ├── ProceduralBuilder.luau    # Fallback stavitel CAS, aut, garáže a nástrojů (když chybí v Workspace)
+    │   │   ├── ModelKit.luau             # Stavebnice detailních modelů z Partů (bez externích assetů)
+    │   │   ├── VehicleParts.luau         # Kola a registrační značky
+    │   │   ├── CasBuilder.luau           # Vzhled CAS 20
+    │   │   ├── CarBuilder.luau           # Vzhled osobního auta
+    │   │   └── FirefighterOutfit.luau    # Výstroj hasiče a tři stavy IDP
     │   ├── Simulation/
     │   │   ├── ScenarioService.luau      # Načítání/reset scénářů (Auto ICE/LPG/EV, Garáž), vítr, provoz
     │   │   ├── StagingService.luau       # Taktické ustavení CAS (bez VehicleSeat fyziky), klíny, majáky
@@ -52,8 +57,9 @@ FireTrainer/
         │   ├── PumpPanelController.luau  # 2D ovládací panel čerpadla s analogovým manometrem a ventily
         │   ├── NozzleController.luau     # HUD proudnice, míření kamerou, částice proudu, kamerový ráz
         │   ├── ThermalCameraController.luau # Reálný FLIR náhled přes ViewportFrame + bodový teploměr
-        │   ├── ScbaController.luau       # HUD tlaku IDP (bar), akustický varovný signál, efekt kouře
+        │   ├── ScbaController.luau       # HUD tlaku a stavu IDP, maska (M), zorník, akustický varovný signál, efekt kouře
         │   ├── HandToolController.luau   # Ovládání nářadí (Halligan na kapotu/dveře, kužely, PPV, klíny)
+        │   ├── VehicleLightsController.luau # Blikání majáků a boční osvětlení CAS
         │   └── ToastController.luau      # Instruktorské toasty BŘ + Deník zásahu (Tab)
         └── UI/
             └── Theme.luau                # Jednotná paleta barev, typografie a UI komponenty
@@ -90,6 +96,7 @@ Všechny události jsou vytvářeny v `ReplicatedStorage.Remotes`:
 | `ConfirmCasStaging` | Client → Server | `pivotCFrame: CFrame` | Potvrzení taktického ustavení CAS. |
 | `ToggleCasFeature` | Client → Server | `feature: "Handbrake" \| "Chocks" \| "Beacons"` | Zajištění CAS klíny, brzdou nebo zapnutí majáků. |
 | `EquipGear` | Client → Server | `gearType: "PPE" \| "SCBA" \| "Vest" \| string` | Oblečení OOP/IDP nebo vyzvednutí `Tool` z rolety CAS. |
+| `ToggleScbaMask` | Client → Server | – | Nasazení nebo sejmutí masky IDP (jen s přístrojem na zádech). |
 | `PlaceEquipment` | Client → Server | `equipKind: "Rozdelovac" \| "PPV" \| "Kuzel" \| "Paska", cframe: CFrame` | Položení rozdělovače, PPV ventilátoru nebo kuželu na zem. |
 | `SocketAction` | Client → Server | `socketId: string, action: "AttachHose" \| "ToggleValve" \| "AttachNozzle"` | Univerzální interakce s portem `WaterSocket`. |
 | `DropHoseEnd` | Client → Server | `worldPos: Vector3` | Položení volného konce nesené hadice C/B na zem. |

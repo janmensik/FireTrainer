@@ -9,6 +9,8 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Remotes = require(Shared:WaitForChild("Net"):WaitForChild("Remotes"))
 
+local InstructorService = require(script.Parent:WaitForChild("InstructorService"))
+
 local EquipmentService = {}
 
 local TOOL_DEFS: { [string]: { Color: Color3, Size: Vector3, Desc: string } } = {
@@ -131,16 +133,22 @@ function EquipmentService.GiveTool(player: Player, toolName: string)
 	tool.Parent = backpack
 end
 
+-- IDP na záda (plná láhev, maska zatím visí na prsou) nebo jeho odložení
+function EquipmentService.SetScba(player: Player, worn: boolean)
+	player:SetAttribute("ScbaMaskOn", false)
+	player:SetAttribute("HasSCBA", worn)
+	if worn then
+		player:SetAttribute("ScbaAirBar", Config.SCBA.MAX_PRESSURE_BAR)
+	end
+end
+
 function EquipmentService.ApplyGear(player: Player, gearType: string)
 	if gearType == "PPE" then
 		local current = player:GetAttribute("HasPPE") == true
 		player:SetAttribute("HasPPE", not current)
 	elseif gearType == "SCBA" then
 		local current = player:GetAttribute("HasSCBA") == true
-		player:SetAttribute("HasSCBA", not current)
-		if not current then
-			player:SetAttribute("ScbaAirBar", Config.SCBA.MAX_PRESSURE_BAR)
-		end
+		EquipmentService.SetScba(player, not current)
 	elseif gearType == "Vest" then
 		local current = player:GetAttribute("HasVest") == true
 		player:SetAttribute("HasVest", not current)
@@ -175,9 +183,16 @@ function EquipmentService.BindCasShutters(casModel: Model)
 			if prompt then
 				prompt.Triggered:Connect(function(player)
 					player:SetAttribute("HasPPE", true)
-					player:SetAttribute("HasSCBA", true)
-					player:SetAttribute("ScbaAirBar", Config.SCBA.MAX_PRESSURE_BAR)
 					player:SetAttribute("HasVest", true)
+					local worn = player:GetAttribute("HasSCBA") == true
+					EquipmentService.SetScba(player, not worn)
+					InstructorService.Notify(
+						player,
+						"Výstroj",
+						if worn
+							then "IDP odložen do skříně CAS."
+							else "IDP je na zádech, maska visí na prsou. Klávesou M ji nasadíte a začnete dýchat z přístroje."
+					)
 				end)
 			end
 		end
@@ -188,8 +203,17 @@ function EquipmentService.Init()
 	Players.PlayerAdded:Connect(function(player)
 		player:SetAttribute("HasPPE", true) -- výchozí základní zásahový oděv
 		player:SetAttribute("HasSCBA", false)
+		player:SetAttribute("ScbaMaskOn", false)
 		player:SetAttribute("ScbaAirBar", Config.SCBA.MAX_PRESSURE_BAR)
 		player:SetAttribute("HasVest", false)
+	end)
+
+	Remotes.Get("ToggleScbaMask").OnServerEvent:Connect(function(player)
+		if player:GetAttribute("HasSCBA") ~= true then
+			InstructorService.Notify(player, "IDP", "Nejdřív si vezměte IDP z výstrojní skříně CAS.")
+			return
+		end
+		player:SetAttribute("ScbaMaskOn", player:GetAttribute("ScbaMaskOn") ~= true)
 	end)
 
 	Remotes.Get("EquipGear").OnServerEvent:Connect(function(player, gearType)

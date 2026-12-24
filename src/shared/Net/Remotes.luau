@@ -12,6 +12,7 @@ local REMOTE_NAMES = {
 	"ConfirmCasStaging",
 	"ToggleCasFeature",
 	"EquipGear",
+	"ToggleScbaMask",
 	"PlaceEquipment",
 	"SocketAction",
 	"DropHoseEnd",

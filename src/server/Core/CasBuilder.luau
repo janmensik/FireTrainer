@@ -1,0 +1,399 @@
+--!strict
+-- Detailní model CAS 20 na dvounápravovém podvozku s kabinou 1+5
+-- Barvy podle technických podmínek HZS ČR: červená RAL 3000, bílý vodorovný pruh s obrysovým
+-- značením, bílý nárazník, nápis HASIČI na čele, oranžová alej na zádi.
+-- Místní souřadnice: vpředu -Z, y = 0 na vozovce. Názvy, tagy a porty viz docs/MODEL_CONTRACT.md.
+
+local Workspace = game:GetService("Workspace")
+local CollectionService = game:GetService("CollectionService")
+local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("Config"))
+local ModelKit = require(script.Parent:WaitForChild("ModelKit"))
+local VehicleParts = require(script.Parent:WaitForChild("VehicleParts"))
+
+local CasBuilder = {}
+
+local RED = Color3.fromRGB(176, 18, 22)
+local WHITE = Color3.fromRGB(240, 242, 245)
+local DARK = Color3.fromRGB(24, 25, 28)
+local BLACK = Color3.fromRGB(12, 13, 15)
+local GLASS = Color3.fromRGB(28, 38, 46)
+local ALU = Color3.fromRGB(184, 189, 196)
+local STEEL = Color3.fromRGB(150, 155, 163)
+local AMBER = Color3.fromRGB(255, 150, 20)
+local LAMP_WHITE = Color3.fromRGB(250, 248, 235)
+local YELLOW = Color3.fromRGB(240, 205, 30)
+local METAL = Enum.Material.Metal
+local NEON = Enum.Material.Neon
+local FLAT: ModelKit.Opts = { Shadow = false }
+local PAINT: ModelKit.Opts = { Refl = 0.05 }
+local GLOSS: ModelKit.Opts = { Refl = 0.18, Shadow = false }
+
+local HALF = 3.5 -- polovina šířky vozu
+local FRONT_AXLE: ModelKit.Arch = { Z = -8.9, Y = 1.45, R = 1.72 }
+local REAR_AXLE: ModelKit.Arch = { Z = 4.6, Y = 1.45, R = 1.72 }
+
+export type AddSocket = (part: BasePart, socketId: string, kind: any, parentId: string, open: boolean) -> ()
+
+local function v2(x: number, y: number): Vector2
+	return Vector2.new(x, y)
+end
+
+local function addPrompt(part: BasePart, action: string, object: string)
+	local p = Instance.new("ProximityPrompt")
+	p.ActionText = action
+	p.ObjectText = object
+	p.HoldDuration = 0.2
+	p.MaxActivationDistance = 10
+	p.RequiresLineOfSight = false
+	p.Parent = part
+end
+
+-- Výstražné světlo; bliká na klientu (VehicleLightsController)
+local function beacon(k: ModelKit.Kit, size: Vector3, offset: CFrame, color: Color3, phase: number)
+	local p = k:block("Majak", size, offset, color:Lerp(BLACK, 0.45), Enum.Material.Glass, GLOSS)
+	p:SetAttribute("OnColor", color)
+	p:SetAttribute("Phase", phase)
+	CollectionService:AddTag(p, "CAS_Beacon")
+end
+
+local BLUE_LAMP = Color3.fromRGB(30, 110, 255)
+local RED_LAMP = Color3.fromRGB(255, 35, 30)
+
+local function buildCab(k: ModelKit.Kit)
+	local top = { v2(-11.78, 5.05), v2(-11.02, 7.75), v2(-10.6, 8.1), v2(-4.75, 8.2) }
+	k:sidePanel("Cab", top, 1.95, { FRONT_AXLE }, 0, HALF * 2 - 0.04, RED, nil, PAINT)
+	k:block("CabVnitrek", Vector3.new(5.0, 2.2, 6.6), CFrame.new(0, 2.7, -8.2), BLACK, nil, FLAT)
+	for _, s in ipairs({ -1, 1 }) do
+		k:archTrim("LemBlatniku", FRONT_AXLE, s * (HALF - 0.55), 1.2, 0.13, DARK)
+	end
+
+	-- Čelní sklo na šikmé ploše, černý rám, stěrače
+	local a, b = Vector3.new(0, 5.05, -11.78), Vector3.new(0, 7.75, -11.02)
+	local up = (b - a).Unit
+	local screen = CFrame.fromMatrix((a + b) / 2, -Vector3.xAxis, up) -- +Z desky míří ven (dopředu)
+	k:block("CelniRam", Vector3.new(6.7, 2.74, 0.08), screen, BLACK, nil, FLAT)
+	k:poly("Windshield", { v2(-3.18, -1.22), v2(3.18, -1.22), v2(3.05, 1.2), v2(-3.05, 1.2) }, 0.08, screen * CFrame.new(0, 0, 0.03), GLASS, Enum.Material.Glass, GLOSS)
+	for _, x in ipairs({ -1.9, 0.5 }) do
+		k:tube("Sterac", (screen * CFrame.new(x, -1.2, 0.1)).Position, (screen * CFrame.new(x + 1.5, -0.5, 0.1)).Position, 0.06, BLACK, nil, FLAT)
+	end
+	-- Sluneční clona
+	k:block("SlunecniClona", Vector3.new(6.5, 0.1, 0.75), CFrame.new(0, 7.86, -11.32) * CFrame.Angles(math.rad(-14), 0, 0), DARK, nil, { Trans = 0.12, Shadow = false })
+
+	-- Čelo: bílá lišta s nápisem, maska chladiče, světlomety a bílý nárazník
+	local sign = k:block("CeloNapis", Vector3.new(6.5, 0.62, 0.1), CFrame.new(0, 4.66, -11.8), WHITE, nil, FLAT)
+	ModelKit.label(sign, Enum.NormalId.Front, "HASIČI", RED)
+	k:block("FrontGrille", Vector3.new(5.0, 1.7, 0.12), CFrame.new(0, 3.42, -11.8), BLACK, nil, FLAT)
+	for i = 0, 4 do
+		k:block("Lamela", Vector3.new(4.7, 0.13, 0.16), CFrame.new(0, 2.8 + i * 0.32, -11.86) * CFrame.Angles(math.rad(-18), 0, 0), Color3.fromRGB(52, 54, 59), METAL, FLAT)
+	end
+	k:ell("GrilleBadge", Vector3.new(0.5, 0.5, 0.1), CFrame.new(0, 4.08, -11.92), Color3.fromRGB(205, 210, 218), METAL, GLOSS)
+	k:plan("FrontBumper", HALF * 2 + 0.1, 1.35, 1.5, 0.35, CFrame.new(0, 1.75, -11.35), WHITE, nil, { Collide = true })
+	k:block("NaraznikSpodek", Vector3.new(6.2, 0.3, 1.2), CFrame.new(0, 0.98, -11.3), DARK, nil, FLAT)
+	k:block("NaraznikVstup", Vector3.new(3.2, 0.4, 0.08), CFrame.new(0, 1.35, -12.08), BLACK, nil, FLAT)
+	VehicleParts.Plate(k, CFrame.new(0, 1.9, -12.12), "2H6 0150", false)
+	for _, s in ipairs({ -1, 1 }) do
+		local x = s * 2.65
+		k:block("SvetlometRam", Vector3.new(1.35, 0.72, 0.1), CFrame.new(x, 1.92, -12.08), BLACK, nil, FLAT)
+		k:cyl(if s < 0 then "HeadlightL" else "HeadlightR", 0.08, 0.52, CFrame.new(x + s * 0.28, 1.94, -12.12) * CFrame.Angles(0, math.rad(90), 0), LAMP_WHITE, NEON, FLAT)
+		k:cyl("SvetlometDalkovy", 0.08, 0.44, CFrame.new(x - s * 0.28, 1.94, -12.12) * CFrame.Angles(0, math.rad(90), 0), Color3.fromRGB(200, 208, 216), Enum.Material.Glass, GLOSS)
+		k:block("DenniSviceni", Vector3.new(1.2, 0.06, 0.08), CFrame.new(x, 1.61, -12.12), LAMP_WHITE, NEON, FLAT)
+		k:block("Blinkr", Vector3.new(0.06, 0.22, 0.4), CFrame.new(s * (HALF + 0.04), 1.95, -11.3), AMBER, nil, FLAT)
+		beacon(k, Vector3.new(0.7, 0.2, 0.12), CFrame.new(s * 1.7, 4.12, -11.9), BLUE_LAMP, if s < 0 then 0 else 1)
+	end
+
+	for _, s in ipairs({ -1, 1 }) do
+		local x = s * HALF
+		local plane = ModelKit.sidePlane(x)
+		-- Černý pás oken a skla obou dveří
+		k:poly("OkenniPas", { v2(-11.2, 4.85), v2(-5.1, 4.85), v2(-5.1, 7.45), v2(-10.55, 7.45) }, 0.05, plane, BLACK, nil, FLAT)
+		local glass = if s < 0 then "SideWinL" else "SideWinR"
+		k:poly(glass, { v2(-11.0, 5.0), v2(-8.75, 5.0), v2(-8.75, 7.3), v2(-10.42, 7.3) }, 0.09, plane, GLASS, Enum.Material.Glass, GLOSS)
+		k:poly(glass, { v2(-8.35, 5.0), v2(-5.95, 5.0), v2(-5.95, 7.3), v2(-8.35, 7.3) }, 0.09, plane, GLASS, Enum.Material.Glass, GLOSS)
+		-- Spáry dveří, madla, kliky a schůdky
+		for _, z in ipairs({ -8.55, -5.7 }) do
+			k:block("SparaDveri", Vector3.new(0.05, 4.2, 0.05), CFrame.new(x, 5.4, z), BLACK, nil, FLAT)
+		end
+		for _, z in ipairs({ -8.95, -6.25 }) do
+			k:block("Klika", Vector3.new(0.12, 0.13, 0.42), CFrame.new(x + s * 0.05, 4.62, z), BLACK, nil, FLAT)
+		end
+		k:tube("Madlo", Vector3.new(x + s * 0.14, 4.7, -5.4), Vector3.new(x + s * 0.14, 7.0, -5.4), 0.1, YELLOW, nil, FLAT)
+		for i = 0, 1 do
+			k:block("Schudek", Vector3.new(0.5, 0.12, 2.0), CFrame.new(x - s * 0.2, 1.2 + i * 0.62, -5.9), STEEL, Enum.Material.DiamondPlate, FLAT)
+		end
+		k:block("PrahKabiny", Vector3.new(0.3, 0.9, 2.2), CFrame.new(x - s * 0.35, 1.5, -5.9), DARK, nil, FLAT)
+		-- Bílý pruh přes dveře a znak sboru
+		k:block("CabStripe", Vector3.new(0.05, 0.95, 6.95), CFrame.new(x + s * 0.01, 3.93, -8.26), WHITE, nil, FLAT)
+		local door = k:block("NapisDvere", Vector3.new(0.05, 0.62, 2.7), CFrame.new(x + s * 0.03, 3.93, -7.15), WHITE, nil, FLAT)
+		ModelKit.label(door, if s < 0 then Enum.NormalId.Left else Enum.NormalId.Right, "HASIČSKÝ\nZÁCHRANNÝ SBOR", Color3.fromRGB(20, 22, 26))
+		-- Zpětná zrcátka na ramenech
+		k:tube("RamenoZrcatka", Vector3.new(x, 7.3, -11.0), Vector3.new(x + s * 0.55, 7.2, -11.7), 0.09, BLACK, nil, FLAT)
+		k:tube("RamenoZrcatka", Vector3.new(x, 5.2, -11.3), Vector3.new(x + s * 0.55, 5.4, -11.7), 0.09, BLACK, nil, FLAT)
+		k:plan(if s < 0 then "MirrorL" else "MirrorR", 0.62, 1.9, 0.34, 0.14, CFrame.new(x + s * 0.55, 6.3, -11.72), DARK)
+		k:block("ZrcatkoSklo", Vector3.new(0.5, 1.3, 0.03), CFrame.new(x + s * 0.55, 6.5, -11.54), Color3.fromRGB(170, 185, 195), Enum.Material.Glass, { Refl = 0.45, Shadow = false })
+	end
+
+	-- Světelná rampa na střeše
+	k:block("BeaconMount", Vector3.new(4.4, 0.14, 0.5), CFrame.new(0, 8.2, -9.9), BLACK, nil, FLAT)
+	local bar = k:block("BeaconBar", Vector3.new(6.1, 0.12, 0.85), CFrame.new(0, 8.32, -9.9), BLACK, nil, FLAT)
+	local light = Instance.new("PointLight")
+	light.Name = "BeaconLight"
+	light.Color = BLUE_LAMP
+	light.Range = 28
+	light.Enabled = false
+	light.Parent = bar
+	local mid = k:block("BeaconCenter", Vector3.new(1.5, 0.42, 0.8), CFrame.new(0, 8.58, -9.9), WHITE, nil, FLAT)
+	ModelKit.label(mid, Enum.NormalId.Front, "150", RED)
+	for i, x in ipairs({ -2.62, -1.72, -1.05, 1.05, 1.72, 2.62 }) do
+		beacon(k, Vector3.new(if math.abs(x) > 2 then 0.86 else 0.62, 0.42, 0.8), CFrame.new(x, 8.58, -9.9), if math.abs(x) < 1.2 then RED_LAMP else BLUE_LAMP, i % 2)
+	end
+	k:tube("AntenaCAS", Vector3.new(-1.6, 8.2, -6.4), Vector3.new(-1.6, 10.2, -6.1), 0.05, BLACK, nil, FLAT)
+	k:block("Klimatizace", Vector3.new(2.6, 0.35, 1.8), CFrame.new(0.6, 8.35, -6.8), WHITE)
+end
+
+local function buildShutter(k: ModelKit.Kit, name: string, s: number, z: number, w: number, y0: number, y1: number): BasePart
+	local x = s * (HALF + 0.03)
+	local h = y1 - y0
+	k:block("RamRolety", Vector3.new(0.1, h + 0.24, w + 0.24), CFrame.new(x - s * 0.02, (y0 + y1) / 2, z), DARK, nil, FLAT)
+	local p = k:block(name, Vector3.new(0.14, h, w), CFrame.new(x, (y0 + y1) / 2, z), ALU, METAL, { Query = true, Shadow = false })
+	local n = math.floor(h / 0.34)
+	for i = 1, n do
+		k:block("LamelaRolety", Vector3.new(0.16, 0.035, w), CFrame.new(x, y0 + i * h / (n + 1), z), Color3.fromRGB(118, 123, 131), METAL, FLAT)
+	end
+	k:block("MadloRolety", Vector3.new(0.24, 0.14, w * 0.96), CFrame.new(x + s * 0.03, y0 + 0.12, z), BLACK, nil, FLAT)
+	return p
+end
+
+local function buildBody(k: ModelKit.Kit)
+	local top = { v2(-4.35, 8.4), v2(9.0, 8.4) }
+	for _, s in ipairs({ -1, 1 }) do
+		k:sidePanel("BodySide", top, 1.5, { REAR_AXLE }, s * (HALF - 0.25), 0.5, RED, nil, PAINT)
+		k:archTrim("LemBlatniku", REAR_AXLE, s * (HALF - 0.55), 1.2, 0.13, DARK)
+	end
+	k:block("Body", Vector3.new(6.2, 5.0, 12.3), CFrame.new(0, 5.9, 1.8), RED)
+	k:block("BodyPodlaha", Vector3.new(5.0, 1.5, 7.0), CFrame.new(0, 2.6, -0.8), DARK, nil, FLAT)
+
+	for _, s in ipairs({ -1, 1 }) do
+		local first = buildShutter(k, if s < 0 then "Locker_PPE" else "Roleta", s, -2.55, 3.05, 1.9, 7.45)
+		local second = buildShutter(k, if s < 0 then "Shutter_Hoses" else "Shutter_Tech", s, 0.95, 3.3, 1.9, 7.45)
+		buildShutter(k, "Roleta", s, 4.6, 3.3, 4.6, 7.45)
+		buildShutter(k, "Roleta", s, 7.65, 2.0, 1.9, 7.45)
+		if s < 0 then
+			CollectionService:AddTag(first, "CAS_LockerPPE")
+			addPrompt(first, "Obléci výstroj a IDP / odložit IDP", "Výstrojní skříň CAS")
+			CollectionService:AddTag(second, "CAS_Shutter")
+			second:SetAttribute("Category", "Hoses")
+			addPrompt(second, "Vybavení: Hadice a proudnice", "Nástavba CAS")
+		else
+			CollectionService:AddTag(second, "CAS_Shutter")
+			second:SetAttribute("Category", "Tech")
+			addPrompt(second, "Vybavení: TIC, PPV, Halligan, Kužely", "Nástavba CAS")
+		end
+
+		-- Bílý pruh s retroreflexním obrysem přes celou nástavbu včetně rolet
+		local x = s * (HALF + 0.15)
+		k:block("BodyStripe", Vector3.new(0.05, 0.95, 13.35), CFrame.new(x, 3.93, 2.32), WHITE, nil, FLAT)
+		for _, y in ipairs({ 3.5, 4.36 }) do
+			k:block("ObrysoveZnaceni", Vector3.new(0.06, 0.07, 13.35), CFrame.new(x, y, 2.32), Color3.fromRGB(215, 220, 228), nil, { Refl = 0.25, Shadow = false })
+		end
+		local big = k:block("NapisNastavba", Vector3.new(0.05, 0.8, 3.6), CFrame.new(x + s * 0.02, 3.93, 0.95), WHITE, nil, FLAT)
+		ModelKit.label(big, if s < 0 then Enum.NormalId.Left else Enum.NormalId.Right, "HASIČI", RED)
+		local num = k:block("NapisTisnove", Vector3.new(0.05, 0.8, 1.6), CFrame.new(x + s * 0.02, 3.93, 7.65), WHITE, nil, FLAT)
+		ModelKit.label(num, if s < 0 then Enum.NormalId.Left else Enum.NormalId.Right, "150", RED)
+
+		-- Osvětlení okolí vozidla, boční obrysovky a zásahové majáky v horních rozích
+		for _, z in ipairs({ -2.55, 2.6, 7.3 }) do
+			k:block("OsvetleniOkoli", Vector3.new(0.1, 0.16, 1.1), CFrame.new(s * (HALF + 0.03), 7.98, z), LAMP_WHITE, NEON, FLAT)
+		end
+		for _, z in ipairs({ -4.1, 2.7, 6.45 }) do
+			k:block("Obrysovka", Vector3.new(0.06, 0.12, 0.26), CFrame.new(s * (HALF + 0.02), 1.7, z), AMBER, nil, FLAT)
+		end
+		beacon(k, Vector3.new(0.5, 0.42, 0.5), CFrame.new(s * 3.2, 8.12, 8.85), BLUE_LAMP, if s < 0 then 0 else 1)
+	end
+
+	-- Střecha: protiskluzová plocha, zábradlí, bedna, žebřík, savice a lafetová proudnice
+	k:block("RoofDeck", Vector3.new(6.7, 0.12, 13.1), CFrame.new(0, 8.44, 2.32), ALU, Enum.Material.DiamondPlate, { Collide = true })
+	for _, s in ipairs({ -1, 1 }) do
+		k:tube("Zabradli", Vector3.new(s * 3.3, 8.85, -4.1), Vector3.new(s * 3.3, 8.85, 8.8), 0.1, ALU, METAL)
+		for z = -4, 8.8, 3.2 do
+			k:post("ZabradliSloupek", 0.42, 0.09, CFrame.new(s * 3.3, 8.66, z), ALU, METAL, FLAT)
+		end
+	end
+	k:block("RoofBox", Vector3.new(1.7, 0.8, 7.4), CFrame.new(-2.05, 8.88, 3.6), ALU, METAL)
+	k:block("RoofBoxViko", Vector3.new(1.8, 0.1, 7.5), CFrame.new(-2.05, 9.31, 3.6), Color3.fromRGB(205, 209, 215), Enum.Material.DiamondPlate)
+	for layer = 0, 1 do
+		local y = 8.82 + layer * 0.3
+		local half = 0.72 - layer * 0.13
+		for _, s in ipairs({ -1, 1 }) do
+			k:block("RoofLadder", Vector3.new(0.12, 0.24, 10.4), CFrame.new(1.95 + s * half, y, 2.4), Color3.fromRGB(205, 210, 216), METAL)
+		end
+		for z = -2.5, 7.4, 0.9 do
+			k:cyl("Pricka", half * 2, 0.12, CFrame.new(1.95, y, z), Color3.fromRGB(205, 210, 216), METAL, FLAT)
+		end
+	end
+	for _, x in ipairs({ -0.75, -0.3 }) do
+		k:tube("Savice", Vector3.new(x, 8.78, -1.6), Vector3.new(x, 8.78, 7.8), 0.42, BLACK, Enum.Material.Rubber)
+		for _, z in ipairs({ -1.6, 7.8 }) do
+			k:tube("SaviceSpojka", Vector3.new(x, 8.78, z - 0.15), Vector3.new(x, 8.78, z + 0.15), 0.5, STEEL, METAL, FLAT)
+		end
+	end
+	k:post("LafetaPodstavec", 0.6, 0.5, CFrame.new(-0.4, 8.75, -2.9), STEEL, METAL)
+	k:tube("Lafeta", Vector3.new(-0.4, 9.1, -2.5), Vector3.new(-0.4, 9.5, -4.4), 0.32, RED, nil)
+	k:tube("LafetaHubice", Vector3.new(-0.4, 9.48, -4.3), Vector3.new(-0.4, 9.58, -4.8), 0.42, BLACK, nil)
+	-- Osvětlovací stožár za kabinou
+	k:post("Stozar", 7.0, 0.35, CFrame.new(2.2, 5.0, -4.55), STEEL, METAL)
+	k:block("StozarHlava", Vector3.new(1.6, 0.5, 0.45), CFrame.new(2.2, 8.78, -4.4), DARK)
+	for _, dx in ipairs({ -0.4, 0.4 }) do
+		k:block("StozarSvetlo", Vector3.new(0.66, 0.36, 0.05), CFrame.new(2.2 + dx, 8.78, -4.64), Color3.fromRGB(225, 230, 235), Enum.Material.Glass, GLOSS)
+	end
+end
+
+local function buildRear(k: ModelKit.Kit, addSocket: AddSocket)
+	-- Rohové sloupky, překlad a otevřená schrána čerpadla
+	for _, s in ipairs({ -1, 1 }) do
+		k:block("ZadSloupek", Vector3.new(1.0, 6.9, 1.05), CFrame.new(s * 2.75, 4.95, 8.47), RED)
+		-- Šikmé výstražné pruhy
+		k:block(if s < 0 then "ChevronL" else "ChevronR", Vector3.new(1.05, 4.3, 0.04), CFrame.new(s * 2.8, 4.85, 9.01), YELLOW, nil, FLAT)
+		for i = 0, 4 do
+			local y = 2.75 + i * 0.82
+			k:poly("Srafovani", if s < 0 then { v2(-0.52, y + 0.45), v2(0.52, y), v2(0.52, y + 0.41), v2(-0.52, y + 0.86) } else { v2(-0.52, y), v2(0.52, y + 0.45), v2(0.52, y + 0.86), v2(-0.52, y + 0.41) }, 0.05, CFrame.new(s * 2.8, 0, 9.02), RED, nil, FLAT)
+		end
+		-- Sdružené svítilny
+		k:block("SvitilnaRam", Vector3.new(1.0, 0.95, 0.12), CFrame.new(s * 2.8, 2.05, 9.02), BLACK, nil, FLAT)
+		k:block("BrzdoveSvetlo", Vector3.new(0.86, 0.26, 0.06), CFrame.new(s * 2.8, 2.34, 9.1), Color3.fromRGB(165, 14, 16), nil, FLAT)
+		k:block("ZadniBlinkr", Vector3.new(0.86, 0.22, 0.06), CFrame.new(s * 2.8, 2.05, 9.1), AMBER, nil, FLAT)
+		k:block("Zpatecka", Vector3.new(0.86, 0.18, 0.06), CFrame.new(s * 2.8, 1.79, 9.1), LAMP_WHITE, nil, GLOSS)
+		-- Obrysové značení zádi
+		k:block("ObrysZad", Vector3.new(0.09, 6.6, 0.04), CFrame.new(s * 3.42, 5.0, 9.02), Color3.fromRGB(225, 30, 30), nil, { Refl = 0.15, Shadow = false })
+	end
+	k:block("ObrysZad", Vector3.new(6.9, 0.09, 0.04), CFrame.new(0, 8.3, 9.02), Color3.fromRGB(225, 30, 30), nil, { Refl = 0.15, Shadow = false })
+	k:block("ZadPreklad", Vector3.new(4.6, 1.35, 1.05), CFrame.new(0, 7.72, 8.47), RED)
+	k:block("ZadPodlaha", Vector3.new(4.6, 0.25, 1.05), CFrame.new(0, 1.85, 8.47), ALU, Enum.Material.DiamondPlate)
+	k:block("PumpBayFrame", Vector3.new(4.5, 5.2, 0.1), CFrame.new(0, 4.5, 8.0), BLACK, nil, FLAT)
+	for _, s in ipairs({ -1, 1 }) do
+		k:block("SchranaLed", Vector3.new(0.06, 4.6, 0.1), CFrame.new(s * 2.2, 4.6, 8.8), LAMP_WHITE, NEON, FLAT)
+	end
+	-- Vyhrnutá roleta zádi
+	k:tube("RoletaRole", Vector3.new(-2.2, 6.82, 8.75), Vector3.new(2.2, 6.82, 8.75), 0.42, ALU, METAL)
+
+	-- Průtokový naviják s hadicí
+	k:cyl("Navijak", 2.5, 1.0, CFrame.new(0, 6.0, 8.45), Color3.fromRGB(190, 30, 30), Enum.Material.Rubber)
+	for i = -5, 5 do
+		k:cyl("NavijakZavit", 0.13, 1.08, CFrame.new(i * 0.22, 6.0, 8.45), Color3.fromRGB(150, 22, 22), Enum.Material.Rubber, FLAT)
+	end
+	for _, s in ipairs({ -1, 1 }) do
+		k:cyl("NavijakBok", 0.08, 1.35, CFrame.new(s * 1.28, 6.0, 8.45), ALU, METAL)
+	end
+
+	-- Panel čerpadla: manometry, displej, kolečka a páky ventilů
+	local panel = k:block("PumpPanelPart", Vector3.new(4.1, 2.9, 0.35), CFrame.new(0, 3.75, 8.6), Color3.fromRGB(74, 79, 87), METAL, { Query = true })
+	CollectionService:AddTag(panel, "CAS_PumpPanel")
+	addPrompt(panel, "Otevřít panel čerpadla", "Čerpadlo CAS")
+	local faceCf = CFrame.new(0, 0, 8.79) * CFrame.Angles(0, math.rad(90), 0)
+	for _, gx in ipairs({ -1.4, -0.7, 0.7, 1.4 }) do
+		k:cyl("GaugeRam", 0.1, 0.6, CFrame.new(gx, 4.75, 0) * faceCf, Color3.fromRGB(205, 210, 216), METAL, FLAT)
+		local dial = k:cyl("Gauge", 0.11, 0.5, CFrame.new(gx, 4.75, 0.012) * faceCf, WHITE, nil, FLAT)
+		dial.Name = "Gauge"
+		k:block("Rucicka", Vector3.new(0.035, 0.2, 0.02), CFrame.new(gx, 4.75, 8.86) * CFrame.Angles(0, 0, math.rad(50 - gx * 25)) * CFrame.new(0, 0.08, 0), Color3.fromRGB(210, 25, 25), nil, FLAT)
+	end
+	local display = k:block("DisplejCerpadla", Vector3.new(0.62, 0.42, 0.06), CFrame.new(0, 4.75, 8.8), Color3.fromRGB(14, 34, 28), nil, FLAT)
+	ModelKit.label(display, Enum.NormalId.Back, "8,0 bar", Color3.fromRGB(90, 255, 150), Enum.Font.Code, true)
+	for i, color in ipairs({ Color3.fromRGB(40, 190, 80), Color3.fromRGB(210, 35, 35), YELLOW, Color3.fromRGB(45, 120, 215), WHITE }) do
+		k:cyl("Tlacitko", 0.08, 0.16, CFrame.new(-1.3 + (i - 1) * 0.65, 4.15, 0.02) * faceCf, color, nil, FLAT)
+	end
+	for _, gx in ipairs({ -1.6, 0, 1.6 }) do
+		local color = if gx == 0 then Color3.fromRGB(45, 120, 215) else Color3.fromRGB(205, 30, 30)
+		k:cyl("VentilKolo", 0.1, 0.62, CFrame.new(gx, 3.45, 0.14) * faceCf, color, nil, FLAT)
+		k:cyl("VentilHridel", 0.3, 0.14, CFrame.new(gx, 3.45, 0.06) * faceCf, STEEL, METAL, FLAT)
+	end
+
+	-- Výtlaky a plnicí hrdlo se spojkami Storz (porty vodní sítě)
+	local function outlet(name: string, x: number, color: Color3, id: string, kind: string)
+		local c = CFrame.new(x, 2.35, 9.15) * CFrame.Angles(0, math.rad(90), 0)
+		local p = k:cyl(name, 0.7, 0.62, c, Color3.fromRGB(195, 200, 210), METAL, { Collide = true })
+		k:cyl(name .. "_Spojka", 0.2, 0.78, c * CFrame.new(-0.24, 0, 0), STEEL, METAL, FLAT)
+		k:cyl(name .. "_Barva", 0.1, 0.72, c * CFrame.new(0.05, 0, 0), color, nil, FLAT)
+		for _, r in ipairs({ 0, math.pi }) do
+			k:block(name .. "_Ozub", Vector3.new(0.14, 0.12, 0.26), c * CFrame.Angles(r, 0, 0) * CFrame.new(-0.36, 0.28, 0), STEEL, METAL, FLAT)
+		end
+		addSocket(p, id, kind, "CAS", false)
+	end
+	outlet("Outlet_B1", -1.6, Color3.fromRGB(205, 30, 30), "CAS_B1", "B_Out")
+	outlet("Outlet_B2", 1.6, Color3.fromRGB(205, 30, 30), "CAS_B2", "B_Out")
+	outlet("Intake_TankFill", 0, Color3.fromRGB(45, 120, 215), "CAS_FILL", "B_In")
+
+	-- Výstražná alej, žebřík na střechu, nárazník, značka a tažné zařízení
+	k:block("AmberAlley", Vector3.new(4.5, 0.36, 0.14), CFrame.new(0, 7.95, 9.05), BLACK, nil, FLAT)
+	for i = 1, 6 do
+		local lamp = k:block("AlejSvetlo", Vector3.new(0.6, 0.24, 0.08), CFrame.new(-1.84 + (i - 1) * 0.736, 7.95, 9.12), AMBER:Lerp(BLACK, 0.5), Enum.Material.Glass, GLOSS)
+		lamp:SetAttribute("OnColor", AMBER)
+		lamp:SetAttribute("Index", i)
+		CollectionService:AddTag(lamp, "CAS_Alley")
+	end
+	local sign = k:block("NapisZad", Vector3.new(3.2, 0.52, 0.05), CFrame.new(0, 7.42, 9.01), WHITE, nil, FLAT)
+	ModelKit.label(sign, Enum.NormalId.Back, "HASIČI", RED)
+	for _, x in ipairs({ 2.55, 3.05 }) do
+		k:post("ZebrikZad", 6.0, 0.09, CFrame.new(x, 5.6, 9.28), ALU, METAL, FLAT)
+	end
+	for y = 3.1, 8.4, 0.62 do
+		k:cyl("ZebrikPricka", 0.5, 0.08, CFrame.new(2.8, y, 9.28), ALU, METAL, FLAT)
+	end
+	k:block("ZadniNaraznik", Vector3.new(6.6, 0.34, 0.5), CFrame.new(0, 1.3, 8.85), STEEL, METAL, { Collide = true })
+	VehicleParts.Plate(k, CFrame.new(-1.0, 1.31, 9.13), "2H6 0150", true)
+	k:block("TazneZarizeni", Vector3.new(0.5, 0.36, 0.5), CFrame.new(0.6, 0.95, 9.0), DARK, METAL, FLAT)
+end
+
+function CasBuilder.Build(pivot: CFrame, addSocket: AddSocket): Model
+	local cas = Instance.new("Model")
+	cas.Name = "CAS"
+	cas:SetAttribute("TankCapacity", Config.Water.TANK_CAPACITY)
+	cas:SetAttribute("HandbrakeSet", false)
+	cas:SetAttribute("ChocksPlaced", false)
+	cas:SetAttribute("BeaconsOn", false)
+	cas:SetAttribute("DamageHeat", 0)
+
+	local k = ModelKit.new(cas, pivot)
+	local chassis = k:block("Chassis", Vector3.new(3.0, 0.7, 19.6), CFrame.new(0, 1.6, -1.4), DARK, METAL, { Collide = true })
+	cas.PrimaryPart = chassis
+
+	-- Neviditelné kolizní obálky; viditelné detaily nekolidují
+	k:block("CabKolize", Vector3.new(7.0, 6.2, 7.0), CFrame.new(0, 5.05, -8.2), DARK, nil, { Trans = 1, Collide = true, Shadow = false })
+	k:block("BodyKolize", Vector3.new(7.0, 6.9, 12.6), CFrame.new(0, 4.95, 1.95), DARK, nil, { Trans = 1, Collide = true, Shadow = false })
+
+	buildCab(k)
+	buildBody(k)
+	buildRear(k, addSocket)
+
+	for _, s in ipairs({ -1, 1 }) do
+		VehicleParts.TruckWheel(k, "Wheel", 2.9, 1.0, CFrame.new(s * 2.92, 1.45, FRONT_AXLE.Z), s, false)
+		VehicleParts.TruckWheel(k, "Wheel", 2.9, 1.7, CFrame.new(s * 2.57, 1.45, REAR_AXLE.Z), s, true)
+		k:block("Zasterka", Vector3.new(1.6, 1.1, 0.06), CFrame.new(s * 2.6, 1.0, 6.5), BLACK, Enum.Material.Rubber, FLAT)
+	end
+	for _, z in ipairs({ FRONT_AXLE.Z, REAR_AXLE.Z }) do
+		k:cyl("Naprava", 4.6, 0.5, CFrame.new(0, 1.45, z), DARK, METAL, FLAT)
+	end
+
+	-- Zakládací klíny u levého zadního kola: obrys místa a dva klíny, které se objeví po založení
+	local spot = k:block("WheelChockSpot", Vector3.new(1.3, 0.12, 4.6), CFrame.new(-4.2, 0.27, REAR_AXLE.Z), YELLOW, nil, { Trans = 0.55, Shadow = false, Query = true })
+	CollectionService:AddTag(spot, "CAS_ChockSpot")
+	addPrompt(spot, "Založit klíny & zapnout majáky", "Zajištění CAS (ML O.5)")
+	for _, dir in ipairs({ -1, 1 }) do
+		local w = Instance.new("WedgePart")
+		w.Name = "ZakladaciKlin"
+		w.Size = Vector3.new(1.0, 0.85, 1.2)
+		-- Šikmá plocha míří ke kolu
+		w.CFrame = pivot * CFrame.new(-3.0, 0.63, REAR_AXLE.Z + dir * 1.55) * CFrame.Angles(0, if dir > 0 then 0 else math.pi, 0)
+		w.Anchored = true
+		w.CanCollide = false
+		w.CanQuery = false
+		w.Color = YELLOW
+		w.Material = Enum.Material.SmoothPlastic
+		w.Transparency = 1
+		w.Parent = cas
+	end
+
+	cas.Parent = Workspace
+	return cas
+end
+
+return CasBuilder

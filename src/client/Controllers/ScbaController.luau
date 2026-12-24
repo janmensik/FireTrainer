@@ -3,13 +3,18 @@
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
 local CollectionService = game:GetService("CollectionService")
 
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
+local Remotes = require(Shared:WaitForChild("Net"):WaitForChild("Remotes"))
 local Theme = require(script.Parent.Parent:WaitForChild("UI"):WaitForChild("Theme"))
 
 local ScbaController = {}
+
+local BREATH_PERIOD = 3.4 -- s mezi výdechy
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui") :: PlayerGui
@@ -21,7 +26,7 @@ function ScbaController.Init()
 	sg.Parent = playerGui
 
 	local panel = Instance.new("Frame")
-	panel.Size = UDim2.new(0, 210, 0, 56)
+	panel.Size = UDim2.new(0, 230, 0, 92)
 	panel.Position = UDim2.new(0, 14, 0, 62)
 	panel.BackgroundColor3 = Theme.Colors.BgDark
 	panel.BackgroundTransparency = 0.12
@@ -30,7 +35,7 @@ function ScbaController.Init()
 	Theme.Stroke(panel)
 
 	local label = Instance.new("TextLabel")
-	label.Size = UDim2.new(1, -12, 1, -8)
+	label.Size = UDim2.new(1, -12, 0, 48)
 	label.Position = UDim2.new(0, 6, 0, 4)
 	label.BackgroundTransparency = 1
 	label.Font = Enum.Font.SourceSansBold
@@ -38,6 +43,40 @@ function ScbaController.Init()
 	label.TextXAlignment = Enum.TextXAlignment.Left
 	label.TextColor3 = Theme.Colors.TextMain
 	label.Parent = panel
+
+	local maskBtn = Instance.new("TextButton")
+	maskBtn.Size = UDim2.new(1, -12, 0, 30)
+	maskBtn.Position = UDim2.new(0, 6, 1, -36)
+	maskBtn.BackgroundColor3 = Theme.Colors.BgButton
+	maskBtn.Font = Enum.Font.SourceSansBold
+	maskBtn.TextSize = 14
+	maskBtn.TextColor3 = Theme.Colors.TextMain
+	maskBtn.Parent = panel
+	Theme.Corner(maskBtn, 6)
+
+	local function toggleMask()
+		Remotes.Get("ToggleScbaMask"):FireServer()
+	end
+	maskBtn.MouseButton1Click:Connect(toggleMask)
+	UserInputService.InputBegan:Connect(function(input, processed)
+		if not processed and input.KeyCode == Enum.KeyCode.M then
+			toggleMask()
+		end
+	end)
+
+	-- Okraj zorníku masky při pohledu z první osoby
+	local visor = Instance.new("Frame")
+	visor.AnchorPoint = Vector2.new(0.5, 0.5)
+	visor.Position = UDim2.fromScale(0.5, 0.48)
+	visor.Size = UDim2.fromScale(0.94, 0.9)
+	visor.BackgroundTransparency = 1
+	visor.ZIndex = -2
+	visor.Visible = false
+	visor.Parent = sg
+	Theme.Corner(visor, 220)
+	Theme.Stroke(visor, Color3.fromRGB(10, 10, 12), 400)
+
+	local nextBreath = 0.0
 
 	-- Kouřová viněta přes obrazovku
 	local smokeOverlay = Instance.new("Frame")
@@ -51,12 +90,46 @@ function ScbaController.Init()
 		local hasScba = player:GetAttribute("HasSCBA") == true
 		local air = (player:GetAttribute("ScbaAirBar") or 0) :: number
 
+		local maskOn = hasScba and player:GetAttribute("ScbaMaskOn") == true
+		local low = air <= Config.SCBA.WARN_PRESSURE_BAR
+		maskBtn.Visible = hasScba
+		panel.Size = UDim2.new(0, 230, 0, if hasScba then 92 else 56)
 		if hasScba then
-			label.Text = string.format("IDP (SCBA): %.0f / %.0f bar\n%s", air, Config.SCBA.MAX_PRESSURE_BAR, if air <= Config.SCBA.WARN_PRESSURE_BAR then "⚠️ NÍZKÝ TLAK!" else "Vzduch OK")
-			label.TextColor3 = if air <= Config.SCBA.WARN_PRESSURE_BAR then Theme.Colors.AccentRed else Theme.Colors.AccentGreen
+			label.Text = string.format(
+				"IDP: %s\n%.0f / %.0f bar%s",
+				if maskOn then "V POUŽITÍ, dýcháte z přístroje" else "NA ZÁDECH, maska na prsou",
+				air,
+				Config.SCBA.MAX_PRESSURE_BAR,
+				if low then "  ⚠️ NÍZKÝ TLAK!" else ""
+			)
+			label.TextColor3 = if low
+				then Theme.Colors.AccentRed
+				elseif maskOn then Theme.Colors.AccentGreen
+				else Theme.Colors.AccentAmber
+			maskBtn.Text = if maskOn then "Sejmout masku (M)" else "Nasadit masku (M)"
 		else
-			label.Text = "IDP (SCBA): NENASAZENO\n(výstroj u skříně CAS)"
+			label.Text = "IDP: NENASAZENO\n(výstroj u skříně CAS)"
 			label.TextColor3 = Theme.Colors.TextMuted
+		end
+
+		local head = player.Character and player.Character:FindFirstChild("Head")
+		local cam = Workspace.CurrentCamera
+		visor.Visible = maskOn
+			and head ~= nil
+			and head:IsA("BasePart")
+			and cam ~= nil
+			and (cam.CFrame.Position - head.Position).Magnitude < 1.5
+
+		-- Výdechy všech hasičů, kteří právě dýchají z IDP
+		if os.clock() >= nextBreath then
+			nextBreath = os.clock() + BREATH_PERIOD
+			for _, other in ipairs(Players:GetPlayers()) do
+				local outfit = other.Character and other.Character:FindFirstChild("Vystroj")
+				local emitter = outfit and outfit:FindFirstChild("Vydech", true)
+				if emitter and emitter:IsA("ParticleEmitter") then
+					emitter:Emit(7)
+				end
+			end
 		end
 
 		-- Zkontrolujeme, zda je hráč v zakouřeném kompartmentu

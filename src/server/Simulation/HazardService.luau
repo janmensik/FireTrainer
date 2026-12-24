@@ -49,7 +49,16 @@ local function bindScenarioPrompts()
 				end
 				part:SetAttribute("IsOpen", true)
 				if part:IsA("BasePart") then
-					part.CFrame = part.CFrame * CFrame.new(0, 1.8, 0.8) * CFrame.Angles(math.rad(65), 0, 0)
+					-- Kapota se vyklopí kolem závěsů u čelního skla i s detaily na povrchu
+					local hinge = CFrame.new(0, 0, (part:GetAttribute("HingeZ") or part.Size.Z / 2) :: number)
+					local before = part.CFrame
+					local after = before * hinge * CFrame.Angles(math.rad(52), 0, 0) * hinge:Inverse()
+					for _, detail in ipairs(part:GetDescendants()) do
+						if detail:IsA("BasePart") then
+							detail.CFrame = after * before:ToObjectSpace(detail.CFrame)
+						end
+					end
+					part.CFrame = after
 					part.CanCollide = false
 				end
 				prompt.Enabled = false
@@ -219,7 +228,8 @@ function HazardService.Init()
 				continue
 			end
 
-			local hasScba = player:GetAttribute("HasSCBA") == true
+			-- Vzduch se spotřebovává a chrání jen s nasazenou maskou, ne s IDP pouze na zádech
+			local hasScba = player:GetAttribute("HasSCBA") == true and player:GetAttribute("ScbaMaskOn") == true
 			local airBar = (player:GetAttribute("ScbaAirBar") or 0) :: number
 
 			-- 1. Spotřeba vzduchu v IDP

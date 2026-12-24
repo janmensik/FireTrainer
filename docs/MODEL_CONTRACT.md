@@ -29,6 +29,10 @@ Aby se už nikdy neopakovala situace z verze 1 (kdy skripty hádaly rozměry ná
 | `Shutter_Tech` | `CAS_Shutter` | Výdejní skříň: Termokamera, PPV, Halligan, Kužely, Páska, Klíny. Atribut `Category="Tech"`. |
 | `Locker_PPE` | `CAS_LockerPPE` | Výstrojní prostor pro oblečení OOP (zásahový oblek, helma, vesta) a nasazení IDP (SCBA) + přepnutí role. |
 | `WheelChockSpot` | `CAS_ChockSpot` | Místo u kola pro založení klínů (`ProximityPrompt`). |
+| `ZakladaciKlin` | – | Viditelné klíny u kol; ukážou se až při `ChocksPlaced=true`. |
+| lampy majáků / boční osvětlení | `CAS_Beacon` / `CAS_Alley` | Bliká a rozsvěcí je klient (`VehicleLightsController`) podle `BeaconsOn`. |
+
+* **Vzhled:** staví ho `CasBuilder.luau`. Vozidlo je dlouhé asi 21 studů, příď míří k `-Z` (z = −12), zadní stěna s čerpadlem zůstává na původním místě. Kolize řeší neviditelné obálky, detaily mají `CanCollide=false` a `CanQuery=false`.
 
 ---
 
@@ -56,6 +60,7 @@ Každý spuštěný scénář je zabalen do jednoho kontejneru `Workspace.Active
 * **Otevíratelné / páčitelné překážky (Okluze!):**
   * Díly `Hood` (kapota), `Trunk` (kufr), `DriverDoor` s tagem `BreachablePart`:
     * Atributy: `IsOpen` (`boolean`), `RequiresTool` (`boolean`, např. deformovaná kapota vyžaduje `Halligan`), `SurfaceTemp` (`number`, °C – měřitelné termokamerou).
+    * `Hood` má navíc `HingeZ` (`number`): místní Z závěsu, kolem kterého se kapota odklopí i s detaily.
 * **Ohniska (`FireNode`, CollectionService tag `FireNode`):**
   * `EngineFire`: pod `Hood`, `FuelClass="Solid"`, `Heat=650`, `Fuel=100`, `BlockedBy="Hood"`.
   * `CabinFire`: uvnitř kabiny, `FuelClass="Solid"`, `Heat=550`, `Fuel=80`.
@@ -65,6 +70,8 @@ Každý spuštěný scénář je zabalen do jednoho kontejneru `Workspace.Active
 * **Speciální interakční body:**
   * `LpgMultivalve`: tag `LpgValve`, `ProximityPrompt` (vyžaduje přístup s minimálním sáláním nebo pod vodní clonou).
   * `ChargingPlug` / `HvDisconnect`: tag `EvSafetyPoint`, `ProximityPrompt`.
+  * Body jsou zčásti zapuštěné v karoserii, jejich prompty proto mají `RequiresLineOfSight=false`.
+* **Vzhled:** staví ho `CarBuilder.luau`; `CarBody` a `CarCabin` jsou neviditelné obálky pro kolize, zásah vodou a termokameru.
 
 ### 2.3 Garáž (`ScenarioGarage`)
 * **Kompartment (`CompartmentZone`, neviditelný objemový `BasePart`):**
@@ -76,6 +83,13 @@ Každý spuštěný scénář je zabalen do jednoho kontejneru `Workspace.Active
   * `BackWindow` / `SideExit` (odváděcí otvor): tag `VentOpening`, atributy `IsOpen` (`boolean`), `OpeningRole="Exhaust"`, `RequiresTool=true` (lze rozbít/otevřít Halliganem nebo zevnitř).
 * **Vnitřní ohniska (`FireNode`):**
   * Hořící vůz/regál/pneumatiky uvnitř garáže + volitelná figurína `Victim` s tagem `RescueVictim` a tepelnou stopou `SurfaceTemp = 37` (viditelná v termokameře skrz kouř!).
+
+---
+
+### 2.4 Výstroj hasiče (`Vystroj` v postavě hráče)
+* Staví ji `FirefighterOutfit.luau`. Osobní vzhled z Robloxu se nenačítá (`StarterPlayer.LoadCharacterAppearance=false`), jméno hráče je na přilbě.
+* Atributy hráče: `HasSCBA` (IDP na zádech), `ScbaMaskOn` (maska nasazená, dýchá z přístroje).
+* Atribut modelu `StavIDP`: `"Bez"` | `"NaZadech"` | `"Pouziva"`. Vzduch ubývá a IDP chrání před kouřem pouze ve stavu `"Pouziva"`.
 
 ---
 

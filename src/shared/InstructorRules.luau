@@ -37,7 +37,7 @@ InstructorRules.Rules = {
 	SMOKE_NO_SCBA = {
 		Id = "SMOKE_NO_SCBA",
 		MlCode = "BŘ ML N.3 / N.13",
-		Message = "Vstup do hustého kouře bez dýchací techniky (IDP) – dochází k intoxikaci!",
+		Message = "Pobyt v hustém kouři bez nasazené masky IDP – dochází k intoxikaci! (maska: klávesa M)",
 		Severity = "Danger",
 		CooldownSec = 8,
 	},
