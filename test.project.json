@@ -1,0 +1,97 @@
+{
+  "name": "FireTrainer_test",
+  "tree": {
+    "$className": "DataModel",
+    "Workspace": {
+      "$className": "Workspace",
+      "Baseplate": {
+        "$className": "Part",
+        "$properties": {
+          "Anchored": true,
+          "Locked": true,
+          "Size": [
+            512,
+            4,
+            512
+          ],
+          "CFrame": [
+            0,
+            -2,
+            0,
+            1,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            1
+          ],
+          "Color": [
+            0.32,
+            0.42,
+            0.28
+          ],
+          "Material": "Grass"
+        }
+      },
+      "SpawnLocation": {
+        "$className": "SpawnLocation",
+        "$properties": {
+          "Anchored": true,
+          "Neutral": true,
+          "Duration": 0,
+          "Size": [
+            8,
+            1,
+            8
+          ],
+          "CFrame": [
+            -10,
+            0.5,
+            22,
+            1,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            0,
+            1
+          ],
+          "Color": [
+            0.51,
+            0.53,
+            0.57
+          ],
+          "Material": "Concrete"
+        }
+      }
+    },
+    "ReplicatedStorage": {
+      "Shared": {
+        "$path": "src/shared"
+      }
+    },
+    "ServerScriptService": {
+      "Server": {
+        "$path": "src/server"
+      },
+      "AutoTest": {
+        "$path": "tests/AutoTest.server.luau"
+      }
+    },
+    "StarterPlayer": {
+      "StarterPlayerScripts": {
+        "Client": {
+          "$path": "src/client"
+        },
+        "AutoTest": {
+          "$path": "tests/AutoTest.client.luau"
+        }
+      }
+    }
+  }
+}

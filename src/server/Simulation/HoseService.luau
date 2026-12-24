@@ -114,6 +114,104 @@ local function createSocketPart(
 	return p
 end
 
+local function pathLength(pts: { Vector3 }): number
+	local len = 0.0
+	for i = 2, #pts do
+		len += (pts[i] - pts[i - 1]).Magnitude
+	end
+	return len
+end
+
+-- Je cíl v dosahu hadice (napnuté přímo od začátku)?
+local function inReach(hose: Types.HoseRecord, pos: Vector3): boolean
+	return (pos - hose.ControlPoints[1]).Magnitude <= hose.MaxLength
+end
+
+-- Hadice delší než MaxLength se napne: vypustí nejstarší ohyby trasy
+local function tightenHose(hose: Types.HoseRecord)
+	local pts = hose.ControlPoints
+	while #pts > 2 and pathLength(pts) > hose.MaxLength do
+		table.remove(pts, 2)
+	end
+	hose.CurrentLength = pathLength(pts)
+end
+
+local function notifyTooShort(player: Player)
+	InstructorService.Notify(player, "Hadice", "Hadice je napnutá na maximum. Postavte rozdělovač blíž nebo konec položte (G).")
+end
+
+local function setPromptEnabled(socket: BasePart, enabled: boolean)
+	local prompt = socket:FindFirstChildOfClass("ProximityPrompt")
+	if prompt and prompt.Enabled ~= enabled then
+		prompt.Enabled = enabled
+	end
+end
+
+-- Konec hadice C sleduje hasiče s připojenou proudnicí; vrací true při změně trasy
+local function followNozzle(player: Player): boolean
+	local char = player.Character
+	local hrp = char and char.PrimaryPart
+	local nozzle = (char and char:FindFirstChild("Proudnice")) or player.Backpack:FindFirstChild("Proudnice")
+	if not nozzle then
+		return false
+	end
+	local sid = nozzle:GetAttribute("AttachedSocketId")
+	local socket = if typeof(sid) == "string" then sockets[sid] else nil
+	if not socket then
+		return false
+	end
+	local hose = hoses[(socket:GetAttribute("ConnectedHoseId") or "") :: string]
+	if not hose or hose.EndSocketId ~= sid then
+		return false
+	end
+
+	local held = hrp ~= nil and nozzle.Parent == char
+	setPromptEnabled(socket, not held)
+	if not held or not hrp then
+		return false
+	end
+
+	local target = hrp.Position - Vector3.new(0, 2.5, 0)
+	local gap = (target - socket.Position).Magnitude
+	if gap > 8 then
+		-- Proudnice byla odložena u konce hadice nebo je hadice napnutá na doraz
+		nozzle:SetAttribute("AttachedSocketId", "")
+		nozzle:SetAttribute("NozzleOpen", false)
+		nozzle:SetAttribute("EffectivePressure", 0)
+		nozzle:SetAttribute("EffectiveFlow", 0)
+		nozzle:SetAttribute("RecoilForce", 0)
+		socket:SetAttribute("HasNozzle", false)
+		setPromptEnabled(socket, true)
+		InstructorService.Notify(player, "Hadice", "Proudnice se odpojila. Vraťte se ke konci hadice a znovu ji připojte (E).")
+		return false
+	end
+	if gap < 0.4 then
+		return false
+	end
+	if not inReach(hose, target) then
+		notifyTooShort(player)
+		return false
+	end
+
+	local pts = hose.ControlPoints
+	pts[#pts] = target
+	-- Při návratu po vlastní trase se hadice nezdvojuje
+	for i = 2, #pts - 2 do
+		if (pts[i] - target).Magnitude < Config.Water.HOSE.SAMPLE_INTERVAL then
+			for _ = i + 1, #pts - 1 do
+				table.remove(pts, i + 1)
+			end
+			break
+		end
+	end
+	if #pts < 2 or (target - pts[#pts - 1]).Magnitude >= Config.Water.HOSE.SAMPLE_INTERVAL then
+		table.insert(pts, target)
+	end
+	tightenHose(hose)
+	socket.CFrame = CFrame.new(target)
+	return true
+end
+
 -- Položení rozdělovače, PPV nebo kuželu na zem
 local function handlePlaceEquipment(player: Player, equipKind: string, targetCFrame: CFrame)
 	local char = player.Character
@@ -297,7 +395,16 @@ local function handleSocketAction(player: Player, socketId: string, action: stri
 	if action == "AttachNozzle" then
 		-- Připojení proudnice k volné koncovce C (na zemi nebo na rozdělovači)
 		local nozzle = char:FindFirstChild("Proudnice") or player.Backpack:FindFirstChild("Proudnice")
+		local attachedHose = hoses[connectedHoseId]
+		if attachedHose and attachedHose.EndSocketId ~= socketId then
+			return -- z tohoto výtoku vede hadice, proudnice patří na její konec
+		end
 		if nozzle and nozzle:IsA("Tool") and (kind == "C_Out" or kind == "C_In") then
+			local oldSocket = sockets[(nozzle:GetAttribute("AttachedSocketId") or "") :: string]
+			if oldSocket and oldSocket ~= socket then
+				oldSocket:SetAttribute("HasNozzle", false)
+				setPromptEnabled(oldSocket, true)
+			end
 			nozzle:SetAttribute("AttachedSocketId", socketId)
 			socket:SetAttribute("HasNozzle", true)
 			if nozzle.Parent ~= char then
@@ -318,8 +425,13 @@ local function handleSocketAction(player: Player, socketId: string, action: stri
 			if not valid or connectedHoseId ~= "" then
 				return
 			end
+			if not inReach(hose, socket.Position) then
+				notifyTooShort(player)
+				return
+			end
 
 			table.insert(hose.ControlPoints, socket.Position)
+			tightenHose(hose)
 			hose.EndSocketId = socketId
 			hose.CarrierUserId = nil
 			carryingByPlayer[player] = nil
@@ -391,6 +503,11 @@ local function handleDropHoseEnd(player: Player, worldPos: Vector3)
 	if (worldPos - dropPos).Magnitude < 6 then
 		dropPos = Vector3.new(worldPos.X, 0.35, worldPos.Z)
 	end
+	if not inReach(hose, dropPos) then
+		-- Konec zůstane tam, kam hadice skutečně dosáhla
+		local reached = hose.ControlPoints[#hose.ControlPoints]
+		dropPos = Vector3.new(reached.X, 0.35, reached.Z)
+	end
 
 	local active = Workspace:FindFirstChild("ActiveScenario") or Workspace
 	local endSocketId = allocId("HOSE_END")
@@ -406,6 +523,7 @@ local function handleDropHoseEnd(player: Player, worldPos: Vector3)
 	)
 
 	table.insert(hose.ControlPoints, dropPos)
+	tightenHose(hose)
 	hose.EndSocketId = endSocketId
 	hose.CarrierUserId = nil
 	carryingByPlayer[player] = nil
@@ -470,11 +588,19 @@ function HoseService.Init()
 			local stepDist = (pos - last).Magnitude
 
 			if stepDist >= Config.Water.HOSE.SAMPLE_INTERVAL then
-				if hose.CurrentLength + stepDist <= hose.MaxLength then
+				if inReach(hose, pos) then
 					table.insert(pts, pos)
-					hose.CurrentLength += stepDist
+					tightenHose(hose)
 					dirty = true
+				else
+					notifyTooShort(player)
 				end
+			end
+		end
+
+		for _, player in ipairs(Players:GetPlayers()) do
+			if followNozzle(player) then
+				dirty = true
 			end
 		end
 

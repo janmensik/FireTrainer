@@ -399,6 +399,13 @@ function ProceduralBuilder.EnsureBaseWorld()
 		)
 	end
 
+	-- Starší sestavení ukládala jen Position, kterou Studio při načtení ignoruje
+	-- (podklad pak ležel o 2 studs výš a zakryl vozovku)
+	local base = Workspace:FindFirstChild("Baseplate")
+	if base and base:IsA("BasePart") then
+		base.CFrame = CFrame.new(0, -base.Size.Y / 2, 0)
+	end
+
 	if not Workspace:FindFirstChildOfClass("SpawnLocation") then
 		local spawn = Instance.new("SpawnLocation")
 		spawn.Name = "SpawnLocation"

@@ -4,6 +4,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
+local StarterGui = game:GetService("StarterGui")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Remotes = require(Shared:WaitForChild("Net"):WaitForChild("Remotes"))
@@ -99,6 +100,9 @@ local function refreshLogModal()
 end
 
 function ToastController.Init()
+	-- Klávesu Tab jinak zabere seznam hráčů Robloxu a Deník zásahu se neotevře
+	StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList, false)
+
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "InstructorToastGui"
 	gui.ResetOnSpawn = false

@@ -4,3 +4,6 @@
 # Zámky a zálohy Roblox Studia
 *.rbxl.lock
 *.rbxlx.lock
+
+# Testovací sestavení
+/build/

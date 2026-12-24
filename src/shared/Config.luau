@@ -63,14 +63,14 @@ Config.Fire = {
 	COOLING = {
 		Compact = {
 			HeatReduction = 18.0,
-			FuelReduction = 28.0,
+			FuelReduction = 3.0,
 			GasCooling = 4.0,
 			Distance = 20.0,
 			HalfAngleDeg = 4.0,
 		},
 		Fog = {
 			HeatReduction = 42.0,
-			FuelReduction = 10.0,
+			FuelReduction = 1.5,
 			GasCooling = 36.0,
 			Distance = 10.0,
 			HalfAngleDeg = 25.0,

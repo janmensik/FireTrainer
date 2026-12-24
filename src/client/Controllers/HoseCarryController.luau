@@ -38,7 +38,13 @@ function HoseCarryController.Init()
 
 		if heldTool and (heldTool.Name == "HadiceB" or heldTool.Name == "HadiceC") then
 			socketAction:FireServer(socketId, "AttachHose")
-		elseif heldTool and heldTool.Name == "Proudnice" and (kind == "C_Out" or kind == "C_In") then
+		elseif
+			heldTool
+			and heldTool.Name == "Proudnice"
+			and (kind == "C_Out" or kind == "C_In")
+			-- Výtok rozdělovače s připojenou hadicí ovládá ventil i s proudnicí v ruce
+			and (connected == "" or string.sub(socketId, 1, 8) == "HOSE_END")
+		then
 			socketAction:FireServer(socketId, "AttachNozzle")
 		elseif connected ~= "" or kind == "C_Out" or kind == "B_Out" then
 			-- Přepnutí ventilu na rozdělovači / hydrantu

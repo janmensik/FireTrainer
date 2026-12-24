@@ -5,6 +5,7 @@ local Workspace = game:GetService("Workspace")
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
+local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -64,6 +65,35 @@ local function patternCzech(p: string): string
 		return "Vodní clona (120°)"
 	end
 	return "Kompaktní (0°)"
+end
+
+-- Bod, na který míří střed kamery; proud jde z proudnice přesně do něj
+local function getAimDirection(origin: Vector3): Vector3?
+	local cam = Workspace.CurrentCamera
+	if not cam then
+		return nil
+	end
+	local ignored: { Instance } = {}
+	if player.Character then
+		table.insert(ignored, player.Character)
+	end
+	for _, tag in ipairs({ "FireNode", "CompartmentZone" }) do
+		for _, inst in ipairs(CollectionService:GetTagged(tag)) do
+			table.insert(ignored, inst)
+		end
+	end
+	local rc = RaycastParams.new()
+	rc.FilterType = Enum.RaycastFilterType.Exclude
+	rc.FilterDescendantsInstances = ignored
+	local look = cam.CFrame.LookVector
+	local res = Workspace:Raycast(cam.CFrame.Position, look * 80, rc)
+	local point = if res then res.Position else cam.CFrame.Position + look * 80
+	local dir = point - origin
+	-- Bod za hasičem nebo těsně u něj: použijeme přímo směr kamery
+	if dir.Magnitude < 1 or dir:Dot(look) <= 0 then
+		return look
+	end
+	return dir.Unit
 end
 
 local function startHud(tool: Tool)
@@ -172,13 +202,26 @@ local function startHud(tool: Tool)
 		-- Vizuální proud vody z ústí proudnice (zkrácený podle okluze ze serveru)
 		local handle = tool:FindFirstChild("Handle") :: BasePart?
 		if handle then
-			local pe = handle:FindFirstChild("WaterEmitter") :: ParticleEmitter?
+			local tip = handle:FindFirstChild("WaterTip") :: Attachment?
+			if not tip then
+				tip = Instance.new("Attachment")
+				tip.Name = "WaterTip"
+				tip.Parent = handle
+			end
+			local pe = tip:FindFirstChild("WaterEmitter") :: ParticleEmitter?
 			if not pe then
 				pe = Instance.new("ParticleEmitter")
 				pe.Name = "WaterEmitter"
-				pe.Texture = "rbxassetid://252125740"
+				pe.Texture = "rbxasset://textures/particles/smoke_main.dds"
+				pe.Color = ColorSequence.new(Color3.fromRGB(205, 232, 255))
+				pe.Transparency = NumberSequence.new(0.15, 0.75)
+				pe.LightInfluence = 0.4
 				pe.EmissionDirection = Enum.NormalId.Front
-				pe.Parent = handle
+				pe.Parent = tip
+			end
+			local aimDir = getAimDirection(handle.Position)
+			if aimDir then
+				tip.WorldCFrame = CFrame.lookAt(handle.Position + aimDir * 1.1, handle.Position + aimDir * 2.1)
 			end
 			if isOpen and flow > 0 then
 				pe.Enabled = true
@@ -206,10 +249,12 @@ local function startHud(tool: Tool)
 		aimAccum += dt
 		if isOpen and flow > 0 and aimAccum >= 0.066 then
 			aimAccum = 0.0
-			local cam = Workspace.CurrentCamera
-			if cam and handle then
+			if handle then
 				local origin = handle.Position
-				local dir = cam.CFrame.LookVector
+				local dir = getAimDirection(origin)
+				if not dir then
+					return
+				end
 				Remotes.Get("AimNozzle"):FireServer(origin, dir)
 			end
 		end

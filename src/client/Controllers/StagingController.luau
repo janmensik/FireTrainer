@@ -72,6 +72,7 @@ function StagingController.ExitStagingMode()
 		clickConn = nil
 	end
 	if ghost then
+		mouse.TargetFilter = nil
 		ghost:Destroy()
 		ghost = nil
 	end
@@ -91,6 +92,7 @@ function StagingController.EnterStagingMode()
 	end
 	active = true
 	ghost = createGhost()
+	mouse.TargetFilter = ghost -- kurzor nesmí zasahovat samotnou siluetu CAS
 
 	local cam = Workspace.CurrentCamera
 	if cam then

@@ -40,6 +40,13 @@ local function bindScenarioPrompts()
 				if part:GetAttribute("IsOpen") == true then
 					return
 				end
+				if part:GetAttribute("RequiresTool") == true then
+					local char = player.Character
+					if not char or not char:FindFirstChild("Halligan") then
+						InstructorService.Notify(player, "Vybavení", "K vypáčení vezměte do ruky Halligan (technická roleta CAS).")
+						return
+					end
+				end
 				part:SetAttribute("IsOpen", true)
 				if part:IsA("BasePart") then
 					part.CFrame = part.CFrame * CFrame.new(0, 1.8, 0.8) * CFrame.Angles(math.rad(65), 0, 0)

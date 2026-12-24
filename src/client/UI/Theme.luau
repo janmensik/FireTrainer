@@ -25,6 +25,7 @@ function Theme.Stroke(parent: Instance, color: Color3?, thickness: number?)
 	local s = Instance.new("UIStroke")
 	s.Color = color or Color3.fromRGB(70, 76, 92)
 	s.Thickness = thickness or 1
+	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border -- obrys rámečku, ne písmen
 	s.Parent = parent
 end
 

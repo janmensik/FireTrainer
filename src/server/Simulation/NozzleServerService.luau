@@ -48,6 +48,32 @@ local function isPartBlocked(part: BasePart): boolean
 	return false
 end
 
+-- Objemové (neviditelné) díly, kterými voda volně prochází
+local function getVolumeParts(): { Instance }
+	local list: { Instance } = {}
+	for _, tag in ipairs({ "FireNode", "CompartmentZone" }) do
+		for _, inst in ipairs(CollectionService:GetTagged(tag)) do
+			table.insert(list, inst)
+		end
+	end
+	return list
+end
+
+-- Vzdálenost od středu ohniska, na kterou ještě karoserie téhož auta vodu nezastaví
+-- (střed motoru je cca 3 studs za bokem auta; zavřenou kapotu řeší BlockedBy)
+local CAR_SHELL_DEPTH = 5.0
+
+local function isPathClear(origin: Vector3, node: BasePart, rcParams: RaycastParams): boolean
+	local res = Workspace:Raycast(origin, node.Position - origin, rcParams)
+	if not res then
+		return true
+	end
+	local car = node:FindFirstAncestor("ScenarioCar")
+	return car ~= nil
+		and res.Instance:IsDescendantOf(car)
+		and (res.Position - node.Position).Magnitude <= CAR_SHELL_DEPTH
+end
+
 function NozzleServerService.IsPlayerProvidingShield(player: Player): boolean
 	local nozzle = getEquippedNozzle(player)
 	if not nozzle then
@@ -156,7 +182,9 @@ function NozzleServerService.Init()
 
 				local rcParams = RaycastParams.new()
 				rcParams.FilterType = Enum.RaycastFilterType.Exclude
-				rcParams.FilterDescendantsInstances = { char }
+				local ignored = getVolumeParts()
+				table.insert(ignored, char)
+				rcParams.FilterDescendantsInstances = ignored
 
 				local result = Workspace:Raycast(aim.Origin, aim.Dir * maxDist, rcParams)
 				local hitDist = if result then (result.Position - aim.Origin).Magnitude else maxDist
@@ -171,9 +199,11 @@ function NozzleServerService.Init()
 					if node:IsA("BasePart") and not isPartBlocked(node) then
 						local toNode = node.Position - aim.Origin
 						local dist = toNode.Magnitude
-						if dist <= hitDist + 2.0 and dist > 0.2 then
+						if dist <= maxDist and dist > 0.2 then
 							local ang = math.acos(math.clamp(toNode.Unit:Dot(aim.Dir), -1, 1))
-							if ang <= halfAngleRad then
+							-- Ohnisko má objem: stačí zasáhnout jeho okraj, ne přesný střed
+							local nodeRadius = (node.Size.X + node.Size.Y + node.Size.Z) / 6
+							if ang <= halfAngleRad + math.atan(nodeRadius / dist) and isPathClear(aim.Origin, node, rcParams) then
 								FireService.ApplyWaterToPart(node, pattern, flow, stepDt, player)
 							end
 						end

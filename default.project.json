@@ -10,7 +10,7 @@
           "Anchored": true,
           "Locked": true,
           "Size": [512, 4, 512],
-          "Position": [0, -2, 0],
+          "CFrame": [0, -2, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1],
           "Color": [0.32, 0.42, 0.28],
           "Material": "Grass"
         }
@@ -22,7 +22,7 @@
           "Neutral": true,
           "Duration": 0,
           "Size": [8, 1, 8],
-          "Position": [-10, 0.5, 22],
+          "CFrame": [-10, 0.5, 22, 1, 0, 0, 0, 1, 0, 0, 0, 1],
           "Color": [0.51, 0.53, 0.57],
           "Material": "Concrete"
         }

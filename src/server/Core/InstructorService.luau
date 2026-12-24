@@ -65,6 +65,17 @@ function InstructorService.TriggerRule(ruleId: string, targetPlayer: Player?)
 	end
 end
 
+-- Krátká provozní informace jednomu hráči (např. chybějící nářadí), bez zápisu do deníku
+function InstructorService.Notify(player: Player, title: string, message: string)
+	local key = "NOTIFY_" .. message .. "_" .. tostring(player.UserId)
+	local now = os.clock()
+	if lastTriggered[key] and (now - lastTriggered[key]) < 4 then
+		return
+	end
+	lastTriggered[key] = now
+	Remotes.Get("InstructorToast"):FireClient(player, "INFO", title, message, "Info")
+end
+
 -- Zápis obecné události do deníku (např. ustavení CAS, zahájení hašení)
 function InstructorService.LogEvent(message: string)
 	local logFolder = ReplicatedStorage:FindFirstChild("IncidentLog")
