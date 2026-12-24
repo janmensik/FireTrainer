@@ -1,0 +1,50 @@
+--!strict
+-- Sdílené datové typy pro FireTrainer v2
+
+export type RoleId = "VZ" | "S" | "H1" | "H2" | "H3" | "H4"
+
+export type ScenarioId = "Car" | "Garage"
+export type CarDriveType = "ICE" | "LPG" | "EV"
+
+export type NozzlePattern = "Compact" | "Fog" | "Shield"
+export type FuelClass = "Solid" | "Liquid" | "GasLeak" | "BatteryHV"
+
+export type SocketKind = "B_Out" | "B_In" | "C_Out" | "C_In"
+
+export type HoseType = "B" | "C"
+
+export type HoseRecord = {
+	Id: string,
+	HoseType: HoseType,
+	StartSocketId: string,
+	EndSocketId: string?, -- nil pokud je hadice nesena nebo položena volně
+	CarrierUserId: number?,
+	ControlPoints: { Vector3 },
+	MaxLength: number,
+	CurrentLength: number,
+	Pressure: number,
+	Flow: number,
+	Burst: boolean,
+}
+
+export type SocketState = {
+	SocketId: string,
+	SocketKind: SocketKind,
+	ParentEquipmentId: string,
+	ValveOpen: boolean,
+	ConnectedHoseId: string,
+	HasNozzle: boolean,
+	WorldPosition: Vector3,
+}
+
+export type InstructorSeverity = "Info" | "Warning" | "Danger"
+
+export type InstructorRuleDef = {
+	Id: string,
+	MlCode: string,
+	Message: string,
+	Severity: InstructorSeverity,
+	CooldownSec: number,
+}
+
+return {}

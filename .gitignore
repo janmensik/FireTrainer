@@ -1,0 +1,6 @@
+# Zdrojové dokumenty (811 MB) zůstávají jen lokálně
+/zdroje/
+
+# Zámky a zálohy Roblox Studia
+*.rbxl.lock
+*.rbxlx.lock

@@ -1,0 +1,41 @@
+--!strict
+-- Jediný serverový vstupní bod FireTrainer v2 (spravovaný přes Rojo)
+
+local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local Remotes = require(Shared:WaitForChild("Net"):WaitForChild("Remotes"))
+
+local Core = script:WaitForChild("Core")
+local Simulation = script:WaitForChild("Simulation")
+
+local InstructorService = require(Core:WaitForChild("InstructorService"))
+local RoleService = require(Core:WaitForChild("RoleService"))
+local EquipmentService = require(Core:WaitForChild("EquipmentService"))
+local ProceduralBuilder = require(Core:WaitForChild("ProceduralBuilder"))
+
+ProceduralBuilder.EnsureBaseWorld()
+
+local StagingService = require(Simulation:WaitForChild("StagingService"))
+local HoseService = require(Simulation:WaitForChild("HoseService"))
+local PumpService = require(Simulation:WaitForChild("PumpService"))
+local FireService = require(Simulation:WaitForChild("FireService"))
+local NozzleServerService = require(Simulation:WaitForChild("NozzleServerService"))
+local HazardService = require(Simulation:WaitForChild("HazardService"))
+local VentilationService = require(Simulation:WaitForChild("VentilationService"))
+local ScenarioService = require(Simulation:WaitForChild("ScenarioService"))
+
+Remotes.GetFolder()
+
+InstructorService.Init()
+RoleService.Init()
+EquipmentService.Init()
+
+StagingService.Init()
+HoseService.Init()
+PumpService.Init()
+FireService.Init()
+NozzleServerService.Init()
+HazardService.Init()
+VentilationService.Init()
+ScenarioService.Init()
+
+print("[Server] FireTrainer v2 úspěšně inicializován (100% Rojo-first).")

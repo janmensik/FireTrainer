@@ -1,0 +1,5377 @@
+<roblox version="4">
+  <Item class="ReplicatedStorage" referent="0">
+    <Properties>
+      <string name="Name">ReplicatedStorage</string>
+    </Properties>
+    <Item class="Folder" referent="1">
+      <Properties>
+        <string name="Name">Shared</string>
+      </Properties>
+      <Item class="ModuleScript" referent="2">
+        <Properties>
+          <string name="Name">Config</string>
+          <string name="Source"><![CDATA[--!strict
+-- Konfigurační konstanty pro simulátor FireTrainer v2 (JPO ČR)
+
+local Config = {}
+
+-- Hydraulika a vodní síť
+Config.Water = {
+	TANK_CAPACITY = 4000.0, -- litry v nádrži CAS
+	HYDRANT_REFILL_RATE = 750.0, -- l/min při otevřeném hydrantu
+	FLOW_RATES = { 50, 100, 150, 200, 250 }, -- l/min na kombinované proudnici C52
+	DEFAULT_FLOW = 150,
+
+	RPM = {
+		MIN = 800,
+		MAX = 2800,
+		STEP = 100,
+	},
+
+	PRESSURE = {
+		MIN_WORKING = 4.0, -- bar
+		OPTIMAL_MIN = 6.0, -- bar
+		OPTIMAL_MAX = 8.0, -- bar
+		RECOIL_WARN = 8.0, -- bar
+		DANGER_KNOCKDOWN = 10.0, -- bar
+		BURST_THRESHOLD = 12.0, -- bar (po překročení hrozí prasknutí hadice)
+		BURST_TIME_SEC = 4.0, -- jak dlouho musí tlak překračovat mez prasknutí
+	},
+
+	HOSE = {
+		MAX_LENGTH_B = 20.0, -- m (jedna hadice B75)
+		MAX_LENGTH_C = 20.0, -- m (jedna hadice C52)
+		SAMPLE_INTERVAL = 1.5, -- m (rozestup bodů křivky při tažení)
+		FRICTION_B_PER_20M = 0.6, -- bar při 400 l/min
+		FRICTION_C_PER_20M = 1.2, -- bar při 250 l/min
+	},
+
+	RECOIL = {
+		DANGER_FLOW = 150.0, -- l/min
+		DANGER_PRESSURE = 8.0, -- bar
+		KNOCKDOWN_DELAY = 3.0, -- s bez jištění H2 před pádem
+	},
+}
+
+-- Tvary proudu proudnice
+Config.NozzlePatterns = {
+	COMPACT = "Compact",
+	FOG = "Fog",
+	SHIELD = "Shield",
+}
+
+-- Účinky hašení a chlazení podle tvaru proudu
+Config.Fire = {
+	TEMP_AMBIENT = 22.0, -- °C
+	TEMP_IGNITION = 240.0, -- °C (pod touto teplotou plamen dočasně zhasne)
+	TEMP_BOIL_EXPLOSION = 250.0, -- °C (vzkypění kapaliny kompaktním proudem)
+	TEMP_EV_SAFE = 60.0, -- °C (hranice proti thermal runaway u EV baterie)
+	TEMP_LPG_RELIEF = 95.0, -- °C (otevření pojistného ventilu LPG/CNG nádrže)
+	TEMP_LPG_BLEVE = 220.0, -- °C (kritické přehřátí nádrže bez chlazení)
+
+	RADIANT_DANGER_DIST = 6.5, -- m (sálavé teplo bez clony)
+	RADIANT_SHIELD_FACTOR = 0.15, -- vodní clona 120° propustí jen 15 % sálání
+
+	COOLING = {
+		Compact = {
+			HeatReduction = 18.0,
+			FuelReduction = 28.0,
+			GasCooling = 4.0,
+			Distance = 20.0,
+			HalfAngleDeg = 4.0,
+		},
+		Fog = {
+			HeatReduction = 42.0,
+			FuelReduction = 10.0,
+			GasCooling = 36.0,
+			Distance = 10.0,
+			HalfAngleDeg = 25.0,
+		},
+		Shield = {
+			HeatReduction = 12.0,
+			FuelReduction = 0.0,
+			GasCooling = 18.0,
+			Distance = 3.5,
+			HalfAngleDeg = 60.0,
+		},
+	},
+}
+
+-- Dýchací technika (IDP / SCBA) a nebezpečí
+Config.SCBA = {
+	MAX_PRESSURE_BAR = 300.0,
+	WARN_PRESSURE_BAR = 55.0, -- spuštění varovné píšťalky
+	BASE_DRAIN_PER_SEC = 0.45, -- bar/s v klidu
+	WORK_DRAIN_PER_SEC = 0.90, -- bar/s při běhu nebo práci s nářadím
+	SMOKE_DAMAGE_PER_SEC = 8.0, -- poškození za sekundu v hustém kouři bez IDP
+}
+
+-- Taktická pravidla pro CAS a perimetr (BŘ ML O.5, O.14)
+Config.Tactics = {
+	CAS_MIN_SAFE_DISTANCE = 10.0, -- m (minimální bezpečný odstup CAS)
+	CAS_LPG_SAFE_DISTANCE = 15.0, -- m (zvýšený odstup při plynu)
+	CONE_MIN_COUNT = 2, -- minimální počet kuželů pro zpomalení AI provozu
+	TRAFFIC_SPEED = 24.0, -- studs/s
+	TRAFFIC_INTERVAL = 9.0, -- s mezi auty
+}
+
+return Config
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="3">
+        <Properties>
+          <string name="Name">InstructorRules</string>
+          <string name="Source"><![CDATA[--!strict
+-- Katalog pravidel Bojového řádu JPO ČR pro instruktorská upozornění (Toasty)
+
+local Types = require(script.Parent:WaitForChild("Types"))
+
+local InstructorRules = {}
+
+InstructorRules.Rules = {
+	CAS_TOO_CLOSE = {
+		Id = "CAS_TOO_CLOSE",
+		MlCode = "BŘ ML O.5",
+		Message = "CAS ustavena příliš blízko požáru (< 10 m) – technika je ohrožena sálavým teplem.",
+		Severity = "Warning",
+		CooldownSec = 18,
+	},
+	CAS_DOWNWIND = {
+		Id = "CAS_DOWNWIND",
+		MlCode = "BŘ ML O.5",
+		Message = "CAS stojí po větru – kouř a zplodiny zaplavují stanoviště strojníka.",
+		Severity = "Warning",
+		CooldownSec = 20,
+	},
+	CAS_UNSECURED = {
+		Id = "CAS_UNSECURED",
+		MlCode = "BŘ ML O.5",
+		Message = "CAS není zajištěna klíny/brzdou nebo nemá zapnutou výstražnou alej.",
+		Severity = "Warning",
+		CooldownSec = 15,
+	},
+	NO_PERIMETER_CONES = {
+		Id = "NO_PERIMETER_CONES",
+		MlCode = "BŘ ML O.14 / N.10",
+		Message = "Zasahujete v neuzavřené komunikaci bez výstražných kuželů – hrozí střet s provozem!",
+		Severity = "Danger",
+		CooldownSec = 16,
+	},
+	SMOKE_NO_SCBA = {
+		Id = "SMOKE_NO_SCBA",
+		MlCode = "BŘ ML N.3 / N.13",
+		Message = "Vstup do hustého kouře bez dýchací techniky (IDP) – dochází k intoxikaci!",
+		Severity = "Danger",
+		CooldownSec = 8,
+	},
+	SCBA_LOW_AIR = {
+		Id = "SCBA_LOW_AIR",
+		MlCode = "BŘ ML N.13",
+		Message = "Nízká zásoba vzduchu v IDP (< 55 bar) – okamžitě opusťte zakouřený prostor!",
+		Severity = "Danger",
+		CooldownSec = 12,
+	},
+	LIQUID_BOILOVER = {
+		Id = "LIQUID_BOILOVER",
+		MlCode = "BŘ ML P.2 / N.5",
+		Message = "Vzkypění horkého kapalného paliva kompaktním proudem! Použijte roztříštěný proud.",
+		Severity = "Danger",
+		CooldownSec = 10,
+	},
+	STEAM_SCALD = {
+		Id = "STEAM_SCALD",
+		MlCode = "BŘ ML N.5",
+		Message = "Prudká tvorba horké páry – hrozí opaření zasahujících! Chlaďte stropní vrstvu krátkými vstřiky.",
+		Severity = "Danger",
+		CooldownSec = 10,
+	},
+	LPG_NO_SHIELD = {
+		Id = "LPG_NO_SHIELD",
+		MlCode = "BŘ ML D.5",
+		Message = "Přístup k přehřáté nádrži LPG/CNG bez vodní clony (120°) – hrozí popálení!",
+		Severity = "Danger",
+		CooldownSec = 10,
+	},
+	LPG_BLEVE_RISK = {
+		Id = "LPG_BLEVE_RISK",
+		MlCode = "BŘ ML D.5 / N.16",
+		Message = "Nádrž LPG/CNG se nebezpečně přehřívá! Okamžitě nádrž intenzivně chlaďte.",
+		Severity = "Danger",
+		CooldownSec = 12,
+	},
+	EV_CHARGING_SHOCK = {
+		Id = "EV_CHARGING_SHOCK",
+		MlCode = "BŘ ML D.7 / N.14",
+		Message = "EV je stále připojeno k nabíjecí stanici – nebezpečí úrazu elektrickým proudem při hašení!",
+		Severity = "Danger",
+		CooldownSec = 10,
+	},
+	EV_THERMAL_RUNAWAY = {
+		Id = "EV_THERMAL_RUNAWAY",
+		MlCode = "BŘ ML D.7",
+		Message = "Trakční baterie EV zůstává horká (> 60 °C) – hrozí opětovné vzplanutí (thermal runaway).",
+		Severity = "Warning",
+		CooldownSec = 15,
+	},
+	GARAGE_DOOR_AXIS = {
+		Id = "GARAGE_DOOR_AXIS",
+		MlCode = "BŘ ML P.14",
+		Message = "Otevírání vrat přímo v ose vstupu bez kontroly teploty – riziko výšlehu a popálení!",
+		Severity = "Danger",
+		CooldownSec = 12,
+	},
+	PPV_NO_EXHAUST = {
+		Id = "PPV_NO_EXHAUST",
+		MlCode = "BŘ ML P.9",
+		Message = "PPV ventilátor spuštěn bez vytvořeného odváděcího otvoru – kouř nemá kudy unikat.",
+		Severity = "Warning",
+		CooldownSec = 15,
+	},
+	PUMP_OVERPRESSURE = {
+		Id = "PUMP_OVERPRESSURE",
+		MlCode = "BŘ ML P.2",
+		Message = "Nadměrný tlak čerpadla (> 10 bar) – hrozí pád hasiče zpětným rázem nebo prasknutí hadice!",
+		Severity = "Danger",
+		CooldownSec = 10,
+	},
+	NOZZLE_UNBRACED = {
+		Id = "NOZZLE_UNBRACED",
+		MlCode = "BŘ ML P.2",
+		Message = "Vysoký průtok a tlak bez jištění druhým hasičem – hrozí vytržení proudnice!",
+		Severity = "Warning",
+		CooldownSec = 8,
+	},
+	HOSE_BURST = {
+		Id = "HOSE_BURST",
+		MlCode = "BŘ ML P.2",
+		Message = "Hadice praskla vlivem nadměrného tlaku (> 12 bar)! Snižte otáčky a vyměňte vedení.",
+		Severity = "Danger",
+		CooldownSec = 15,
+	},
+} :: { [string]: Types.InstructorRuleDef }
+
+return InstructorRules
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="Folder" referent="4">
+        <Properties>
+          <string name="Name">Net</string>
+        </Properties>
+        <Item class="ModuleScript" referent="5">
+          <Properties>
+            <string name="Name">Remotes</string>
+            <string name="Source"><![CDATA[--!strict
+-- Jednotná registrace a přístup ke všem RemoteEventům aplikace FireTrainer v2
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local Remotes = {}
+
+local REMOTE_NAMES = {
+	"SelectRole",
+	"SelectScenario",
+	"ConfirmCasStaging",
+	"ToggleCasFeature",
+	"EquipGear",
+	"PlaceEquipment",
+	"SocketAction",
+	"DropHoseEnd",
+	"UpdatePumpControl",
+	"UpdateNozzleControl",
+	"AimNozzle",
+	"SetBraceTarget",
+	"InteractHazardPoint",
+	"InstructorToast",
+	"HoseSync",
+	"WaterBeamFeedback",
+}
+
+function Remotes.GetFolder(): Folder
+	local existing = ReplicatedStorage:FindFirstChild("Remotes")
+	if existing and existing:IsA("Folder") then
+		return existing
+	end
+	if RunService:IsServer() then
+		local folder = Instance.new("Folder")
+		folder.Name = "Remotes"
+		folder.Parent = ReplicatedStorage
+		for _, name in ipairs(REMOTE_NAMES) do
+			local ev = Instance.new("RemoteEvent")
+			ev.Name = name
+			ev.Parent = folder
+		end
+		return folder
+	else
+		return ReplicatedStorage:WaitForChild("Remotes") :: Folder
+	end
+end
+
+function Remotes.Get(name: string): RemoteEvent
+	local folder = Remotes.GetFolder()
+	return folder:WaitForChild(name) :: RemoteEvent
+end
+
+return Remotes
+]]></string>
+          </Properties>
+        </Item>
+      </Item>
+      <Item class="ModuleScript" referent="6">
+        <Properties>
+          <string name="Name">RoleCatalog</string>
+          <string name="Source"><![CDATA[--!strict
+-- Katalog rolí družstva 1+5 pro dynamické přiřazování a přebírání povinností
+
+local Types = require(script.Parent:WaitForChild("Types"))
+
+export type RoleInfo = {
+	Id: Types.RoleId,
+	Title: string,
+	ShortDesc: string,
+	Color: Color3,
+}
+
+local RoleCatalog = {}
+
+RoleCatalog.Order = { "VZ", "S", "H1", "H2", "H3", "H4" } :: { Types.RoleId }
+
+RoleCatalog.Roles = {
+	VZ = {
+		Id = "VZ",
+		Title = "Velitel zásahu (VZ)",
+		ShortDesc = "Průzkum, řízení taktiky, kontrola termokamerou (TIC) a bezpečnosti.",
+		Color = Color3.fromRGB(220, 60, 60),
+	},
+	S = {
+		Id = "S",
+		Title = "Strojník (S)",
+		ShortDesc = "Taktické ustavení CAS, klíny, majáky, obsluha čerpadla a zásobování vodou.",
+		Color = Color3.fromRGB(230, 150, 40),
+	},
+	H1 = {
+		Id = "H1",
+		Title = "Hasič 1 – Útočný proud",
+		ShortDesc = "Rozvinutí útočného proudu C1, ovládání proudnice a hašení.",
+		Color = Color3.fromRGB(50, 140, 220),
+	},
+	H2 = {
+		Id = "H2",
+		Title = "Hasič 2 – Rozdělovač a jištění",
+		ShortDesc = "Pokládka rozdělovače, vedení B, ventily, jištění H1, uzavírání ventilů.",
+		Color = Color3.fromRGB(70, 180, 120),
+	},
+	H3 = {
+		Id = "H3",
+		Title = "Hasič 3 – Podpora a perimetr",
+		ShortDesc = "Zajištění místa zásahu (kužely/páska), hydrantové vedení nebo 2. proud C2.",
+		Color = Color3.fromRGB(140, 110, 210),
+	},
+	H4 = {
+		Id = "H4",
+		Title = "Hasič 4 – Vstup a ventilace",
+		ShortDesc = "Násilný vstup (Halligan), přetlaková ventilace (PPV) a záloha.",
+		Color = Color3.fromRGB(160, 160, 175),
+	},
+} :: { [Types.RoleId]: RoleInfo }
+
+-- Mapování herních domén na primární roli (pokud je role neobsazená, může ji vykonat kdokoli)
+RoleCatalog.DomainOwner = {
+	StagingCAS = "S" :: Types.RoleId,
+	PumpPanel = "S" :: Types.RoleId,
+	AttackNozzle1 = "H1" :: Types.RoleId,
+	Distributor = "H2" :: Types.RoleId,
+	TrafficPerimeter = "H3" :: Types.RoleId,
+	Ventilation = "H4" :: Types.RoleId,
+}
+
+return RoleCatalog
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="7">
+        <Properties>
+          <string name="Name">Types</string>
+          <string name="Source"><![CDATA[--!strict
+-- Sdílené datové typy pro FireTrainer v2
+
+export type RoleId = "VZ" | "S" | "H1" | "H2" | "H3" | "H4"
+
+export type ScenarioId = "Car" | "Garage"
+export type CarDriveType = "ICE" | "LPG" | "EV"
+
+export type NozzlePattern = "Compact" | "Fog" | "Shield"
+export type FuelClass = "Solid" | "Liquid" | "GasLeak" | "BatteryHV"
+
+export type SocketKind = "B_Out" | "B_In" | "C_Out" | "C_In"
+
+export type HoseType = "B" | "C"
+
+export type HoseRecord = {
+	Id: string,
+	HoseType: HoseType,
+	StartSocketId: string,
+	EndSocketId: string?, -- nil pokud je hadice nesena nebo položena volně
+	CarrierUserId: number?,
+	ControlPoints: { Vector3 },
+	MaxLength: number,
+	CurrentLength: number,
+	Pressure: number,
+	Flow: number,
+	Burst: boolean,
+}
+
+export type SocketState = {
+	SocketId: string,
+	SocketKind: SocketKind,
+	ParentEquipmentId: string,
+	ValveOpen: boolean,
+	ConnectedHoseId: string,
+	HasNozzle: boolean,
+	WorldPosition: Vector3,
+}
+
+export type InstructorSeverity = "Info" | "Warning" | "Danger"
+
+export type InstructorRuleDef = {
+	Id: string,
+	MlCode: string,
+	Message: string,
+	Severity: InstructorSeverity,
+	CooldownSec: number,
+}
+
+return {}
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="8">
+        <Properties>
+          <string name="Name">WaterNetworkGraph</string>
+          <string name="Source"><![CDATA[--!strict
+-- Čistě funkční vícevětvový řešič vodní sítě (WaterNetworkGraph)
+-- Podporuje: Hydrant -> CAS Nádrž -> Čerpadlo -> Vedení B -> Rozdělovač -> [C1, B-střed, C2]
+
+local Config = require(script.Parent:WaitForChild("Config"))
+local Types = require(script.Parent:WaitForChild("Types"))
+
+local WaterNetworkGraph = {}
+WaterNetworkGraph.__index = WaterNetworkGraph
+
+export type NozzleInput = {
+	SocketId: string,
+	Open: boolean,
+	FlowSetting: number,
+	Pattern: Types.NozzlePattern,
+}
+
+export type PumpInput = {
+	PtoActive: boolean,
+	Rpm: number,
+	TankValveOpen: boolean,
+	FillValveOpen: boolean,
+	DischargeB1Open: boolean,
+	DischargeB2Open: boolean,
+}
+
+export type SolvedBranch = {
+	PressureBar: number,
+	FlowLpm: number,
+	FreeDischarge: boolean,
+}
+
+export type GraphResult = {
+	PumpPressureBar: number,
+	TankLevelLiters: number,
+	TotalOutflowLpm: number,
+	HydrantInflowLpm: number,
+	BySocket: { [string]: SolvedBranch },
+	ByHose: { [string]: { PressureBar: number, FlowLpm: number } },
+}
+
+export type WaterNetworkInstance = typeof(setmetatable({}, WaterNetworkGraph))
+
+function WaterNetworkGraph.new(initialTankLevel: number?)
+	local self = setmetatable({}, WaterNetworkGraph)
+	self.TankLevel = initialTankLevel or Config.Water.TANK_CAPACITY
+	self.Pump = {
+		PtoActive = false,
+		Rpm = Config.Water.RPM.MIN,
+		TankValveOpen = false,
+		FillValveOpen = false,
+		DischargeB1Open = false,
+		DischargeB2Open = false,
+	} :: PumpInput
+	return self
+end
+
+-- Pomocná funkce: výpočet třecí ztráty v hadici
+local function calcFrictionLoss(hoseType: Types.HoseType, lengthMeters: number, flowLpm: number): number
+	if flowLpm <= 0 or lengthMeters <= 0 then
+		return 0.0
+	end
+	if hoseType == "B" then
+		local ratio = flowLpm / 400.0
+		return Config.Water.HOSE.FRICTION_B_PER_20M * (lengthMeters / 20.0) * (ratio * ratio)
+	else
+		local ratio = flowLpm / 250.0
+		return Config.Water.HOSE.FRICTION_C_PER_20M * (lengthMeters / 20.0) * (ratio * ratio)
+	end
+end
+
+-- Hlavní výpočetní krok vodní sítě
+function WaterNetworkGraph:Step(
+	dt: number,
+	sockets: { [string]: Types.SocketState },
+	hoses: { [string]: Types.HoseRecord },
+	nozzlesBySocket: { [string]: NozzleInput }
+): GraphResult
+	local pump = self.Pump
+	local bySocket: { [string]: SolvedBranch } = {}
+	local byHose: { [string]: { PressureBar: number, FlowLpm: number } } = {}
+
+	-- 1. Doplňování z hydrantu přes CAS_FILL
+	local hydrantInflow = 0.0
+	local fillSocket = sockets["CAS_FILL"]
+	if pump.FillValveOpen and fillSocket and fillSocket.ConnectedHoseId ~= "" then
+		local fillHose = hoses[fillSocket.ConnectedHoseId]
+		if fillHose and not fillHose.Burst and fillHose.StartSocketId ~= "" then
+			local srcSocket = sockets[fillHose.StartSocketId]
+			if srcSocket and srcSocket.SocketKind == "B_Out" and srcSocket.ValveOpen then
+				hydrantInflow = Config.Water.HYDRANT_REFILL_RATE
+				byHose[fillHose.Id] = { PressureBar = 4.5, FlowLpm = hydrantInflow }
+			end
+		end
+	end
+
+	-- 2. Základní tlak čerpadla
+	local basePumpPressure = 0.0
+	if pump.PtoActive and pump.TankValveOpen and self.TankLevel > 0 then
+		local rpmNorm = math.clamp(
+			(pump.Rpm - Config.Water.RPM.MIN) / (Config.Water.RPM.MAX - Config.Water.RPM.MIN),
+			0.0,
+			1.0
+		)
+		basePumpPressure = 1.5 + (rpmNorm * 12.5) -- 1.5 až 14.0 bar
+	end
+
+	-- Pomocná funkce pro sledování jedné výtlačné větve (CAS B1/B2 nebo přímý hydrant)
+	local function solveDischargeOutlet(socketId: string, valveOpen: boolean, sourcePressure: number): number
+		local branchOutflow = 0.0
+		local outlet = sockets[socketId]
+		if not outlet or sourcePressure <= 0 or not valveOpen then
+			if outlet then
+				bySocket[socketId] = { PressureBar = 0, FlowLpm = 0, FreeDischarge = false }
+			end
+			return 0.0
+		end
+
+		-- Případ A: Výtlak otevřen bez připojené hadice -> voda stříká volně z hrdla
+		if outlet.ConnectedHoseId == "" then
+			local freeFlow = 550.0 * math.sqrt(sourcePressure / 6.0)
+			branchOutflow += freeFlow
+			bySocket[socketId] = { PressureBar = sourcePressure, FlowLpm = freeFlow, FreeDischarge = true }
+			return branchOutflow
+		end
+
+		local hoseB = hoses[outlet.ConnectedHoseId]
+		if not hoseB then
+			return 0.0
+		end
+
+		-- Případ B: Hadice B je prasklá nebo nemá připojený druhý konec
+		if hoseB.Burst or not hoseB.EndSocketId then
+			local leakFlow = 480.0 * math.sqrt(sourcePressure / 6.0)
+			branchOutflow += leakFlow
+			byHose[hoseB.Id] = { PressureBar = sourcePressure * 0.4, FlowLpm = leakFlow }
+			return branchOutflow
+		end
+
+		local endSocket = sockets[hoseB.EndSocketId]
+		if not endSocket then
+			return 0.0
+		end
+
+		-- Najdeme rozdělovač připojený k tomuto konci (pokud jde o DIST_IN)
+		local distId = endSocket.ParentEquipmentId
+		local childOutlets: { Types.SocketState } = {}
+		for _, s in pairs(sockets) do
+			if s.ParentEquipmentId == distId and (s.SocketKind == "C_Out" or s.SocketKind == "B_Out") then
+				table.insert(childOutlets, s)
+			end
+		end
+
+		-- Odhadneme celkový průtok do rozdělovače pro výpočet tlakové ztráty v hadici B
+		local distFlowEstimate = 0.0
+		for _, child in ipairs(childOutlets) do
+			if child.ValveOpen then
+				if child.ConnectedHoseId == "" then
+					distFlowEstimate += 380.0
+				else
+					local hc = hoses[child.ConnectedHoseId]
+					if hc then
+						if hc.Burst or not hc.EndSocketId then
+							distFlowEstimate += 320.0
+						else
+							local noz = nozzlesBySocket[hc.EndSocketId]
+							if noz and noz.Open then
+								distFlowEstimate += noz.FlowSetting
+							elseif not child.HasNozzle and not hc.EndSocketId then
+								distFlowEstimate += 300.0
+							end
+						end
+					end
+				end
+			end
+		end
+
+		local bLoss = calcFrictionLoss("B", hoseB.CurrentLength, distFlowEstimate)
+		local distPressure = math.max(0.0, sourcePressure - bLoss)
+		byHose[hoseB.Id] = { PressureBar = distPressure, FlowLpm = distFlowEstimate }
+		bySocket[endSocket.SocketId] = { PressureBar = distPressure, FlowLpm = distFlowEstimate, FreeDischarge = false }
+
+		-- Vyřešíme každý výtok rozdělovače
+		for _, child in ipairs(childOutlets) do
+			if not child.ValveOpen or distPressure <= 0 then
+				bySocket[child.SocketId] = { PressureBar = 0, FlowLpm = 0, FreeDischarge = false }
+				continue
+			end
+
+			if child.ConnectedHoseId == "" then
+				-- Otevřený ventil na rozdělovači bez hadice
+				local freeFlow = 360.0 * math.sqrt(distPressure / 6.0)
+				branchOutflow += freeFlow
+				bySocket[child.SocketId] = { PressureBar = distPressure, FlowLpm = freeFlow, FreeDischarge = true }
+				continue
+			end
+
+			local hc = hoses[child.ConnectedHoseId]
+			if not hc then
+				continue
+			end
+
+			if hc.Burst or not hc.EndSocketId then
+				local leakFlow = 320.0 * math.sqrt(distPressure / 6.0)
+				branchOutflow += leakFlow
+				byHose[hc.Id] = { PressureBar = distPressure * 0.5, FlowLpm = leakFlow }
+				continue
+			end
+
+			local endC = sockets[hc.EndSocketId]
+			local noz = nozzlesBySocket[hc.EndSocketId]
+
+			-- Pokud na konci není proudnice (jen položená otevřená koncovka na zemi)
+			if not endC or not endC.HasNozzle or not noz then
+				local openEndFlow = 280.0 * math.sqrt(distPressure / 6.0)
+				branchOutflow += openEndFlow
+				byHose[hc.Id] = { PressureBar = distPressure * 0.6, FlowLpm = openEndFlow }
+				bySocket[hc.EndSocketId] = { PressureBar = distPressure * 0.6, FlowLpm = openEndFlow, FreeDischarge = true }
+				continue
+			end
+
+			if not noz.Open then
+				-- Proudnice je zavřená: statický tlak v hadici
+				byHose[hc.Id] = { PressureBar = distPressure, FlowLpm = 0 }
+				bySocket[hc.EndSocketId] = { PressureBar = distPressure, FlowLpm = 0, FreeDischarge = false }
+			else
+				local cLoss = calcFrictionLoss(hc.HoseType, hc.CurrentLength, noz.FlowSetting)
+				local nozzlePressure = math.max(0.0, distPressure - cLoss)
+				local pressureScale = if nozzlePressure < Config.Water.PRESSURE.MIN_WORKING
+					then (nozzlePressure / Config.Water.PRESSURE.MIN_WORKING) * 0.35
+					else math.sqrt(nozzlePressure / 6.0)
+				local actualFlow = math.min(noz.FlowSetting * pressureScale, noz.FlowSetting * 1.45)
+
+				branchOutflow += actualFlow
+				byHose[hc.Id] = { PressureBar = nozzlePressure, FlowLpm = actualFlow }
+				bySocket[hc.EndSocketId] = { PressureBar = nozzlePressure, FlowLpm = actualFlow, FreeDischarge = false }
+			end
+		end
+
+		return branchOutflow
+	end
+
+	local tankOutflow = solveDischargeOutlet("CAS_B1", pump.DischargeB1Open, basePumpPressure)
+		+ solveDischargeOutlet("CAS_B2", pump.DischargeB2Open, basePumpPressure)
+
+	-- Přímé zásobování rozdělovače z hydrantu (pokud hydrant není připojen do CAS_FILL)
+	local hydrantDirectOutflow = 0.0
+	local hydSocket = sockets["HYDRANT_1"]
+	if hydSocket and hydSocket.ValveOpen and hydSocket.ConnectedHoseId ~= "" then
+		local hydHose = hoses[hydSocket.ConnectedHoseId]
+		if hydHose and hydHose.EndSocketId and hydHose.EndSocketId ~= "CAS_FILL" then
+			hydrantDirectOutflow = solveDischargeOutlet("HYDRANT_1", true, 4.5)
+		end
+	end
+
+	local totalOutflow = tankOutflow + hydrantDirectOutflow
+
+	-- 3. Bilance nádrže CAS
+	local netLitersPerSec = (hydrantInflow - tankOutflow) / 60.0
+	self.TankLevel = math.clamp(self.TankLevel + netLitersPerSec * dt, 0.0, Config.Water.TANK_CAPACITY)
+
+	-- Pokles tlaku čerpadla při extrémním odběru (např. volně otevřené B hrdlo)
+	local effectivePumpPressure = basePumpPressure
+	if tankOutflow > 500 then
+		effectivePumpPressure = math.max(1.0, basePumpPressure * math.clamp(1.0 - (tankOutflow - 500) / 1400, 0.35, 1.0))
+	end
+
+	return {
+		PumpPressureBar = effectivePumpPressure,
+		TankLevelLiters = self.TankLevel,
+		TotalOutflowLpm = totalOutflow,
+		HydrantInflowLpm = hydrantInflow,
+		BySocket = bySocket,
+		ByHose = byHose,
+	}
+end
+
+return WaterNetworkGraph
+]]></string>
+        </Properties>
+      </Item>
+    </Item>
+  </Item>
+  <Item class="ServerScriptService" referent="9">
+    <Properties>
+      <string name="Name">ServerScriptService</string>
+    </Properties>
+    <Item class="Script" referent="10">
+      <Properties>
+        <string name="Name">Server</string>
+        <token name="RunContext">0</token>
+        <string name="Source"><![CDATA[--!strict
+-- Jediný serverový vstupní bod FireTrainer v2 (spravovaný přes Rojo)
+
+local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local Remotes = require(Shared:WaitForChild("Net"):WaitForChild("Remotes"))
+
+local Core = script:WaitForChild("Core")
+local Simulation = script:WaitForChild("Simulation")
+
+local InstructorService = require(Core:WaitForChild("InstructorService"))
+local RoleService = require(Core:WaitForChild("RoleService"))
+local EquipmentService = require(Core:WaitForChild("EquipmentService"))
+local ProceduralBuilder = require(Core:WaitForChild("ProceduralBuilder"))
+
+ProceduralBuilder.EnsureBaseWorld()
+
+local StagingService = require(Simulation:WaitForChild("StagingService"))
+local HoseService = require(Simulation:WaitForChild("HoseService"))
+local PumpService = require(Simulation:WaitForChild("PumpService"))
+local FireService = require(Simulation:WaitForChild("FireService"))
+local NozzleServerService = require(Simulation:WaitForChild("NozzleServerService"))
+local HazardService = require(Simulation:WaitForChild("HazardService"))
+local VentilationService = require(Simulation:WaitForChild("VentilationService"))
+local ScenarioService = require(Simulation:WaitForChild("ScenarioService"))
+
+Remotes.GetFolder()
+
+InstructorService.Init()
+RoleService.Init()
+EquipmentService.Init()
+
+StagingService.Init()
+HoseService.Init()
+PumpService.Init()
+FireService.Init()
+NozzleServerService.Init()
+HazardService.Init()
+VentilationService.Init()
+ScenarioService.Init()
+
+print("[Server] FireTrainer v2 úspěšně inicializován (100% Rojo-first).")
+]]></string>
+      </Properties>
+      <Item class="Folder" referent="11">
+        <Properties>
+          <string name="Name">Core</string>
+        </Properties>
+        <Item class="ModuleScript" referent="12">
+          <Properties>
+            <string name="Name">EquipmentService</string>
+            <string name="Source"><![CDATA[--!strict
+-- Správa vybavení, rolet CAS, generování standardizovaných Toolů a výstroje OOP/IDP
+
+local Players = game:GetService("Players")
+local CollectionService = game:GetService("CollectionService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("Config"))
+local Remotes = require(Shared:WaitForChild("Net"):WaitForChild("Remotes"))
+
+local EquipmentService = {}
+
+local TOOL_DEFS: { [string]: { Color: Color3, Size: Vector3, Desc: string } } = {
+	HadiceB = { Color = Color3.fromRGB(235, 235, 235), Size = Vector3.new(1.2, 1.2, 0.6), Desc = "Požární hadice B75" },
+	HadiceC = { Color = Color3.fromRGB(245, 215, 70), Size = Vector3.new(1.0, 1.0, 0.5), Desc = "Požární hadice C52" },
+	Rozdelovac = { Color = Color3.fromRGB(190, 35, 35), Size = Vector3.new(1.5, 0.9, 1.5), Desc = "Rozdělovač B -> C/B/C" },
+	Proudnice = { Color = Color3.fromRGB(45, 48, 55), Size = Vector3.new(0.45, 0.45, 2.0), Desc = "Kombinovaná proudnice C52" },
+	Termokamera = { Color = Color3.fromRGB(230, 110, 20), Size = Vector3.new(0.6, 0.8, 0.9), Desc = "Termokamera (TIC)" },
+	Halligan = { Color = Color3.fromRGB(150, 155, 165), Size = Vector3.new(0.3, 0.3, 2.6), Desc = "Páčidlo Halligan" },
+	Kuzel = { Color = Color3.fromRGB(245, 105, 20), Size = Vector3.new(1.1, 1.6, 1.1), Desc = "Výstražný kužel" },
+	Paska = { Color = Color3.fromRGB(230, 40, 40), Size = Vector3.new(0.6, 0.6, 0.6), Desc = "Vytyčovací páska" },
+	PPV = { Color = Color3.fromRGB(220, 175, 30), Size = Vector3.new(1.6, 1.6, 1.2), Desc = "Přetlakový ventilátor" },
+}
+
+local function addToolPart(
+	handle: BasePart,
+	size: Vector3,
+	offset: CFrame,
+	color: Color3,
+	material: Enum.Material,
+	shape: Enum.PartType?
+)
+	local p = Instance.new("Part")
+	p.Size = size
+	p.CFrame = handle.CFrame * offset
+	p.Color = color
+	p.Material = material
+	if shape then
+		p.Shape = shape
+	end
+	p.CanCollide = false
+	p.Massless = true
+	p.Parent = handle
+
+	local weld = Instance.new("WeldConstraint")
+	weld.Part0 = handle
+	weld.Part1 = p
+	weld.Parent = p
+end
+
+local function decorateTool(toolName: string, handle: BasePart)
+	if toolName == "Proudnice" then
+		handle.Transparency = 1
+		-- Hlaveň, pistolová rukojeť, páka uzávěru a spojka Storz
+		addToolPart(handle, Vector3.new(1.5, 0.34, 0.34), CFrame.new(0, 0.1, -0.15) * CFrame.Angles(0, math.rad(90), 0), Color3.fromRGB(35, 38, 44), Enum.Material.Metal, Enum.PartType.Cylinder)
+		addToolPart(handle, Vector3.new(0.24, 0.6, 0.3), CFrame.new(0, -0.3, 0.1) * CFrame.Angles(math.rad(-15), 0, 0), Color3.fromRGB(28, 30, 34), Enum.Material.Rubber)
+		addToolPart(handle, Vector3.new(0.32, 0.44, 0.44), CFrame.new(0, 0.1, -0.82) * CFrame.Angles(0, math.rad(90), 0), Color3.fromRGB(215, 65, 25), Enum.Material.Rubber, Enum.PartType.Cylinder)
+		addToolPart(handle, Vector3.new(0.26, 0.42, 0.42), CFrame.new(0, 0.1, 0.72) * CFrame.Angles(0, math.rad(90), 0), Color3.fromRGB(190, 195, 205), Enum.Material.Metal, Enum.PartType.Cylinder)
+		addToolPart(handle, Vector3.new(0.36, 0.12, 0.42), CFrame.new(0, 0.35, -0.1), Color3.fromRGB(210, 35, 35), Enum.Material.Metal)
+	elseif toolName == "HadiceB" or toolName == "HadiceC" then
+		handle.Shape = Enum.PartType.Cylinder
+		handle.Material = Enum.Material.Fabric
+		addToolPart(handle, Vector3.new(0.62, 0.4, 0.4), CFrame.new(0, 0, 0), Color3.fromRGB(185, 190, 200), Enum.Material.Metal, Enum.PartType.Cylinder)
+	elseif toolName == "Kuzel" then
+		handle.Transparency = 1
+		addToolPart(handle, Vector3.new(1.0, 0.12, 1.0), CFrame.new(0, -0.68, 0), Color3.fromRGB(26, 26, 28), Enum.Material.Rubber)
+		addToolPart(handle, Vector3.new(0.5, 0.75, 0.75), CFrame.new(0, -0.35, 0) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(255, 98, 15), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder)
+		addToolPart(handle, Vector3.new(0.32, 0.56, 0.56), CFrame.new(0, 0.05, 0) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(245, 248, 255), Enum.Material.Neon, Enum.PartType.Cylinder)
+		addToolPart(handle, Vector3.new(0.45, 0.38, 0.38), CFrame.new(0, 0.42, 0) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(255, 98, 15), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder)
+	elseif toolName == "Halligan" then
+		handle.Material = Enum.Material.Metal
+		addToolPart(handle, Vector3.new(0.75, 0.22, 0.22), CFrame.new(0, 0.1, -1.2), Color3.fromRGB(175, 180, 190), Enum.Material.Metal)
+		addToolPart(handle, Vector3.new(0.24, 0.55, 0.3), CFrame.new(0, -0.2, 1.2), Color3.fromRGB(175, 180, 190), Enum.Material.Metal)
+	elseif toolName == "Termokamera" then
+		addToolPart(handle, Vector3.new(0.44, 0.5, 0.06), CFrame.new(0, 0.05, 0.46), Color3.fromRGB(25, 35, 50), Enum.Material.Neon)
+		addToolPart(handle, Vector3.new(0.32, 0.32, 0.2), CFrame.new(0, 0.05, -0.48) * CFrame.Angles(0, math.rad(90), 0), Color3.fromRGB(30, 32, 36), Enum.Material.Metal, Enum.PartType.Cylinder)
+	end
+end
+
+local function buildToolInstance(toolName: string): Tool
+	local def = TOOL_DEFS[toolName]
+	local tool = Instance.new("Tool")
+	tool.Name = toolName
+	tool.ToolTip = def.Desc
+	tool.CanBeDropped = false
+
+	local handle = Instance.new("Part")
+	handle.Name = "Handle"
+	handle.Size = def.Size
+	handle.Color = def.Color
+	handle.Material = Enum.Material.SmoothPlastic
+	handle.CanCollide = false
+	handle.Parent = tool
+
+	decorateTool(toolName, handle)
+
+	if toolName == "Proudnice" then
+		local tip = Instance.new("Attachment")
+		tip.Name = "TipAttachment"
+		tip.Position = Vector3.new(0, 0, -def.Size.Z / 2)
+		tip.Parent = handle
+
+		tool:SetAttribute("AttachedSocketId", "")
+		tool:SetAttribute("NozzleOpen", false)
+		tool:SetAttribute("FlowSetting", Config.Water.DEFAULT_FLOW)
+		tool:SetAttribute("Pattern", Config.NozzlePatterns.COMPACT)
+		tool:SetAttribute("EffectivePressure", 0)
+		tool:SetAttribute("EffectiveFlow", 0)
+		tool:SetAttribute("RecoilForce", 0)
+		tool:SetAttribute("BracedByUserId", 0)
+	end
+
+	return tool
+end
+
+function EquipmentService.GiveTool(player: Player, toolName: string)
+	if not TOOL_DEFS[toolName] then
+		return
+	end
+	local backpack = player:FindFirstChildOfClass("Backpack")
+	local char = player.Character
+	if not backpack then
+		return
+	end
+	if backpack:FindFirstChild(toolName) or (char and char:FindFirstChild(toolName)) then
+		return
+	end
+
+	local tool = buildToolInstance(toolName)
+	tool.Parent = backpack
+end
+
+function EquipmentService.ApplyGear(player: Player, gearType: string)
+	if gearType == "PPE" then
+		local current = player:GetAttribute("HasPPE") == true
+		player:SetAttribute("HasPPE", not current)
+	elseif gearType == "SCBA" then
+		local current = player:GetAttribute("HasSCBA") == true
+		player:SetAttribute("HasSCBA", not current)
+		if not current then
+			player:SetAttribute("ScbaAirBar", Config.SCBA.MAX_PRESSURE_BAR)
+		end
+	elseif gearType == "Vest" then
+		local current = player:GetAttribute("HasVest") == true
+		player:SetAttribute("HasVest", not current)
+	else
+		EquipmentService.GiveTool(player, gearType)
+	end
+end
+
+-- Propojí ProximityPrompty na roletách CAS
+function EquipmentService.BindCasShutters(casModel: Model)
+	for _, desc in ipairs(casModel:GetDescendants()) do
+		if CollectionService:HasTag(desc, "CAS_Shutter") then
+			local prompt = desc:FindFirstChildOfClass("ProximityPrompt")
+			local cat = desc:GetAttribute("Category")
+			if prompt then
+				prompt.Triggered:Connect(function(player)
+					if cat == "Hoses" then
+						EquipmentService.GiveTool(player, "HadiceB")
+						EquipmentService.GiveTool(player, "HadiceC")
+						EquipmentService.GiveTool(player, "Rozdelovac")
+						EquipmentService.GiveTool(player, "Proudnice")
+					elseif cat == "Tech" then
+						EquipmentService.GiveTool(player, "Termokamera")
+						EquipmentService.GiveTool(player, "Halligan")
+						EquipmentService.GiveTool(player, "Kuzel")
+						EquipmentService.GiveTool(player, "PPV")
+					end
+				end)
+			end
+		elseif CollectionService:HasTag(desc, "CAS_LockerPPE") then
+			local prompt = desc:FindFirstChildOfClass("ProximityPrompt")
+			if prompt then
+				prompt.Triggered:Connect(function(player)
+					player:SetAttribute("HasPPE", true)
+					player:SetAttribute("HasSCBA", true)
+					player:SetAttribute("ScbaAirBar", Config.SCBA.MAX_PRESSURE_BAR)
+					player:SetAttribute("HasVest", true)
+				end)
+			end
+		end
+	end
+end
+
+function EquipmentService.Init()
+	Players.PlayerAdded:Connect(function(player)
+		player:SetAttribute("HasPPE", true) -- výchozí základní zásahový oděv
+		player:SetAttribute("HasSCBA", false)
+		player:SetAttribute("ScbaAirBar", Config.SCBA.MAX_PRESSURE_BAR)
+		player:SetAttribute("HasVest", false)
+	end)
+
+	Remotes.Get("EquipGear").OnServerEvent:Connect(function(player, gearType)
+		if typeof(gearType) ~= "string" then
+			return
+		end
+		EquipmentService.ApplyGear(player, gearType)
+	end)
+end
+
+return EquipmentService
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="13">
+          <Properties>
+            <string name="Name">InstructorService</string>
+            <string name="Source"><![CDATA[--!strict
+-- Služba instruktora BŘ: spravuje cooldowny upozornění, rozesílá toasty a vede deník zásahu
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Players = game:GetService("Players")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local InstructorRules = require(Shared:WaitForChild("InstructorRules"))
+local Remotes = require(Shared:WaitForChild("Net"):WaitForChild("Remotes"))
+
+local InstructorService = {}
+
+local lastTriggered: { [string]: number } = {}
+local logCounter = 0
+
+function InstructorService.Init()
+	local logFolder = ReplicatedStorage:FindFirstChild("IncidentLog")
+	if not logFolder then
+		logFolder = Instance.new("Folder")
+		logFolder.Name = "IncidentLog"
+		logFolder.Parent = ReplicatedStorage
+	end
+end
+
+function InstructorService.ResetLog()
+	table.clear(lastTriggered)
+	logCounter = 0
+	local logFolder = ReplicatedStorage:FindFirstChild("IncidentLog")
+	if logFolder then
+		logFolder:ClearAllChildren()
+	end
+end
+
+-- Spustí instruktorské upozornění podle katalogu BŘ (s ochranou proti spamu)
+function InstructorService.TriggerRule(ruleId: string, targetPlayer: Player?)
+	local rule = InstructorRules.Rules[ruleId]
+	if not rule then
+		return
+	end
+
+	local key = if targetPlayer then (ruleId .. "_" .. tostring(targetPlayer.UserId)) else ruleId
+	local now = os.clock()
+	if lastTriggered[key] and (now - lastTriggered[key]) < rule.CooldownSec then
+		return
+	end
+	lastTriggered[key] = now
+
+	local ev = Remotes.Get("InstructorToast")
+	if targetPlayer then
+		ev:FireClient(targetPlayer, rule.Id, rule.MlCode, rule.Message, rule.Severity)
+	else
+		ev:FireAllClients(rule.Id, rule.MlCode, rule.Message, rule.Severity)
+	end
+
+	-- Zápis do sdíleného deníku zásahu
+	local logFolder = ReplicatedStorage:FindFirstChild("IncidentLog")
+	if logFolder then
+		logCounter += 1
+		local entry = Instance.new("StringValue")
+		entry.Name = string.format("%04d_%s", logCounter, rule.Id)
+		entry.Value = string.format("[%s] %s", rule.MlCode, rule.Message)
+		entry:SetAttribute("Severity", rule.Severity)
+		entry:SetAttribute("Timestamp", os.time())
+		entry.Parent = logFolder
+	end
+end
+
+-- Zápis obecné události do deníku (např. ustavení CAS, zahájení hašení)
+function InstructorService.LogEvent(message: string)
+	local logFolder = ReplicatedStorage:FindFirstChild("IncidentLog")
+	if logFolder then
+		logCounter += 1
+		local entry = Instance.new("StringValue")
+		entry.Name = string.format("%04d_INFO", logCounter)
+		entry.Value = message
+		entry:SetAttribute("Severity", "Info")
+		entry:SetAttribute("Timestamp", os.time())
+		entry.Parent = logFolder
+	end
+end
+
+return InstructorService
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="14">
+          <Properties>
+            <string name="Name">ProceduralBuilder</string>
+            <string name="Source"><![CDATA[--!strict
+-- Procedurální stavitel modelů podle MODEL_CONTRACT.md
+-- Zajišťuje, že hra běží okamžitě na jakékoli mapě bez závislosti na ručních modelech v .rbxlx
+
+local Workspace = game:GetService("Workspace")
+local CollectionService = game:GetService("CollectionService")
+
+local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("Config"))
+local Types = require(Shared:WaitForChild("Types"))
+
+local ProceduralBuilder = {}
+
+local function makePart(
+	name: string,
+	size: Vector3,
+	cframe: CFrame,
+	color: Color3,
+	material: Enum.Material,
+	parent: Instance,
+	anchored: boolean?,
+	canCollide: boolean?
+): Part
+	local p = Instance.new("Part")
+	p.Name = name
+	p.Size = size
+	p.CFrame = cframe
+	p.Color = color
+	p.Material = material
+	p.Anchored = if anchored == nil then true else anchored
+	p.CanCollide = if canCollide == nil then true else canCollide
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	p.Parent = parent
+	return p
+end
+
+local function makeCylinder(
+	name: string,
+	length: number,
+	diameter: number,
+	cframe: CFrame,
+	color: Color3,
+	material: Enum.Material,
+	parent: Instance,
+	anchored: boolean?,
+	canCollide: boolean?
+): Part
+	local p = makePart(
+		name,
+		Vector3.new(length, diameter, diameter),
+		cframe,
+		color,
+		material,
+		parent,
+		anchored,
+		canCollide
+	)
+	p.Shape = Enum.PartType.Cylinder
+	return p
+end
+
+local function makeWheel(
+	name: string,
+	diameter: number,
+	width: number,
+	cframe: CFrame,
+	parent: Instance,
+	rimColor: Color3?
+)
+	makeCylinder(name, width, diameter, cframe, Color3.fromRGB(24, 24, 27), Enum.Material.Rubber, parent, true, true)
+	makeCylinder(
+		name .. "_Rim",
+		width + 0.06,
+		diameter * 0.56,
+		cframe,
+		rimColor or Color3.fromRGB(165, 170, 178),
+		Enum.Material.Metal,
+		parent,
+		true,
+		false
+	)
+	makeCylinder(
+		name .. "_Hub",
+		width + 0.12,
+		diameter * 0.24,
+		cframe,
+		Color3.fromRGB(45, 48, 54),
+		Enum.Material.Metal,
+		parent,
+		true,
+		false
+	)
+end
+
+local function addSocket(
+	part: BasePart,
+	socketId: string,
+	socketKind: Types.SocketKind,
+	parentEquipId: string,
+	valveOpen: boolean
+)
+	CollectionService:AddTag(part, "WaterSocket")
+	part:SetAttribute("SocketId", socketId)
+	part:SetAttribute("SocketKind", socketKind)
+	part:SetAttribute("ParentEquipmentId", parentEquipId)
+	part:SetAttribute("ValveOpen", valveOpen)
+	part:SetAttribute("ConnectedHoseId", "")
+	part:SetAttribute("HasNozzle", false)
+
+	if not part:FindFirstChild("SocketAttach") then
+		local att = Instance.new("Attachment")
+		att.Name = "SocketAttach"
+		att.Parent = part
+	end
+
+	local prompt = part:FindFirstChildOfClass("ProximityPrompt")
+	if not prompt then
+		prompt = Instance.new("ProximityPrompt")
+		prompt.Name = "SocketPrompt"
+		prompt.ActionText = "Připojit / Ventil"
+		prompt.ObjectText = socketId
+		prompt.HoldDuration = 0.25
+		prompt.MaxActivationDistance = 8
+		prompt.RequiresLineOfSight = false
+		prompt.Parent = part
+	end
+end
+
+local function addFireNode(
+	name: string,
+	size: Vector3,
+	cframe: CFrame,
+	fuelClass: Types.FuelClass,
+	heat: number,
+	fuel: number,
+	blockedBy: string?,
+	parent: Instance
+): Part
+	local part = makePart(name, size, cframe, Color3.fromRGB(45, 35, 30), Enum.Material.SmoothPlastic, parent, true, false)
+	part.Transparency = 0.65
+	CollectionService:AddTag(part, "FireNode")
+	CollectionService:AddTag(part, "ThermalTarget")
+	part:SetAttribute("FuelClass", fuelClass)
+	part:SetAttribute("Heat", heat)
+	part:SetAttribute("Fuel", fuel)
+	part:SetAttribute("Active", true)
+	part:SetAttribute("SurfaceTemp", heat)
+	if blockedBy then
+		part:SetAttribute("BlockedBy", blockedBy)
+	end
+
+	local fire = Instance.new("Fire")
+	fire.Name = "FireEffect"
+	fire.Size = math.clamp(size.Magnitude * 1.4, 4, 14)
+	fire.Heat = 12
+	fire.Parent = part
+
+	local smoke = Instance.new("Smoke")
+	smoke.Name = "SmokeEffect"
+	smoke.Opacity = 0.45
+	smoke.RiseVelocity = 6
+	smoke.Size = 4
+	smoke.Color = Color3.fromRGB(45, 45, 50)
+	smoke.Parent = part
+
+	local light = Instance.new("PointLight")
+	light.Color = Color3.fromRGB(255, 140, 40)
+	light.Range = 22
+	light.Brightness = 2.5
+	light.Parent = part
+
+	return part
+end
+
+-- Vytvoří standardizovaný model CAS (cisterna) podle MODEL_CONTRACT.md
+function ProceduralBuilder.EnsureCAS(pivotCFrame: CFrame): Model
+	local existing = Workspace:FindFirstChild("CAS")
+	if existing and existing:IsA("Model") then
+		existing:Destroy()
+	end
+
+	local cas = Instance.new("Model")
+	cas.Name = "CAS"
+	cas:SetAttribute("TankCapacity", Config.Water.TANK_CAPACITY)
+	cas:SetAttribute("HandbrakeSet", false)
+	cas:SetAttribute("ChocksPlaced", false)
+	cas:SetAttribute("BeaconsOn", false)
+	cas:SetAttribute("DamageHeat", 0)
+
+	local chassis = makePart(
+		"Chassis",
+		Vector3.new(6.2, 1.0, 18.4),
+		pivotCFrame * CFrame.new(0, 1.5, 0),
+		Color3.fromRGB(32, 34, 38),
+		Enum.Material.Metal,
+		cas
+	)
+	cas.PrimaryPart = chassis
+
+	local redFire = Color3.fromRGB(198, 22, 24)
+	local stripeWhite = Color3.fromRGB(242, 244, 248)
+	local darkTrim = Color3.fromRGB(28, 30, 34)
+
+	-- Kabina vpředu (-Z) s realistickou maskou a nárazníkem
+	makePart("Cab", Vector3.new(6.4, 4.1, 5.2), pivotCFrame * CFrame.new(0, 4.35, -6.2), redFire, Enum.Material.SmoothPlastic, cas)
+	makePart("CabRoof", Vector3.new(6.2, 0.35, 4.8), pivotCFrame * CFrame.new(0, 6.5, -6.1), redFire, Enum.Material.SmoothPlastic, cas)
+	makePart("CabStripe", Vector3.new(6.46, 0.45, 5.24), pivotCFrame * CFrame.new(0, 3.2, -6.2), stripeWhite, Enum.Material.SmoothPlastic, cas, true, false)
+
+	-- Čelní sklo, boční okna a sloupky
+	makePart("Windshield", Vector3.new(5.6, 1.75, 0.25), pivotCFrame * CFrame.new(0, 5.0, -8.78), Color3.fromRGB(85, 130, 165), Enum.Material.Glass, cas, true, false).Transparency = 0.25
+	makePart("SideWinL", Vector3.new(0.2, 1.5, 2.8), pivotCFrame * CFrame.new(-3.2, 5.0, -6.4), Color3.fromRGB(70, 110, 145), Enum.Material.Glass, cas, true, false).Transparency = 0.25
+	makePart("SideWinR", Vector3.new(0.2, 1.5, 2.8), pivotCFrame * CFrame.new(3.2, 5.0, -6.4), Color3.fromRGB(70, 110, 145), Enum.Material.Glass, cas, true, false).Transparency = 0.25
+	-- Zpětná zrcátka
+	makePart("MirrorL", Vector3.new(0.45, 1.1, 0.35), pivotCFrame * CFrame.new(-3.6, 4.9, -8.3), darkTrim, Enum.Material.SmoothPlastic, cas, true, false)
+	makePart("MirrorR", Vector3.new(0.45, 1.1, 0.35), pivotCFrame * CFrame.new(3.6, 4.9, -8.3), darkTrim, Enum.Material.SmoothPlastic, cas, true, false)
+
+	-- Přední nárazník, maska chladiče, SPZ a světlomety
+	makePart("FrontBumper", Vector3.new(6.6, 0.9, 0.8), pivotCFrame * CFrame.new(0, 1.65, -9.2), Color3.fromRGB(235, 235, 240), Enum.Material.Metal, cas)
+	makePart("FrontGrille", Vector3.new(4.2, 1.1, 0.2), pivotCFrame * CFrame.new(0, 3.0, -8.82), darkTrim, Enum.Material.Metal, cas, true, false)
+	makePart("GrilleBadge", Vector3.new(0.9, 0.45, 0.24), pivotCFrame * CFrame.new(0, 3.0, -8.84), Color3.fromRGB(205, 210, 220), Enum.Material.Metal, cas, true, false)
+	makePart("HeadlightL", Vector3.new(0.9, 0.45, 0.25), pivotCFrame * CFrame.new(-2.4, 2.4, -8.85), Color3.fromRGB(255, 250, 225), Enum.Material.Neon, cas, true, false)
+	makePart("HeadlightR", Vector3.new(0.9, 0.45, 0.25), pivotCFrame * CFrame.new(2.4, 2.4, -8.85), Color3.fromRGB(255, 250, 225), Enum.Material.Neon, cas, true, false)
+
+	-- Nástavba vzadu (+Z) s reflexními prvky a pochozí střechou
+	makePart("Body", Vector3.new(6.5, 4.6, 12.2), pivotCFrame * CFrame.new(0, 4.55, 2.7), redFire, Enum.Material.SmoothPlastic, cas)
+	makePart("BodyStripe", Vector3.new(6.56, 0.45, 12.24), pivotCFrame * CFrame.new(0, 3.2, 2.7), stripeWhite, Enum.Material.SmoothPlastic, cas, true, false)
+	makePart("RoofDeck", Vector3.new(6.1, 0.18, 11.8), pivotCFrame * CFrame.new(0, 6.92, 2.7), Color3.fromRGB(165, 170, 178), Enum.Material.DiamondPlate, cas)
+	makePart("RoofBox", Vector3.new(1.8, 0.7, 8.5), pivotCFrame * CFrame.new(-1.6, 7.35, 2.5), Color3.fromRGB(185, 190, 198), Enum.Material.Metal, cas)
+	makePart("RoofLadder", Vector3.new(1.4, 0.35, 9.2), pivotCFrame * CFrame.new(1.6, 7.2, 2.7), Color3.fromRGB(200, 205, 212), Enum.Material.Metal, cas)
+
+	-- Blatníky a realistická válcová kola (vpředu jednoduchá, vzadu dvoumontáž)
+	for _, zOff in ipairs({ -5.8, 2.5, 5.6 }) do
+		for _, xOff in ipairs({ -3.0, 3.0 }) do
+			local wWidth = if zOff > 0 then 1.35 else 1.0
+			makeWheel("Wheel", 2.5, wWidth, pivotCFrame * CFrame.new(xOff, 1.25, zOff), cas, Color3.fromRGB(185, 190, 198))
+		end
+	end
+
+	-- Výstražná rampa + oranžová alej
+	local beaconBase = makePart("BeaconMount", Vector3.new(5.2, 0.18, 0.9), pivotCFrame * CFrame.new(0, 6.72, -6.2), darkTrim, Enum.Material.Metal, cas, true, false)
+	local beaconBar = makePart(
+		"BeaconBar",
+		Vector3.new(5.4, 0.4, 0.95),
+		pivotCFrame * CFrame.new(0, 6.95, -6.2),
+		Color3.fromRGB(28, 115, 235),
+		Enum.Material.Neon,
+		cas,
+		true,
+		false
+	)
+	makePart("BeaconCenter", Vector3.new(1.4, 0.42, 0.98), pivotCFrame * CFrame.new(0, 6.95, -6.2), stripeWhite, Enum.Material.SmoothPlastic, cas, true, false)
+	local beaconLight = Instance.new("PointLight")
+	beaconLight.Name = "BeaconLight"
+	beaconLight.Color = Color3.fromRGB(40, 130, 255)
+	beaconLight.Range = 28
+	beaconLight.Enabled = false
+	beaconLight.Parent = beaconBar
+	beaconBase:SetAttribute("Role", "BeaconMount")
+
+	local alley = makePart(
+		"AmberAlley",
+		Vector3.new(4.8, 0.36, 0.28),
+		pivotCFrame * CFrame.new(0, 6.5, 8.85),
+		Color3.fromRGB(255, 165, 0),
+		Enum.Material.Neon,
+		cas,
+		true,
+		false
+	)
+	alley.Transparency = 0.45
+
+	-- Zadní bezpečnostní šrafování
+	makePart("ChevronL", Vector3.new(0.95, 2.9, 0.14), pivotCFrame * CFrame.new(-2.7, 3.6, 8.82), Color3.fromRGB(235, 195, 25), Enum.Material.SmoothPlastic, cas, true, false)
+	makePart("ChevronR", Vector3.new(0.95, 2.9, 0.14), pivotCFrame * CFrame.new(2.7, 3.6, 8.82), Color3.fromRGB(235, 195, 25), Enum.Material.SmoothPlastic, cas, true, false)
+
+	-- Zadní panel čerpadla + manometry + výtlaky se spojkami Storz
+	makePart("PumpBayFrame", Vector3.new(4.5, 3.4, 0.25), pivotCFrame * CFrame.new(0, 3.6, 8.78), darkTrim, Enum.Material.Metal, cas)
+	local pumpPanel = makePart(
+		"PumpPanelPart",
+		Vector3.new(4.1, 2.9, 0.35),
+		pivotCFrame * CFrame.new(0, 3.6, 8.9),
+		Color3.fromRGB(68, 74, 82),
+		Enum.Material.Metal,
+		cas
+	)
+	-- Dekorativní budíky (manometry) na panelu
+	for _, gx in ipairs({ -1.2, 0, 1.2 }) do
+		makeCylinder("Gauge", 0.14, 0.48, pivotCFrame * CFrame.new(gx, 4.35, 9.08) * CFrame.Angles(0, math.rad(90), 0), Color3.fromRGB(235, 240, 245), Enum.Material.SmoothPlastic, cas, true, false)
+	end
+	CollectionService:AddTag(pumpPanel, "CAS_PumpPanel")
+	local pumpPrompt = Instance.new("ProximityPrompt")
+	pumpPrompt.ActionText = "Otevřít panel čerpadla"
+	pumpPrompt.ObjectText = "Čerpadlo CAS"
+	pumpPrompt.HoldDuration = 0.2
+	pumpPrompt.MaxActivationDistance = 10
+	pumpPrompt.RequiresLineOfSight = false
+	pumpPrompt.Parent = pumpPanel
+
+	local outB1 = makeCylinder(
+		"Outlet_B1",
+		0.7,
+		0.75,
+		pivotCFrame * CFrame.new(-1.6, 2.35, 9.15) * CFrame.Angles(0, math.rad(90), 0),
+		Color3.fromRGB(195, 200, 210),
+		Enum.Material.Metal,
+		cas
+	)
+	addSocket(outB1, "CAS_B1", "B_Out", "CAS", false)
+
+	local outB2 = makeCylinder(
+		"Outlet_B2",
+		0.7,
+		0.75,
+		pivotCFrame * CFrame.new(1.6, 2.35, 9.15) * CFrame.Angles(0, math.rad(90), 0),
+		Color3.fromRGB(195, 200, 210),
+		Enum.Material.Metal,
+		cas
+	)
+	addSocket(outB2, "CAS_B2", "B_Out", "CAS", false)
+
+	local fillB = makeCylinder(
+		"Intake_TankFill",
+		0.7,
+		0.75,
+		pivotCFrame * CFrame.new(0, 2.35, 9.15) * CFrame.Angles(0, math.rad(90), 0),
+		Color3.fromRGB(70, 155, 225),
+		Enum.Material.Metal,
+		cas
+	)
+	addSocket(fillB, "CAS_FILL", "B_In", "CAS", false)
+
+	-- Roletové skříně s žebrováním + výstrojní skříň + klíny
+	local function makeShutter(name: string, localPos: Vector3, tag: string, category: string?, text: string)
+		local p = makePart(
+			name,
+			Vector3.new(0.28, 3.3, 4.2),
+			pivotCFrame * CFrame.new(localPos),
+			Color3.fromRGB(178, 184, 194),
+			Enum.Material.Metal,
+			cas
+		)
+		-- Rám a madlo rolety
+		local sideSign = if localPos.X < 0 then -0.16 else 0.16
+		makePart(name .. "_Handle", Vector3.new(0.12, 0.16, 3.6), pivotCFrame * CFrame.new(localPos.X + sideSign, localPos.Y - 1.4, localPos.Z), darkTrim, Enum.Material.Metal, cas, true, false)
+		CollectionService:AddTag(p, tag)
+		if category then
+			p:SetAttribute("Category", category)
+		end
+		local pr = Instance.new("ProximityPrompt")
+		pr.ActionText = text
+		pr.ObjectText = "Nástavba CAS"
+		pr.HoldDuration = 0.2
+		pr.MaxActivationDistance = 10
+		pr.RequiresLineOfSight = false
+		pr.Parent = p
+	end
+
+	makeShutter("Shutter_Hoses", Vector3.new(-3.3, 4.1, 2.2), "CAS_Shutter", "Hoses", "Vybavení: Hadice a proudnice")
+	makeShutter("Shutter_Tech", Vector3.new(3.3, 4.1, 2.2), "CAS_Shutter", "Tech", "Vybavení: TIC, PPV, Halligan, Kužely")
+	makeShutter("Locker_PPE", Vector3.new(-3.3, 4.1, -1.8), "CAS_LockerPPE", nil, "Výstroj OOP / IDP / Role")
+
+	local chockSpot = makePart(
+		"WheelChockSpot",
+		Vector3.new(1.3, 0.7, 1.3),
+		pivotCFrame * CFrame.new(-4.2, 0.35, 5.6),
+		Color3.fromRGB(240, 195, 25),
+		Enum.Material.SmoothPlastic,
+		cas,
+		true,
+		false
+	)
+	chockSpot.Transparency = 0.35
+	CollectionService:AddTag(chockSpot, "CAS_ChockSpot")
+	local chockPrompt = Instance.new("ProximityPrompt")
+	chockPrompt.ActionText = "Založit klíny & zapnout majáky"
+	chockPrompt.ObjectText = "Zajištění CAS (ML O.5)"
+	chockPrompt.HoldDuration = 0.2
+	chockPrompt.MaxActivationDistance = 10
+	chockPrompt.RequiresLineOfSight = false
+	chockPrompt.Parent = chockSpot
+
+	cas.Parent = Workspace
+	return cas
+end
+
+-- Zajistí pevný podklad (Baseplate) a SpawnLocation v prázdné scéně z Rojo
+function ProceduralBuilder.EnsureBaseWorld()
+	if not Workspace:FindFirstChild("Baseplate") then
+		makePart(
+			"Baseplate",
+			Vector3.new(512, 4, 512),
+			CFrame.new(0, -2, 0),
+			Color3.fromRGB(82, 108, 72),
+			Enum.Material.Grass,
+			Workspace,
+			true,
+			true
+		)
+	end
+
+	if not Workspace:FindFirstChildOfClass("SpawnLocation") then
+		local spawn = Instance.new("SpawnLocation")
+		spawn.Name = "SpawnLocation"
+		spawn.Size = Vector3.new(8, 1, 8)
+		spawn.CFrame = CFrame.new(-10, 0.5, 22)
+		spawn.Anchored = true
+		spawn.CanCollide = true
+		spawn.Neutral = true
+		spawn.Duration = 0
+		spawn.Color = Color3.fromRGB(130, 135, 145)
+		spawn.Material = Enum.Material.Concrete
+		spawn.Parent = Workspace
+	end
+end
+
+-- Vytvoří základní silnici a hydrant pro všechny scénáře
+function ProceduralBuilder.BuildEnvironment(container: Instance)
+	ProceduralBuilder.EnsureBaseWorld()
+	-- Vozovka
+	makePart(
+		"RoadSurface",
+		Vector3.new(28, 0.2, 220),
+		CFrame.new(0, 0.1, 0),
+		Color3.fromRGB(48, 50, 56),
+		Enum.Material.Asphalt,
+		container
+	)
+	-- Přerušovaná středová čára a krajnice
+	for z = -100, 100, 14 do
+		makePart("RoadStripe", Vector3.new(0.36, 0.22, 6.5), CFrame.new(0, 0.12, z), Color3.fromRGB(235, 235, 235), Enum.Material.SmoothPlastic, container, true, false)
+	end
+	makePart("EdgeLineL", Vector3.new(0.3, 0.22, 220), CFrame.new(-13.2, 0.12, 0), Color3.fromRGB(225, 225, 225), Enum.Material.SmoothPlastic, container, true, false)
+	makePart("EdgeLineR", Vector3.new(0.3, 0.22, 220), CFrame.new(13.2, 0.12, 0), Color3.fromRGB(225, 225, 225), Enum.Material.SmoothPlastic, container, true, false)
+
+	-- Betonové obrubníky podél vozovky
+	makePart("CurbL", Vector3.new(0.8, 0.45, 220), CFrame.new(-14.4, 0.225, 0), Color3.fromRGB(150, 152, 156), Enum.Material.Concrete, container)
+	makePart("CurbR", Vector3.new(0.8, 0.45, 220), CFrame.new(14.4, 0.225, 0), Color3.fromRGB(150, 152, 156), Enum.Material.Concrete, container)
+
+	-- Nadzemní hydrant u krajnice (český typ s přírubou a víkem)
+	local hydrantModel = Instance.new("Model")
+	hydrantModel.Name = "Hydrant"
+	local hPos = Vector3.new(-16, 0, 22)
+	makeCylinder("HydrantBase", 0.25, 1.5, CFrame.new(hPos + Vector3.new(0, 0.125, 0)) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(120, 125, 132), Enum.Material.Metal, hydrantModel)
+	makeCylinder("HydrantBody", 3.1, 0.95, CFrame.new(hPos + Vector3.new(0, 1.75, 0)) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(205, 28, 28), Enum.Material.Metal, hydrantModel)
+	makeCylinder("HydrantCap", 0.35, 1.12, CFrame.new(hPos + Vector3.new(0, 3.35, 0)) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(180, 24, 24), Enum.Material.Metal, hydrantModel)
+	makeCylinder("HydrantNut", 0.25, 0.35, CFrame.new(hPos + Vector3.new(0, 3.6, 0)) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(190, 195, 205), Enum.Material.Metal, hydrantModel, true, false)
+
+	local hydPort = makeCylinder(
+		"HydrantOutlet",
+		0.7,
+		0.62,
+		CFrame.new(hPos + Vector3.new(0.75, 2.2, 0)),
+		Color3.fromRGB(190, 195, 205),
+		Enum.Material.Metal,
+		hydrantModel
+	)
+	addSocket(hydPort, "HYDRANT_1", "B_Out", "Hydrant", false)
+	-- Druhý dekorativní výtok B
+	makeCylinder("HydrantOutletSide", 0.5, 0.56, CFrame.new(hPos + Vector3.new(0, 2.2, 0.65)) * CFrame.Angles(0, math.rad(90), 0), Color3.fromRGB(170, 175, 185), Enum.Material.Metal, hydrantModel, true, false)
+	hydrantModel.Parent = container
+end
+
+-- Scénář A: Požár osobního automobilu (ICE / LPG / EV)
+function ProceduralBuilder.BuildCarScenario(container: Instance, driveType: Types.CarDriveType)
+	ProceduralBuilder.BuildEnvironment(container)
+
+	local car = Instance.new("Model")
+	car.Name = "ScenarioCar"
+	car:SetAttribute("DriveType", driveType)
+	car:SetAttribute("EvPluggedIn", driveType == "EV")
+	car:SetAttribute("EvHvDisabled", false)
+	car:SetAttribute("GasValveClosed", false)
+
+	local carCenter = CFrame.new(4, 0, -24)
+	local paintColor = if driveType == "EV"
+		then Color3.fromRGB(40, 125, 188)
+		elseif driveType == "LPG" then Color3.fromRGB(52, 142, 78)
+		else Color3.fromRGB(168, 42, 42)
+	local trimColor = Color3.fromRGB(28, 30, 34)
+
+	local body = makePart(
+		"CarBody",
+		Vector3.new(6.2, 1.85, 12.6),
+		carCenter * CFrame.new(0, 1.75, 0),
+		paintColor,
+		Enum.Material.Metal,
+		car
+	)
+	car.PrimaryPart = body
+	CollectionService:AddTag(body, "ThermalTarget")
+	body:SetAttribute("SurfaceTemp", 180)
+
+	-- Nárazníky, maska, světla
+	makePart("FrontBumper", Vector3.new(6.3, 0.75, 0.55), carCenter * CFrame.new(0, 1.15, -6.4), trimColor, Enum.Material.SmoothPlastic, car)
+	makePart("RearBumper", Vector3.new(6.3, 0.75, 0.55), carCenter * CFrame.new(0, 1.15, 6.4), trimColor, Enum.Material.SmoothPlastic, car)
+	makePart("Grille", Vector3.new(3.2, 0.65, 0.16), carCenter * CFrame.new(0, 1.65, -6.35), Color3.fromRGB(20, 22, 25), Enum.Material.Metal, car, true, false)
+	makePart("HeadlightL", Vector3.new(1.0, 0.42, 0.2), carCenter * CFrame.new(-2.2, 1.85, -6.34), Color3.fromRGB(245, 240, 210), Enum.Material.Neon, car, true, false)
+	makePart("HeadlightR", Vector3.new(1.0, 0.42, 0.2), carCenter * CFrame.new(2.2, 1.85, -6.34), Color3.fromRGB(245, 240, 210), Enum.Material.Neon, car, true, false)
+	makePart("TaillightL", Vector3.new(1.1, 0.4, 0.2), carCenter * CFrame.new(-2.2, 1.95, 6.34), Color3.fromRGB(220, 30, 30), Enum.Material.Neon, car, true, false)
+	makePart("TaillightR", Vector3.new(1.1, 0.4, 0.2), carCenter * CFrame.new(2.2, 1.95, 6.34), Color3.fromRGB(220, 30, 30), Enum.Material.Neon, car, true, false)
+
+	-- 4 realistická kola s disky
+	for _, zOff in ipairs({ -4.1, 4.1 }) do
+		for _, xOff in ipairs({ -3.05, 3.05 }) do
+			makeWheel("CarWheel", 2.0, 0.75, carCenter * CFrame.new(xOff, 1.0, zOff), car, Color3.fromRGB(180, 185, 192))
+		end
+	end
+
+	-- Prosklená kabina + střecha + zrcátka
+	local cabinGlass = makePart("CarCabin", Vector3.new(5.5, 1.65, 6.0), carCenter * CFrame.new(0, 3.5, 0.5), Color3.fromRGB(45, 55, 68), Enum.Material.Glass, car)
+	cabinGlass.Transparency = 0.35
+	makePart("CarRoof", Vector3.new(5.6, 0.22, 5.4), carCenter * CFrame.new(0, 4.38, 0.6), paintColor, Enum.Material.Metal, car)
+	makePart("CarMirrorL", Vector3.new(0.55, 0.35, 0.3), carCenter * CFrame.new(-3.2, 2.85, -1.8), trimColor, Enum.Material.SmoothPlastic, car, true, false)
+	makePart("CarMirrorR", Vector3.new(0.55, 0.35, 0.3), carCenter * CFrame.new(3.2, 2.85, -1.8), trimColor, Enum.Material.SmoothPlastic, car, true, false)
+
+	-- Kapota (okluze motoru)
+	local hood = makePart(
+		"Hood",
+		Vector3.new(5.8, 0.24, 4.1),
+		carCenter * CFrame.new(0, 2.75, -4.3),
+		Color3.fromRGB(115, 42, 42),
+		Enum.Material.Metal,
+		car
+	)
+	CollectionService:AddTag(hood, "BreachablePart")
+	CollectionService:AddTag(hood, "ThermalTarget")
+	hood:SetAttribute("IsOpen", false)
+	hood:SetAttribute("RequiresTool", true)
+	hood:SetAttribute("SurfaceTemp", 310)
+	local hoodPrompt = Instance.new("ProximityPrompt")
+	hoodPrompt.ActionText = "Vypáčit kapotu (Halligan)"
+	hoodPrompt.ObjectText = "Kapota motoru"
+	hoodPrompt.HoldDuration = 0.5
+	hoodPrompt.MaxActivationDistance = 7
+	hoodPrompt.Parent = hood
+
+	-- Ohniska
+	addFireNode("EngineFire", Vector3.new(3.8, 1.4, 3.0), carCenter * CFrame.new(0, 2.0, -4.3), "Solid", 650, 100, "Hood", car)
+	addFireNode("CabinFire", Vector3.new(4.0, 1.4, 4.2), carCenter * CFrame.new(0, 2.8, 0.4), "Solid", 520, 85, nil, car)
+	addFireNode("SpillFire", Vector3.new(4.5, 0.4, 4.5), carCenter * CFrame.new(-3.2, 0.3, -1.5), "Liquid", 480, 75, nil, car)
+
+	-- Specifika LPG / CNG
+	if driveType == "LPG" then
+		local lpgTank = makePart(
+			"LpgMultivalve",
+			Vector3.new(2.2, 1.2, 2.2),
+			carCenter * CFrame.new(0, 2.1, 4.8),
+			Color3.fromRGB(220, 180, 40),
+			Enum.Material.Metal,
+			car
+		)
+		CollectionService:AddTag(lpgTank, "LpgValve")
+		CollectionService:AddTag(lpgTank, "ThermalTarget")
+		lpgTank:SetAttribute("SurfaceTemp", 130)
+		local p = Instance.new("ProximityPrompt")
+		p.ActionText = "Uzavřít multiventil LPG"
+		p.ObjectText = "Tlaková nádrž LPG"
+		p.HoldDuration = 0.6
+		p.MaxActivationDistance = 6
+		p.Parent = lpgTank
+
+		addFireNode("LpgTankFire", Vector3.new(2.4, 1.4, 2.4), carCenter * CFrame.new(0, 2.4, 4.8), "GasLeak", 580, 100, nil, car)
+	end
+
+	-- Specifika EV
+	if driveType == "EV" then
+		addFireNode("EvBatteryFire", Vector3.new(4.6, 0.8, 6.4), carCenter * CFrame.new(0, 0.8, 0), "BatteryHV", 720, 100, nil, car)
+
+		local charger = makePart(
+			"ChargingPost",
+			Vector3.new(1.4, 4.5, 1.4),
+			carCenter * CFrame.new(7.5, 2.25, 2.0),
+			Color3.fromRGB(40, 190, 110),
+			Enum.Material.Metal,
+			car
+		)
+		local plug = makePart(
+			"ChargingPlug",
+			Vector3.new(1.2, 1.2, 1.2),
+			carCenter * CFrame.new(3.4, 2.0, 2.0),
+			Color3.fromRGB(255, 140, 20),
+			Enum.Material.Neon,
+			car
+		)
+		CollectionService:AddTag(plug, "EvSafetyPoint")
+		plug:SetAttribute("PointKind", "ChargingPlug")
+		local p1 = Instance.new("ProximityPrompt")
+		p1.ActionText = "Odpojit nabíjecí kabel (ML D.7)"
+		p1.ObjectText = "Nabíječka EV"
+		p1.HoldDuration = 0.4
+		p1.MaxActivationDistance = 7
+		p1.Parent = plug
+
+		local hvCut = makePart(
+			"HvDisconnect",
+			Vector3.new(1.0, 0.8, 1.0),
+			carCenter * CFrame.new(-1.5, 3.2, -3.5),
+			Color3.fromRGB(255, 120, 0),
+			Enum.Material.Neon,
+			car
+		)
+		CollectionService:AddTag(hvCut, "EvSafetyPoint")
+		hvCut:SetAttribute("PointKind", "HvDisconnect")
+		local p2 = Instance.new("ProximityPrompt")
+		p2.ActionText = "Deaktivovat HV okruh"
+		p2.ObjectText = "Servisní odpojovač EV"
+		p2.HoldDuration = 0.4
+		p2.MaxActivationDistance = 7
+		p2.Parent = hvCut
+
+		-- Kabel mezi sloupkem a autem
+		local a0 = Instance.new("Attachment", charger)
+		local a1 = Instance.new("Attachment", plug)
+		local cable = Instance.new("Beam")
+		cable.Name = "ChargingCable"
+		cable.Attachment0 = a0
+		cable.Attachment1 = a1
+		cable.Width0 = 0.2
+		cable.Width1 = 0.2
+		cable.Color = ColorSequence.new(Color3.fromRGB(255, 130, 0))
+		cable.Parent = plug
+	end
+
+	car.Parent = container
+end
+
+-- Scénář B: Požár v uzavřeném prostoru – Garáž
+function ProceduralBuilder.BuildGarageScenario(container: Instance)
+	ProceduralBuilder.BuildEnvironment(container)
+
+	local garage = Instance.new("Model")
+	garage.Name = "ScenarioGarage"
+	local origin = CFrame.new(20, 0, -28)
+
+	-- Podlaha a stěny garáže
+	makePart("GarageFloor", Vector3.new(18, 0.4, 20), origin * CFrame.new(0, 0.2, 0), Color3.fromRGB(95, 95, 100), Enum.Material.Concrete, garage)
+	makePart("GarageRoof", Vector3.new(18, 0.6, 20), origin * CFrame.new(0, 9.3, 0), Color3.fromRGB(80, 80, 85), Enum.Material.Concrete, garage)
+	makePart("WallBack", Vector3.new(18, 9.0, 0.8), origin * CFrame.new(0, 4.5, -9.6), Color3.fromRGB(165, 155, 145), Enum.Material.Brick, garage)
+	makePart("WallLeft", Vector3.new(0.8, 9.0, 20), origin * CFrame.new(-8.6, 4.5, 0), Color3.fromRGB(165, 155, 145), Enum.Material.Brick, garage)
+	makePart("WallRight", Vector3.new(0.8, 9.0, 20), origin * CFrame.new(8.6, 4.5, 0), Color3.fromRGB(165, 155, 145), Enum.Material.Brick, garage)
+
+	-- Přední stěna s otvorem pro vrata
+	makePart("WallFrontL", Vector3.new(4.5, 9.0, 0.8), origin * CFrame.new(-6.75, 4.5, 9.6), Color3.fromRGB(165, 155, 145), Enum.Material.Brick, garage)
+	makePart("WallFrontR", Vector3.new(4.5, 9.0, 0.8), origin * CFrame.new(6.75, 4.5, 9.6), Color3.fromRGB(165, 155, 145), Enum.Material.Brick, garage)
+	makePart("WallFrontTop", Vector3.new(9.0, 2.2, 0.8), origin * CFrame.new(0, 7.9, 9.6), Color3.fromRGB(165, 155, 145), Enum.Material.Brick, garage)
+
+	-- Garážová vrata (přiváděcí otvor)
+	local door = makePart("MainDoor", Vector3.new(9.0, 6.8, 0.4), origin * CFrame.new(0, 3.4, 9.6), Color3.fromRGB(115, 120, 128), Enum.Material.Metal, garage)
+	CollectionService:AddTag(door, "GarageDoor")
+	CollectionService:AddTag(door, "ThermalTarget")
+	door:SetAttribute("IsOpen", false)
+	door:SetAttribute("SurfaceTemp", 240)
+	door:SetAttribute("OpeningRole", "Intake")
+	local doorPrompt = Instance.new("ProximityPrompt")
+	doorPrompt.ActionText = "Otevřít garážová vrata"
+	doorPrompt.ObjectText = "Vstupní vrata (pozor na osu!)"
+	doorPrompt.HoldDuration = 0.5
+	doorPrompt.MaxActivationDistance = 8
+	doorPrompt.Parent = door
+
+	-- Zadní okno / odváděcí otvor pro PPV
+	local backVent = makePart("BackWindow", Vector3.new(4.2, 3.2, 0.9), origin * CFrame.new(4.0, 4.8, -9.6), Color3.fromRGB(130, 175, 200), Enum.Material.Glass, garage)
+	CollectionService:AddTag(backVent, "VentOpening")
+	CollectionService:AddTag(backVent, "ThermalTarget")
+	backVent:SetAttribute("IsOpen", false)
+	backVent:SetAttribute("RequiresTool", true)
+	backVent:SetAttribute("OpeningRole", "Exhaust")
+	backVent:SetAttribute("SurfaceTemp", 160)
+	local ventPrompt = Instance.new("ProximityPrompt")
+	ventPrompt.ActionText = "Otevřít / prorazit odvod kouře"
+	ventPrompt.ObjectText = "Odváděcí otvor (PPV)"
+	ventPrompt.HoldDuration = 0.4
+	ventPrompt.MaxActivationDistance = 8
+	ventPrompt.Parent = backVent
+
+	-- Vnitřní kompartment (kouř a stropní teplota)
+	local zone = makePart("CompartmentZone", Vector3.new(16.4, 8.2, 18.4), origin * CFrame.new(0, 4.5, 0), Color3.fromRGB(30, 30, 35), Enum.Material.SmoothPlastic, garage, true, false)
+	zone.Transparency = 0.72
+	CollectionService:AddTag(zone, "CompartmentZone")
+	zone:SetAttribute("CeilingGasTemp", 460)
+	zone:SetAttribute("SmokeDensity", 0.92)
+	zone:SetAttribute("BackdraftRisk", 0.75)
+	zone:SetAttribute("IsVentilated", false)
+
+	-- Ohniska uvnitř garáže
+	addFireNode("GarageCarFire", Vector3.new(4.5, 1.8, 5.5), origin * CFrame.new(-1.5, 1.4, -1.0), "Solid", 680, 100, "MainDoor", garage)
+	addFireNode("TireRackFire", Vector3.new(3.2, 2.2, 3.2), origin * CFrame.new(5.0, 1.6, -5.0), "Solid", 590, 90, "MainDoor", garage)
+
+	-- Figurína ohrožené osoby uvnitř (37 °C pro TIC)
+	local victim = makePart("Victim", Vector3.new(1.8, 1.0, 4.0), origin * CFrame.new(-5.2, 0.8, -5.5), Color3.fromRGB(200, 150, 120), Enum.Material.SmoothPlastic, garage)
+	CollectionService:AddTag(victim, "RescueVictim")
+	CollectionService:AddTag(victim, "ThermalTarget")
+	victim:SetAttribute("SurfaceTemp", 37)
+	victim:SetAttribute("Rescued", false)
+	local rescuePrompt = Instance.new("ProximityPrompt")
+	rescuePrompt.ActionText = "Evakuovat osobu z garáže"
+	rescuePrompt.ObjectText = "Zasažená osoba"
+	rescuePrompt.HoldDuration = 0.6
+	rescuePrompt.MaxActivationDistance = 7
+	rescuePrompt.Parent = victim
+
+	garage.Parent = container
+end
+
+return ProceduralBuilder
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="15">
+          <Properties>
+            <string name="Name">RoleService</string>
+            <string name="Source"><![CDATA[--!strict
+-- Dynamická správa rolí 1+5 (VZ, S, H1, H2, H3, H4)
+-- Neobsazené role automaticky odemykají své funkce všem hráčům (funguje 1 až 6 hráčů)
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local RoleCatalog = require(Shared:WaitForChild("RoleCatalog"))
+local Types = require(Shared:WaitForChild("Types"))
+local Remotes = require(Shared:WaitForChild("Net"):WaitForChild("Remotes"))
+
+local RoleService = {}
+
+local assignedRoles: { [Types.RoleId]: Player? } = {}
+
+local function syncRoleFolder()
+	local folder = ReplicatedStorage:FindFirstChild("RoleAssignments")
+	if not folder then
+		folder = Instance.new("Folder")
+		folder.Name = "RoleAssignments"
+		folder.Parent = ReplicatedStorage
+	end
+	for _, roleId in ipairs(RoleCatalog.Order) do
+		local holder = assignedRoles[roleId]
+		folder:SetAttribute(roleId, if holder then holder.Name else "")
+	end
+end
+
+function RoleService.GetPlayerRole(player: Player): Types.RoleId?
+	local r = player:GetAttribute("Role")
+	if typeof(r) == "string" and RoleCatalog.Roles[r :: Types.RoleId] then
+		return r :: Types.RoleId
+	end
+	return nil
+end
+
+function RoleService.AssignRole(player: Player, roleId: Types.RoleId): boolean
+	if not RoleCatalog.Roles[roleId] then
+		return false
+	end
+
+	-- Zkontrolujeme, zda roli už nedrží jiný aktivní hráč
+	local currentHolder = assignedRoles[roleId]
+	if currentHolder and currentHolder ~= player and currentHolder.Parent == Players then
+		return false
+	end
+
+	-- Uvolníme předchozí roli hráče
+	local prev = RoleService.GetPlayerRole(player)
+	if prev and assignedRoles[prev] == player then
+		assignedRoles[prev] = nil
+	end
+
+	assignedRoles[roleId] = player
+	player:SetAttribute("Role", roleId)
+	syncRoleFolder()
+	if player.Character then
+		RoleService.UpdateCharacterBillboard(player, player.Character)
+	end
+	return true
+end
+
+function RoleService.UpdateCharacterBillboard(player: Player, char: Model)
+	local head = char:FindFirstChild("Head") or char:WaitForChild("Head", 5)
+	if not head or not head:IsA("BasePart") then
+		return
+	end
+
+	local existing = head:FindFirstChild("RoleBillboard")
+	if existing then
+		existing:Destroy()
+	end
+
+	local roleId = RoleService.GetPlayerRole(player)
+	local info = if roleId then RoleCatalog.Roles[roleId] else nil
+	local title = if info then info.Title else "Hasič (nepřiřazeno)"
+	local accentColor = if info then info.Color else Color3.fromRGB(160, 165, 175)
+
+	local bb = Instance.new("BillboardGui")
+	bb.Name = "RoleBillboard"
+	bb.Adornee = head
+	bb.Size = UDim2.fromOffset(220, 38)
+	bb.StudsOffset = Vector3.new(0, 2.8, 0)
+	bb.MaxDistance = 80
+	bb.AlwaysOnTop = false
+	bb.Parent = head
+
+	local bg = Instance.new("Frame")
+	bg.Size = UDim2.fromScale(1, 1)
+	bg.BackgroundColor3 = Color3.fromRGB(20, 23, 28)
+	bg.BackgroundTransparency = 0.2
+	bg.BorderSizePixel = 0
+	bg.Parent = bb
+
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, 8)
+	corner.Parent = bg
+
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = accentColor
+	stroke.Thickness = 2
+	stroke.Parent = bg
+
+	local label = Instance.new("TextLabel")
+	label.Size = UDim2.new(1, -12, 1, -6)
+	label.Position = UDim2.fromOffset(6, 3)
+	label.BackgroundTransparency = 1
+	label.Font = Enum.Font.GothamBold
+	label.Text = title
+	label.TextColor3 = Color3.fromRGB(245, 247, 250)
+	label.TextScaled = true
+	label.Parent = bg
+end
+
+-- Každá role smí vykonávat všechny úkoly (role slouží jen pro přehlednost v družstvu)
+function RoleService.CanPerform(_player: Player, _domain: string): boolean
+	return true
+end
+
+function RoleService.Init()
+	syncRoleFolder()
+
+	Remotes.Get("SelectRole").OnServerEvent:Connect(function(player, roleId)
+		if typeof(roleId) ~= "string" then
+			return
+		end
+		RoleService.AssignRole(player, roleId :: Types.RoleId)
+	end)
+
+	local function onPlayerAdded(player: Player)
+		player.CharacterAdded:Connect(function(char)
+			task.defer(RoleService.UpdateCharacterBillboard, player, char)
+		end)
+		player.CharacterAppearanceLoaded:Connect(function(char)
+			RoleService.UpdateCharacterBillboard(player, char)
+		end)
+		if player.Character then
+			RoleService.UpdateCharacterBillboard(player, player.Character)
+		end
+
+		if not RoleService.GetPlayerRole(player) then
+			-- Automaticky přidělíme první volnou roli
+			for _, roleId in ipairs(RoleCatalog.Order) do
+				if not assignedRoles[roleId] then
+					RoleService.AssignRole(player, roleId)
+					break
+				end
+			end
+		end
+	end
+
+	for _, existingPlayer in ipairs(Players:GetPlayers()) do
+		task.spawn(onPlayerAdded, existingPlayer)
+	end
+	Players.PlayerAdded:Connect(onPlayerAdded)
+
+	Players.PlayerRemoving:Connect(function(player)
+		local prev = RoleService.GetPlayerRole(player)
+		if prev and assignedRoles[prev] == player then
+			assignedRoles[prev] = nil
+			syncRoleFolder()
+		end
+	end)
+end
+
+return RoleService
+]]></string>
+          </Properties>
+        </Item>
+      </Item>
+      <Item class="Folder" referent="16">
+        <Properties>
+          <string name="Name">Simulation</string>
+        </Properties>
+        <Item class="ModuleScript" referent="17">
+          <Properties>
+            <string name="Name">FireService</string>
+            <string name="Source"><![CDATA[--!strict
+-- Kompartmentální simulace požáru, teplot, kouře a termálního návratu (EV/LPG)
+
+local Workspace = game:GetService("Workspace")
+local RunService = game:GetService("RunService")
+local CollectionService = game:GetService("CollectionService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("Config"))
+local Types = require(Shared:WaitForChild("Types"))
+
+local Core = script.Parent.Parent:WaitForChild("Core")
+local InstructorService = require(Core:WaitForChild("InstructorService"))
+
+local FireService = {}
+
+local function setFireVisuals(part: BasePart, active: boolean, heat: number)
+	local fire = part:FindFirstChildOfClass("Fire")
+	if fire then
+		fire.Enabled = active
+		fire.Size = math.clamp(heat / 55, 3, 16)
+	end
+	local smoke = part:FindFirstChildOfClass("Smoke")
+	if smoke then
+		smoke.Enabled = active or heat > 110
+	end
+	local light = part:FindFirstChildOfClass("PointLight")
+	if light then
+		light.Enabled = active
+	end
+end
+
+-- Aplikace vody z proudnice na konkrétní zasažený objekt (voláno z NozzleServerService)
+function FireService.ApplyWaterToPart(
+	hitPart: BasePart,
+	pattern: Types.NozzlePattern,
+	flowLpm: number,
+	dt: number,
+	shooter: Player
+)
+	local coolCfg = Config.Fire.COOLING[pattern]
+	if not coolCfg or flowLpm <= 0 then
+		return
+	end
+	local flowScale = flowLpm / Config.Water.DEFAULT_FLOW
+
+	-- 1. Chlazení překážky / povrchu (kapota, dveře, vrata)
+	local surfTemp = hitPart:GetAttribute("SurfaceTemp")
+	if typeof(surfTemp) == "number" then
+		local nextSurf = math.max(Config.Fire.TEMP_AMBIENT, surfTemp - coolCfg.HeatReduction * flowScale * dt)
+		hitPart:SetAttribute("SurfaceTemp", nextSurf)
+	end
+
+	-- 2. Chlazení kompartmentu (stropní kouřová vrstva v garáži)
+	if CollectionService:HasTag(hitPart, "CompartmentZone") then
+		local gasTemp = (hitPart:GetAttribute("CeilingGasTemp") or Config.Fire.TEMP_AMBIENT) :: number
+		if pattern == Config.NozzlePatterns.COMPACT and gasTemp > 300 then
+			-- Dlouhý kompaktní proud do horké stropní vrstvy vyvolá opaření parou
+			InstructorService.TriggerRule("STEAM_SCALD", shooter)
+		end
+		local nextGas = math.max(Config.Fire.TEMP_AMBIENT, gasTemp - coolCfg.GasCooling * flowScale * dt)
+		hitPart:SetAttribute("CeilingGasTemp", nextGas)
+		return
+	end
+
+	-- 3. Přímý zásah ohniska FireNode
+	if not CollectionService:HasTag(hitPart, "FireNode") then
+		return
+	end
+
+	local heat = (hitPart:GetAttribute("Heat") or Config.Fire.TEMP_AMBIENT) :: number
+	local fuel = (hitPart:GetAttribute("Fuel") or 0) :: number
+	local fuelClass = (hitPart:GetAttribute("FuelClass") or "Solid") :: Types.FuelClass
+
+	-- Speciální nebezpečí: vzkypění horkého kapalného paliva kompaktním proudem
+	if fuelClass == "Liquid" and pattern == Config.NozzlePatterns.COMPACT and heat > Config.Fire.TEMP_BOIL_EXPLOSION then
+		InstructorService.TriggerRule("LIQUID_BOILOVER", shooter)
+		hitPart:SetAttribute("Heat", math.min(900, heat + 120 * dt))
+		local exp = Instance.new("Explosion")
+		exp.Position = hitPart.Position
+		exp.BlastRadius = 5
+		exp.BlastPressure = 0
+		exp.Parent = Workspace
+		return
+	end
+
+	-- EV připojené k nabíječce -> riziko úrazu elektrickým proudem
+	local car = hitPart:FindFirstAncestor("ScenarioCar")
+	if car and car:GetAttribute("DriveType") == "EV" and car:GetAttribute("EvPluggedIn") == true then
+		InstructorService.TriggerRule("EV_CHARGING_SHOCK", shooter)
+		local hum = shooter.Character and shooter.Character:FindFirstChildOfClass("Humanoid")
+		if hum then
+			hum:TakeDamage(15 * dt)
+		end
+	end
+
+	local nextHeat = math.max(Config.Fire.TEMP_AMBIENT, heat - coolCfg.HeatReduction * flowScale * dt)
+	local nextFuel = math.max(0.0, fuel - coolCfg.FuelReduction * flowScale * dt)
+
+	-- Plyn unikající z LPG/CNG nelze sfouknout, dokud není zavřený multiventil
+	if fuelClass == "GasLeak" and car and car:GetAttribute("GasValveClosed") ~= true then
+		nextFuel = math.max(25.0, nextFuel)
+	end
+
+	hitPart:SetAttribute("Heat", nextHeat)
+	hitPart:SetAttribute("SurfaceTemp", nextHeat)
+	hitPart:SetAttribute("Fuel", nextFuel)
+
+	local isActive = nextHeat > Config.Fire.TEMP_IGNITION and nextFuel > 2.0
+	hitPart:SetAttribute("Active", isActive)
+	setFireVisuals(hitPart, isActive, nextHeat)
+end
+
+function FireService.Init()
+	local accum = 0.0
+	RunService.Heartbeat:Connect(function(dt)
+		accum += dt
+		if accum < 0.5 then
+			return
+		end
+		local stepDt = accum
+		accum = 0.0
+
+		for _, inst in ipairs(CollectionService:GetTagged("FireNode")) do
+			if not inst:IsA("BasePart") then
+				continue
+			end
+			local heat = (inst:GetAttribute("Heat") or Config.Fire.TEMP_AMBIENT) :: number
+			local fuel = (inst:GetAttribute("Fuel") or 0) :: number
+			local fuelClass = (inst:GetAttribute("FuelClass") or "Solid") :: Types.FuelClass
+			local active = inst:GetAttribute("Active") == true
+
+			if active and fuel > 0 then
+				-- Přirozené hoření udržuje vysokou teplotu
+				heat = heat + (640.0 - heat) * 0.08 * stepDt
+			elseif fuelClass == "BatteryHV" and heat > Config.Fire.TEMP_EV_SAFE then
+				-- Thermal runaway EV baterie, pokud není pod 60 °C
+				heat = math.min(720.0, heat + 18.0 * stepDt)
+				if heat > Config.Fire.TEMP_IGNITION then
+					active = true
+					InstructorService.TriggerRule("EV_THERMAL_RUNAWAY")
+				end
+			elseif fuel <= 0 then
+				heat = math.max(Config.Fire.TEMP_AMBIENT, heat - 10.0 * stepDt)
+			end
+
+			inst:SetAttribute("Heat", heat)
+			inst:SetAttribute("SurfaceTemp", heat)
+			inst:SetAttribute("Active", active)
+			setFireVisuals(inst, active, heat)
+		end
+
+		-- Aktualizace kompartmentů (garáž)
+		for _, zone in ipairs(CollectionService:GetTagged("CompartmentZone")) do
+			if zone:IsA("BasePart") then
+				local activeFires = 0
+				for _, f in ipairs(CollectionService:GetTagged("FireNode")) do
+					if f:IsA("BasePart") and f:IsDescendantOf(zone.Parent :: Instance) and f:GetAttribute("Active") == true then
+						activeFires += 1
+					end
+				end
+				if activeFires > 0 then
+					local gasTemp = (zone:GetAttribute("CeilingGasTemp") or 200) :: number
+					local smoke = (zone:GetAttribute("SmokeDensity") or 0.5) :: number
+					zone:SetAttribute("CeilingGasTemp", math.min(580, gasTemp + 8 * stepDt))
+					zone:SetAttribute("SmokeDensity", math.min(1.0, smoke + 0.04 * stepDt))
+				end
+			end
+		end
+	end)
+end
+
+return FireService
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="18">
+          <Properties>
+            <string name="Name">HazardService</string>
+            <string name="Source"><![CDATA[--!strict
+-- Správa nebezpečí na místě zásahu: IDP/SCBA, sálavé teplo, LPG/EV, backdraft v garáži a AI provoz
+
+local Workspace = game:GetService("Workspace")
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local CollectionService = game:GetService("CollectionService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("Config"))
+local Remotes = require(Shared:WaitForChild("Net"):WaitForChild("Remotes"))
+
+local Core = script.Parent.Parent:WaitForChild("Core")
+local InstructorService = require(Core:WaitForChild("InstructorService"))
+
+local NozzleServerService = require(script.Parent:WaitForChild("NozzleServerService"))
+
+local HazardService = {}
+
+local function anyShieldNear(pos: Vector3): boolean
+	for _, p in ipairs(Players:GetPlayers()) do
+		if NozzleServerService.IsPlayerProvidingShield(p) then
+			local hrp = p.Character and p.Character.PrimaryPart
+			if hrp and (hrp.Position - pos).Magnitude <= 5.0 then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+local function bindScenarioPrompts()
+	-- Kapoty / dveře / okna (Halligan)
+	for _, part in ipairs(CollectionService:GetTagged("BreachablePart")) do
+		local prompt = part:FindFirstChildOfClass("ProximityPrompt")
+		if prompt and not prompt:GetAttribute("Bound") then
+			prompt:SetAttribute("Bound", true)
+			prompt.Triggered:Connect(function(player)
+				if part:GetAttribute("IsOpen") == true then
+					return
+				end
+				part:SetAttribute("IsOpen", true)
+				if part:IsA("BasePart") then
+					part.CFrame = part.CFrame * CFrame.new(0, 1.8, 0.8) * CFrame.Angles(math.rad(65), 0, 0)
+					part.CanCollide = false
+				end
+				prompt.Enabled = false
+				InstructorService.LogEvent(string.format("%s otevřel překážku: %s.", player.Name, part.Name))
+			end)
+		end
+	end
+
+	-- Odváděcí otvor garáže (VentOpening)
+	for _, vent in ipairs(CollectionService:GetTagged("VentOpening")) do
+		local prompt = vent:FindFirstChildOfClass("ProximityPrompt")
+		if prompt and not prompt:GetAttribute("Bound") then
+			prompt:SetAttribute("Bound", true)
+			prompt.Triggered:Connect(function(player)
+				if vent:GetAttribute("IsOpen") == true then
+					return
+				end
+				vent:SetAttribute("IsOpen", true)
+				if vent:IsA("BasePart") then
+					vent.Transparency = 0.88
+					vent.CanCollide = false
+				end
+				prompt.Enabled = false
+				InstructorService.LogEvent("Vytvořen odváděcí otvor pro PPV (okno/průchod).")
+			end)
+		end
+	end
+
+	-- Garážová vrata (kontrola osy stání + backdraft)
+	for _, door in ipairs(CollectionService:GetTagged("GarageDoor")) do
+		local prompt = door:FindFirstChildOfClass("ProximityPrompt")
+		if prompt and not prompt:GetAttribute("Bound") then
+			prompt:SetAttribute("Bound", true)
+			prompt.Triggered:Connect(function(player)
+				if door:GetAttribute("IsOpen") == true then
+					return
+				end
+				if door:IsA("BasePart") and player.Character and player.Character.PrimaryPart then
+					local rel = door.CFrame:PointToObjectSpace(player.Character.PrimaryPart.Position)
+					local surfTemp = (door:GetAttribute("SurfaceTemp") or 22) :: number
+					if math.abs(rel.X) < 3.5 and surfTemp > 140 then
+						InstructorService.TriggerRule("GARAGE_DOOR_AXIS", player)
+						local hum = player.Character:FindFirstChildOfClass("Humanoid")
+						if hum then
+							hum:TakeDamage(22)
+						end
+					end
+					door:SetAttribute("IsOpen", true)
+					door.CFrame = door.CFrame * CFrame.new(0, 5.8, 0)
+					door.CanCollide = false
+					prompt.Enabled = false
+					InstructorService.LogEvent("Garážová vrata otevřena.")
+				end
+			end)
+		end
+	end
+
+	-- Multiventil LPG
+	for _, valve in ipairs(CollectionService:GetTagged("LpgValve")) do
+		local prompt = valve:FindFirstChildOfClass("ProximityPrompt")
+		if prompt and not prompt:GetAttribute("Bound") then
+			prompt:SetAttribute("Bound", true)
+			prompt.Triggered:Connect(function(player)
+				local car = valve:FindFirstAncestor("ScenarioCar")
+				if not car or not valve:IsA("BasePart") then
+					return
+				end
+				local temp = (valve:GetAttribute("SurfaceTemp") or 22) :: number
+				if temp > 100 and not anyShieldNear(valve.Position) then
+					InstructorService.TriggerRule("LPG_NO_SHIELD", player)
+					local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+					if hum then
+						hum:TakeDamage(25)
+					end
+				end
+				car:SetAttribute("GasValveClosed", true)
+				prompt.Enabled = false
+				InstructorService.LogEvent("Multiventil LPG uzavřen.")
+			end)
+		end
+	end
+
+	-- EV bezpečnostní body
+	for _, evPt in ipairs(CollectionService:GetTagged("EvSafetyPoint")) do
+		local prompt = evPt:FindFirstChildOfClass("ProximityPrompt")
+		if prompt and not prompt:GetAttribute("Bound") then
+			prompt:SetAttribute("Bound", true)
+			prompt.Triggered:Connect(function()
+				local car = evPt:FindFirstAncestor("ScenarioCar")
+				if not car then
+					return
+				end
+				local kind = evPt:GetAttribute("PointKind")
+				if kind == "ChargingPlug" then
+					car:SetAttribute("EvPluggedIn", false)
+					local cable = evPt:FindFirstChild("ChargingCable")
+					if cable and cable:IsA("Beam") then
+						cable.Enabled = false
+					end
+					InstructorService.LogEvent("Nabíjecí kabel EV odpojen od sítě.")
+				elseif kind == "HvDisconnect" then
+					car:SetAttribute("EvHvDisabled", true)
+					InstructorService.LogEvent("HV okruh EV deaktivován.")
+				end
+				prompt.Enabled = false
+			end)
+		end
+	end
+
+	-- Záchrana figuríny z garáže
+	for _, vic in ipairs(CollectionService:GetTagged("RescueVictim")) do
+		local prompt = vic:FindFirstChildOfClass("ProximityPrompt")
+		if prompt and not prompt:GetAttribute("Bound") then
+			prompt:SetAttribute("Bound", true)
+			prompt.Triggered:Connect(function(player)
+				vic:SetAttribute("Rescued", true)
+				if vic:IsA("BasePart") then
+					vic.Transparency = 0.7
+				end
+				prompt.Enabled = false
+				InstructorService.LogEvent(string.format("%s zachránil ohroženou osobu z garáže.", player.Name))
+			end)
+		end
+	end
+end
+
+function HazardService.Init()
+	local accum = 0.0
+	local trafficTimer = 0.0
+
+	RunService.Heartbeat:Connect(function(dt)
+		accum += dt
+		trafficTimer += dt
+
+		if trafficTimer >= Config.Tactics.TRAFFIC_INTERVAL then
+			trafficTimer = 0.0
+			-- Zkontrolujeme, zda je silniční scéna a zda jsou postaveny kužely
+			local active = Workspace:FindFirstChild("ActiveScenario")
+			if active and active:FindFirstChild("RoadSurface") then
+				local cones = #CollectionService:GetTagged("SafetyPerimeter")
+				if cones < Config.Tactics.CONE_MIN_COUNT then
+					-- Pokud některý hráč stojí na vozovce, upozorníme na provoz
+					for _, p in ipairs(Players:GetPlayers()) do
+						local hrp = p.Character and p.Character.PrimaryPart
+						if hrp and math.abs(hrp.Position.X) < 13 then
+							InstructorService.TriggerRule("NO_PERIMETER_CONES", p)
+						end
+					end
+				end
+			end
+		end
+
+		if accum < 0.5 then
+			return
+		end
+		local stepDt = accum
+		accum = 0.0
+
+		bindScenarioPrompts()
+
+		-- Kontrola hráčů: IDP/kouř a sálavé teplo
+		for _, player in ipairs(Players:GetPlayers()) do
+			local char = player.Character
+			local hum = char and char:FindFirstChildOfClass("Humanoid")
+			local hrp = char and char.PrimaryPart
+			if not hum or not hrp or hum.Health <= 0 then
+				continue
+			end
+
+			local hasScba = player:GetAttribute("HasSCBA") == true
+			local airBar = (player:GetAttribute("ScbaAirBar") or 0) :: number
+
+			-- 1. Spotřeba vzduchu v IDP
+			if hasScba and airBar > 0 then
+				local drain = if hum.MoveDirection.Magnitude > 0.1
+					then Config.SCBA.WORK_DRAIN_PER_SEC
+					else Config.SCBA.BASE_DRAIN_PER_SEC
+				airBar = math.max(0, airBar - drain * stepDt)
+				player:SetAttribute("ScbaAirBar", airBar)
+				if airBar <= Config.SCBA.WARN_PRESSURE_BAR then
+					InstructorService.TriggerRule("SCBA_LOW_AIR", player)
+				end
+			end
+
+			-- 2. Vystavení kouři v garáži
+			for _, zone in ipairs(CollectionService:GetTagged("CompartmentZone")) do
+				if zone:IsA("BasePart") then
+					local smoke = (zone:GetAttribute("SmokeDensity") or 0) :: number
+					local inZone = math.abs(hrp.Position.X - zone.Position.X) < zone.Size.X / 2
+						and math.abs(hrp.Position.Z - zone.Position.Z) < zone.Size.Z / 2
+					if inZone and smoke > 0.35 then
+						if not hasScba or airBar <= 0 then
+							hum:TakeDamage(Config.SCBA.SMOKE_DAMAGE_PER_SEC * stepDt)
+							InstructorService.TriggerRule("SMOKE_NO_SCBA", player)
+						end
+					end
+				end
+			end
+
+			-- 3. Sálavé teplo od aktivních ohnisek (s redukcí při vodní cloně 120°)
+			local shielded = anyShieldNear(hrp.Position)
+			for _, node in ipairs(CollectionService:GetTagged("FireNode")) do
+				if node:IsA("BasePart") and node:GetAttribute("Active") == true then
+					local d = (hrp.Position - node.Position).Magnitude
+					if d < Config.Fire.RADIANT_DANGER_DIST then
+						local dmg = (Config.Fire.RADIANT_DANGER_DIST - d) * 2.2 * stepDt
+						if shielded then
+							dmg = dmg * Config.Fire.RADIANT_SHIELD_FACTOR
+						end
+						if dmg > 0.4 then
+							hum:TakeDamage(dmg)
+						end
+					end
+				end
+			end
+		end
+	end)
+end
+
+return HazardService
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="19">
+          <Properties>
+            <string name="Name">HoseService</string>
+            <string name="Source"><![CDATA[--!strict
+-- Správa vodních portů (WaterSocket), rozdělovačů a Walk-and-Lay hadic
+
+local Workspace = game:GetService("Workspace")
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local CollectionService = game:GetService("CollectionService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("Config"))
+local Types = require(Shared:WaitForChild("Types"))
+local Remotes = require(Shared:WaitForChild("Net"):WaitForChild("Remotes"))
+
+local Core = script.Parent.Parent:WaitForChild("Core")
+local InstructorService = require(Core:WaitForChild("InstructorService"))
+
+local HoseService = {}
+
+local sockets: { [string]: BasePart } = {}
+local hoses: { [string]: Types.HoseRecord } = {}
+local carryingByPlayer: { [Player]: string } = {} -- HoseId nesené hasičem
+local nextId = 0
+
+local function allocId(prefix: string): string
+	nextId += 1
+	return string.format("%s_%d", prefix, nextId)
+end
+
+local function refreshSockets()
+	table.clear(sockets)
+	for _, inst in ipairs(CollectionService:GetTagged("WaterSocket")) do
+		if inst:IsA("BasePart") then
+			local id = inst:GetAttribute("SocketId")
+			if typeof(id) == "string" and id ~= "" then
+				sockets[id] = inst
+			end
+		end
+	end
+end
+
+function HoseService.GetSocketSnapshots(): { [string]: Types.SocketState }
+	local out: { [string]: Types.SocketState } = {}
+	for id, part in pairs(sockets) do
+		if part.Parent then
+			out[id] = {
+				SocketId = id,
+				SocketKind = (part:GetAttribute("SocketKind") or "C_Out") :: Types.SocketKind,
+				ParentEquipmentId = (part:GetAttribute("ParentEquipmentId") or "") :: string,
+				ValveOpen = part:GetAttribute("ValveOpen") == true,
+				ConnectedHoseId = (part:GetAttribute("ConnectedHoseId") or "") :: string,
+				HasNozzle = part:GetAttribute("HasNozzle") == true,
+				WorldPosition = part.Position,
+			}
+		end
+	end
+	return out
+end
+
+function HoseService.GetHoses(): { [string]: Types.HoseRecord }
+	return hoses
+end
+
+function HoseService.BroadcastHoses()
+	local list = {}
+	for _, h in pairs(hoses) do
+		table.insert(list, h)
+	end
+	Remotes.Get("HoseSync"):FireAllClients(list)
+end
+
+local function createSocketPart(
+	name: string,
+	cframe: CFrame,
+	parent: Instance,
+	socketId: string,
+	socketKind: Types.SocketKind,
+	parentEquipId: string,
+	valveOpen: boolean
+): Part
+	local p = Instance.new("Part")
+	p.Name = name
+	p.Size = Vector3.new(0.75, 0.75, 0.75)
+	p.CFrame = cframe
+	p.Color = if socketKind == "B_Out" or socketKind == "B_In"
+		then Color3.fromRGB(190, 190, 200)
+		else Color3.fromRGB(230, 190, 60)
+	p.Material = Enum.Material.Metal
+	p.Anchored = true
+	p.CanCollide = false
+	p.Parent = parent
+
+	CollectionService:AddTag(p, "WaterSocket")
+	p:SetAttribute("SocketId", socketId)
+	p:SetAttribute("SocketKind", socketKind)
+	p:SetAttribute("ParentEquipmentId", parentEquipId)
+	p:SetAttribute("ValveOpen", valveOpen)
+	p:SetAttribute("ConnectedHoseId", "")
+	p:SetAttribute("HasNozzle", false)
+
+	local att = Instance.new("Attachment")
+	att.Name = "SocketAttach"
+	att.Parent = p
+
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.ActionText = "Připojit / Ventil"
+	prompt.ObjectText = socketId
+	prompt.HoldDuration = 0.2
+	prompt.MaxActivationDistance = 8
+	prompt.RequiresLineOfSight = false
+	prompt.Parent = p
+
+	sockets[socketId] = p
+	return p
+end
+
+-- Položení rozdělovače, PPV nebo kuželu na zem
+local function handlePlaceEquipment(player: Player, equipKind: string, targetCFrame: CFrame)
+	local char = player.Character
+	if not char or not char.PrimaryPart then
+		return
+	end
+	if (char.PrimaryPart.Position - targetCFrame.Position).Magnitude > 18 then
+		return
+	end
+
+	local active = Workspace:FindFirstChild("ActiveScenario") or Workspace
+
+	if equipKind == "Rozdelovac" then
+		local distId = allocId("Distributor")
+		local model = Instance.new("Model")
+		model.Name = "PlacedDistributor"
+		model:SetAttribute("EquipmentId", distId)
+
+		local baseCF = CFrame.new(targetCFrame.Position.X, 0.35, targetCFrame.Position.Z)
+			* (targetCFrame - targetCFrame.Position)
+
+		local base = Instance.new("Part")
+		base.Name = "Base"
+		base.Size = Vector3.new(1.9, 0.55, 1.9)
+		base.CFrame = baseCF
+		base.Color = Color3.fromRGB(195, 28, 28)
+		base.Material = Enum.Material.Metal
+		base.Anchored = true
+		base.Parent = model
+		model.PrimaryPart = base
+
+		-- Madlo rozdělovače + 3 ventilová kola
+		local handle = Instance.new("Part")
+		handle.Name = "CarryHandle"
+		handle.Size = Vector3.new(1.1, 0.14, 0.2)
+		handle.CFrame = baseCF * CFrame.new(0, 0.55, 0)
+		handle.Color = Color3.fromRGB(35, 38, 42)
+		handle.Material = Enum.Material.Metal
+		handle.Anchored = true
+		handle.CanCollide = false
+		handle.Parent = model
+
+		for _, vx in ipairs({ -0.65, 0, 0.65 }) do
+			local wheel = Instance.new("Part")
+			wheel.Name = "ValveWheel"
+			wheel.Shape = Enum.PartType.Cylinder
+			wheel.Size = Vector3.new(0.14, 0.48, 0.48)
+			wheel.CFrame = baseCF * CFrame.new(vx, 0.42, -0.55) * CFrame.Angles(0, 0, math.rad(90))
+			wheel.Color = Color3.fromRGB(220, 40, 40)
+			wheel.Material = Enum.Material.SmoothPlastic
+			wheel.Anchored = true
+			wheel.CanCollide = false
+			wheel.Parent = model
+		end
+
+		createSocketPart("InletB", baseCF * CFrame.new(0, 0, 1.05), model, distId .. "_IN", "B_In", distId, true)
+		createSocketPart("OutletL", baseCF * CFrame.new(-0.95, 0, -0.95), model, distId .. "_L", "C_Out", distId, false)
+		createSocketPart("OutletM", baseCF * CFrame.new(0, 0, -1.15), model, distId .. "_M", "B_Out", distId, false)
+		createSocketPart("OutletR", baseCF * CFrame.new(0.95, 0, -0.95), model, distId .. "_R", "C_Out", distId, false)
+
+		model.Parent = active
+		local tool = char:FindFirstChild("Rozdelovac")
+		if tool then
+			tool:Destroy()
+		end
+		InstructorService.LogEvent("Rozdělovač položen na místě zásahu.")
+	elseif equipKind == "Kuzel" then
+		local coneModel = Instance.new("Model")
+		coneModel.Name = "DeployedCone"
+		local pos = Vector3.new(targetCFrame.Position.X, 0, targetCFrame.Position.Z)
+
+		local function addConePart(name: string, size: Vector3, yOff: number, color: Color3, mat: Enum.Material, isCyl: boolean)
+			local p = Instance.new("Part")
+			p.Name = name
+			p.Size = size
+			p.CFrame = CFrame.new(pos + Vector3.new(0, yOff, 0))
+				* (if isCyl then CFrame.Angles(0, 0, math.rad(90)) else CFrame.identity)
+			if isCyl then
+				p.Shape = Enum.PartType.Cylinder
+			end
+			p.Color = color
+			p.Material = mat
+			p.Anchored = true
+			p.CanCollide = (name == "ConeBase")
+			p.Parent = coneModel
+			return p
+		end
+
+		-- Černá gumová základna + stupňovaný oranžový kužel s bílými reflexními pruhy
+		local base = addConePart("ConeBase", Vector3.new(1.35, 0.16, 1.35), 0.08, Color3.fromRGB(26, 26, 28), Enum.Material.Rubber, false)
+		coneModel.PrimaryPart = base
+		local orange = Color3.fromRGB(255, 98, 15)
+		local whiteRefl = Color3.fromRGB(245, 248, 255)
+		addConePart("ConeTier1", Vector3.new(0.42, 1.05, 1.05), 0.37, orange, Enum.Material.SmoothPlastic, true)
+		addConePart("ConeStripe1", Vector3.new(0.28, 0.88, 0.88), 0.72, whiteRefl, Enum.Material.Neon, true)
+		addConePart("ConeTier2", Vector3.new(0.32, 0.74, 0.74), 1.02, orange, Enum.Material.SmoothPlastic, true)
+		addConePart("ConeStripe2", Vector3.new(0.26, 0.58, 0.58), 1.31, whiteRefl, Enum.Material.Neon, true)
+		addConePart("ConeTip", Vector3.new(0.34, 0.38, 0.38), 1.61, orange, Enum.Material.SmoothPlastic, true)
+
+		coneModel.Parent = active
+		CollectionService:AddTag(coneModel, "SafetyPerimeter")
+	elseif equipKind == "PPV" then
+		local existingPpv = active:FindFirstChild("PlacedPPV")
+		if existingPpv then
+			existingPpv:Destroy()
+		end
+		local ppv = Instance.new("Model")
+		ppv.Name = "PlacedPPV"
+		ppv:SetAttribute("FanRunning", false)
+
+		local fanCF = CFrame.new(targetCFrame.Position.X, 1.25, targetCFrame.Position.Z)
+			* (targetCFrame - targetCFrame.Position)
+
+		local fanBody = Instance.new("Part")
+		fanBody.Name = "FanBody"
+		fanBody.Shape = Enum.PartType.Cylinder
+		fanBody.Size = Vector3.new(1.2, 2.3, 2.3)
+		fanBody.CFrame = fanCF * CFrame.Angles(0, math.rad(90), 0)
+		fanBody.Color = Color3.fromRGB(235, 180, 25)
+		fanBody.Material = Enum.Material.Metal
+		fanBody.Anchored = true
+		fanBody.Parent = ppv
+		ppv.PrimaryPart = fanBody
+
+		-- Ochranný rám + střed rotoru
+		local frameBase = Instance.new("Part")
+		frameBase.Name = "RollCageBase"
+		frameBase.Size = Vector3.new(2.5, 0.18, 1.7)
+		frameBase.CFrame = fanCF * CFrame.new(0, -1.16, 0)
+		frameBase.Color = Color3.fromRGB(32, 34, 38)
+		frameBase.Material = Enum.Material.Metal
+		frameBase.Anchored = true
+		frameBase.Parent = ppv
+
+		local hub = Instance.new("Part")
+		hub.Name = "FanHub"
+		hub.Shape = Enum.PartType.Cylinder
+		hub.Size = Vector3.new(1.26, 0.7, 0.7)
+		hub.CFrame = fanCF * CFrame.Angles(0, math.rad(90), 0)
+		hub.Color = Color3.fromRGB(35, 38, 44)
+		hub.Material = Enum.Material.Metal
+		hub.Anchored = true
+		hub.CanCollide = false
+		hub.Parent = ppv
+
+		local prompt = Instance.new("ProximityPrompt")
+		prompt.ActionText = "Zapnout / vypnout PPV ventilátor"
+		prompt.ObjectText = "Přetlaková ventilace"
+		prompt.HoldDuration = 0.2
+		prompt.MaxActivationDistance = 8
+		prompt.Parent = fanBody
+
+		ppv.Parent = active
+		local tool = char:FindFirstChild("PPV")
+		if tool then
+			tool:Destroy()
+		end
+	end
+end
+
+-- Univerzální akce na WaterSocket (připojení hadice, přepnutí ventilu, napojení proudnice)
+local function handleSocketAction(player: Player, socketId: string, action: string)
+	local socket = sockets[socketId]
+	local char = player.Character
+	if not socket or not char or not char.PrimaryPart then
+		return
+	end
+	if (char.PrimaryPart.Position - socket.Position).Magnitude > 11 then
+		return
+	end
+
+	local kind = socket:GetAttribute("SocketKind") :: string
+	local connectedHoseId = (socket:GetAttribute("ConnectedHoseId") or "") :: string
+
+	if action == "ToggleValve" then
+		local cur = socket:GetAttribute("ValveOpen") == true
+		socket:SetAttribute("ValveOpen", not cur)
+		return
+	end
+
+	if action == "AttachNozzle" then
+		-- Připojení proudnice k volné koncovce C (na zemi nebo na rozdělovači)
+		local nozzle = char:FindFirstChild("Proudnice") or player.Backpack:FindFirstChild("Proudnice")
+		if nozzle and nozzle:IsA("Tool") and (kind == "C_Out" or kind == "C_In") then
+			nozzle:SetAttribute("AttachedSocketId", socketId)
+			socket:SetAttribute("HasNozzle", true)
+			if nozzle.Parent ~= char then
+				nozzle.Parent = char
+			end
+			InstructorService.LogEvent("Proudnice C připojena k vedení.")
+		end
+		return
+	end
+
+	if action == "AttachHose" then
+		local carriedId = carryingByPlayer[player]
+		if carriedId and hoses[carriedId] then
+			-- Dokončujeme tažení hadice do cílového portu
+			local hose = hoses[carriedId]
+			local valid = (hose.HoseType == "B" and kind == "B_In")
+				or (hose.HoseType == "C" and (kind == "C_In" or kind == "C_Out"))
+			if not valid or connectedHoseId ~= "" then
+				return
+			end
+
+			table.insert(hose.ControlPoints, socket.Position)
+			hose.EndSocketId = socketId
+			hose.CarrierUserId = nil
+			carryingByPlayer[player] = nil
+			socket:SetAttribute("ConnectedHoseId", hose.Id)
+			HoseService.BroadcastHoses()
+			return
+		end
+
+		-- Začínáme tahat novou hadici z výtoku
+		if connectedHoseId ~= "" then
+			return
+		end
+		local toolB = char:FindFirstChild("HadiceB")
+		local toolC = char:FindFirstChild("HadiceC")
+
+		if toolB and kind == "B_Out" then
+			local hid = allocId("HoseB")
+			hoses[hid] = {
+				Id = hid,
+				HoseType = "B",
+				StartSocketId = socketId,
+				EndSocketId = nil,
+				CarrierUserId = player.UserId,
+				ControlPoints = { socket.Position },
+				MaxLength = Config.Water.HOSE.MAX_LENGTH_B,
+				CurrentLength = 0.0,
+				Pressure = 0.0,
+				Flow = 0.0,
+				Burst = false,
+			}
+			socket:SetAttribute("ConnectedHoseId", hid)
+			carryingByPlayer[player] = hid
+			HoseService.BroadcastHoses()
+		elseif toolC and kind == "C_Out" then
+			local hid = allocId("HoseC")
+			hoses[hid] = {
+				Id = hid,
+				HoseType = "C",
+				StartSocketId = socketId,
+				EndSocketId = nil,
+				CarrierUserId = player.UserId,
+				ControlPoints = { socket.Position },
+				MaxLength = Config.Water.HOSE.MAX_LENGTH_C,
+				CurrentLength = 0.0,
+				Pressure = 0.0,
+				Flow = 0.0,
+				Burst = false,
+			}
+			socket:SetAttribute("ConnectedHoseId", hid)
+			carryingByPlayer[player] = hid
+			HoseService.BroadcastHoses()
+		end
+	end
+end
+
+-- Položení volné koncovky nesené hadice na zem (vytvoří WaterSocket pro proudnici)
+local function handleDropHoseEnd(player: Player, worldPos: Vector3)
+	local carriedId = carryingByPlayer[player]
+	if not carriedId or not hoses[carriedId] then
+		return
+	end
+	local hose = hoses[carriedId]
+	local char = player.Character
+	if not char or not char.PrimaryPart then
+		return
+	end
+
+	local dropPos = Vector3.new(char.PrimaryPart.Position.X, 0.35, char.PrimaryPart.Position.Z)
+	if (worldPos - dropPos).Magnitude < 6 then
+		dropPos = Vector3.new(worldPos.X, 0.35, worldPos.Z)
+	end
+
+	local active = Workspace:FindFirstChild("ActiveScenario") or Workspace
+	local endSocketId = allocId("HOSE_END")
+	local endKind: Types.SocketKind = if hose.HoseType == "B" then "B_Out" else "C_Out"
+	createSocketPart(
+		endSocketId,
+		CFrame.new(dropPos),
+		active,
+		endSocketId,
+		endKind,
+		hose.Id,
+		true
+	)
+
+	table.insert(hose.ControlPoints, dropPos)
+	hose.EndSocketId = endSocketId
+	hose.CarrierUserId = nil
+	carryingByPlayer[player] = nil
+	sockets[endSocketId]:SetAttribute("ConnectedHoseId", hose.Id)
+	HoseService.BroadcastHoses()
+end
+
+function HoseService.Reset()
+	table.clear(hoses)
+	table.clear(carryingByPlayer)
+	refreshSockets()
+	HoseService.BroadcastHoses()
+end
+
+function HoseService.Init()
+	refreshSockets()
+	CollectionService:GetInstanceAddedSignal("WaterSocket"):Connect(refreshSockets)
+	CollectionService:GetInstanceRemovedSignal("WaterSocket"):Connect(refreshSockets)
+
+	Remotes.Get("PlaceEquipment").OnServerEvent:Connect(function(player, kind, cf)
+		if typeof(kind) ~= "string" or typeof(cf) ~= "CFrame" then
+			return
+		end
+		handlePlaceEquipment(player, kind, cf)
+	end)
+
+	Remotes.Get("SocketAction").OnServerEvent:Connect(function(player, socketId, action)
+		if typeof(socketId) ~= "string" or typeof(action) ~= "string" then
+			return
+		end
+		handleSocketAction(player, socketId, action)
+	end)
+
+	Remotes.Get("DropHoseEnd").OnServerEvent:Connect(function(player, pos)
+		if typeof(pos) ~= "Vector3" then
+			return
+		end
+		handleDropHoseEnd(player, pos)
+	end)
+
+	-- Vzorkování trasy tažené hadice (Walk-and-Lay)
+	local accum = 0.0
+	RunService.Heartbeat:Connect(function(dt)
+		accum += dt
+		if accum < 0.15 then
+			return
+		end
+		accum = 0.0
+
+		local dirty = false
+		for player, hoseId in pairs(carryingByPlayer) do
+			local hose = hoses[hoseId]
+			local char = player.Character
+			if not hose or not char or not char.PrimaryPart then
+				carryingByPlayer[player] = nil
+				continue
+			end
+
+			local pos = char.PrimaryPart.Position - Vector3.new(0, 2.5, 0)
+			local pts = hose.ControlPoints
+			local last = pts[#pts]
+			local stepDist = (pos - last).Magnitude
+
+			if stepDist >= Config.Water.HOSE.SAMPLE_INTERVAL then
+				if hose.CurrentLength + stepDist <= hose.MaxLength then
+					table.insert(pts, pos)
+					hose.CurrentLength += stepDist
+					dirty = true
+				end
+			end
+		end
+
+		if dirty then
+			HoseService.BroadcastHoses()
+		end
+	end)
+end
+
+return HoseService
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="20">
+          <Properties>
+            <string name="Name">NozzleServerService</string>
+            <string name="Source"><![CDATA[--!strict
+-- Serverová autorita proudnice: okluzní raycast + kužel, zásah ohně, zpětný ráz a jištění (H2)
+
+local Workspace = game:GetService("Workspace")
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local CollectionService = game:GetService("CollectionService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("Config"))
+local Types = require(Shared:WaitForChild("Types"))
+local Remotes = require(Shared:WaitForChild("Net"):WaitForChild("Remotes"))
+
+local Core = script.Parent.Parent:WaitForChild("Core")
+local InstructorService = require(Core:WaitForChild("InstructorService"))
+
+local FireService = require(script.Parent:WaitForChild("FireService"))
+
+local NozzleServerService = {}
+
+local latestAim: { [Player]: { Origin: Vector3, Dir: Vector3, Time: number } } = {}
+local unbracedTimers: { [Player]: number } = {}
+
+local function getEquippedNozzle(player: Player): Tool?
+	local char = player.Character
+	if not char then
+		return nil
+	end
+	local t = char:FindFirstChild("Proudnice")
+	if t and t:IsA("Tool") then
+		return t
+	end
+	return nil
+end
+
+local function isPartBlocked(part: BasePart): boolean
+	local blockerName = part:GetAttribute("BlockedBy")
+	if typeof(blockerName) == "string" and blockerName ~= "" then
+		local parent = part.Parent
+		if parent then
+			local blocker = parent:FindFirstChild(blockerName)
+			if blocker and blocker:GetAttribute("IsOpen") ~= true then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+function NozzleServerService.IsPlayerProvidingShield(player: Player): boolean
+	local nozzle = getEquippedNozzle(player)
+	if not nozzle then
+		return false
+	end
+	return nozzle:GetAttribute("NozzleOpen") == true
+		and nozzle:GetAttribute("Pattern") == Config.NozzlePatterns.SHIELD
+		and ((nozzle:GetAttribute("EffectiveFlow") or 0) :: number) > 0
+end
+
+function NozzleServerService.Init()
+	Remotes.Get("UpdateNozzleControl").OnServerEvent:Connect(function(player, control, value)
+		local nozzle = getEquippedNozzle(player)
+		if not nozzle then
+			-- Zkusíme i batoh, pokud hráč kliká rychle
+			nozzle = player.Backpack:FindFirstChild("Proudnice") :: Tool?
+		end
+		if not nozzle then
+			return
+		end
+
+		if control == "Open" and typeof(value) == "boolean" then
+			nozzle:SetAttribute("NozzleOpen", value)
+		elseif control == "Flow" and typeof(value) == "number" then
+			for _, allowed in ipairs(Config.Water.FLOW_RATES) do
+				if allowed == value then
+					nozzle:SetAttribute("FlowSetting", value)
+					break
+				end
+			end
+		elseif control == "Pattern" and typeof(value) == "string" then
+			if value == "Compact" or value == "Fog" or value == "Shield" then
+				nozzle:SetAttribute("Pattern", value)
+			end
+		end
+	end)
+
+	Remotes.Get("AimNozzle").OnServerEvent:Connect(function(player, origin, dirUnit)
+		if typeof(origin) ~= "Vector3" or typeof(dirUnit) ~= "Vector3" then
+			return
+		end
+		if dirUnit.Magnitude < 0.01 then
+			return
+		end
+		latestAim[player] = {
+			Origin = origin,
+			Dir = dirUnit.Unit,
+			Time = os.clock(),
+		}
+	end)
+
+	Remotes.Get("SetBraceTarget").OnServerEvent:Connect(function(player, targetUserId)
+		-- Hasič H2/spoluhráč jistí střelce zezadu
+		for _, p in ipairs(Players:GetPlayers()) do
+			local n = getEquippedNozzle(p)
+			if n then
+				if typeof(targetUserId) == "number" and p.UserId == targetUserId then
+					local c1 = player.Character and player.Character.PrimaryPart
+					local c2 = p.Character and p.Character.PrimaryPart
+					if c1 and c2 and (c1.Position - c2.Position).Magnitude <= 6.0 then
+						n:SetAttribute("BracedByUserId", player.UserId)
+					end
+				elseif n:GetAttribute("BracedByUserId") == player.UserId then
+					n:SetAttribute("BracedByUserId", 0)
+				end
+			end
+		end
+	end)
+
+	-- Hlavní smyčka zásahu vodou a zpětného rázu (10 Hz)
+	local accum = 0.0
+	RunService.Heartbeat:Connect(function(dt)
+		accum += dt
+		if accum < 0.1 then
+			return
+		end
+		local stepDt = accum
+		accum = 0.0
+
+		local playerCount = #Players:GetPlayers()
+
+		for _, player in ipairs(Players:GetPlayers()) do
+			local nozzle = getEquippedNozzle(player)
+			if not nozzle then
+				unbracedTimers[player] = 0
+				continue
+			end
+
+			local isOpen = nozzle:GetAttribute("NozzleOpen") == true
+			local flow = (nozzle:GetAttribute("EffectiveFlow") or 0) :: number
+			local pressure = (nozzle:GetAttribute("EffectivePressure") or 0) :: number
+			local pattern = (nozzle:GetAttribute("Pattern") or Config.NozzlePatterns.COMPACT) :: Types.NozzlePattern
+
+			if not isOpen or flow <= 0 then
+				unbracedTimers[player] = 0
+				continue
+			end
+
+			-- 1. Okluzní raycast + objemový kužel na ohniska
+			local aim = latestAim[player]
+			local char = player.Character
+			if aim and char and (os.clock() - aim.Time) < 1.0 then
+				local coolCfg = Config.Fire.COOLING[pattern]
+				local maxDist = coolCfg.Distance
+				local halfAngleRad = math.rad(coolCfg.HalfAngleDeg)
+
+				local rcParams = RaycastParams.new()
+				rcParams.FilterType = Enum.RaycastFilterType.Exclude
+				rcParams.FilterDescendantsInstances = { char }
+
+				local result = Workspace:Raycast(aim.Origin, aim.Dir * maxDist, rcParams)
+				local hitDist = if result then (result.Position - aim.Origin).Magnitude else maxDist
+				Remotes.Get("WaterBeamFeedback"):FireAllClients(player.UserId, hitDist)
+
+				if result and result.Instance and result.Instance:IsA("BasePart") then
+					FireService.ApplyWaterToPart(result.Instance, pattern, flow, stepDt, player)
+				end
+
+				-- Kuželový zásah neblokovaných FireNode a CompartmentZone uvnitř dosahu
+				for _, node in ipairs(CollectionService:GetTagged("FireNode")) do
+					if node:IsA("BasePart") and not isPartBlocked(node) then
+						local toNode = node.Position - aim.Origin
+						local dist = toNode.Magnitude
+						if dist <= hitDist + 2.0 and dist > 0.2 then
+							local ang = math.acos(math.clamp(toNode.Unit:Dot(aim.Dir), -1, 1))
+							if ang <= halfAngleRad then
+								FireService.ApplyWaterToPart(node, pattern, flow, stepDt, player)
+							end
+						end
+					end
+				end
+
+				for _, zone in ipairs(CollectionService:GetTagged("CompartmentZone")) do
+					if zone:IsA("BasePart") and (zone.Position - aim.Origin).Magnitude <= maxDist + 6 then
+						FireService.ApplyWaterToPart(zone, pattern, flow, stepDt, player)
+					end
+				end
+			end
+
+			-- 2. Zpětný ráz na serveru a pád bez jištění (v multiplayeru)
+			local bracedBy = (nozzle:GetAttribute("BracedByUserId") or 0) :: number
+			if flow >= Config.Water.RECOIL.DANGER_FLOW and pressure >= Config.Water.RECOIL.DANGER_PRESSURE then
+				if bracedBy == 0 then
+					InstructorService.TriggerRule("NOZZLE_UNBRACED", player)
+					if playerCount > 1 and pressure >= Config.Water.PRESSURE.DANGER_KNOCKDOWN then
+						unbracedTimers[player] = (unbracedTimers[player] or 0) + stepDt
+						if unbracedTimers[player] >= Config.Water.RECOIL.KNOCKDOWN_DELAY then
+							local hum = char and char:FindFirstChildOfClass("Humanoid")
+							if hum then
+								hum.PlatformStand = true
+								nozzle:SetAttribute("NozzleOpen", false)
+								task.delay(2.5, function()
+									if hum and hum.Parent then
+										hum.PlatformStand = false
+									end
+								end)
+							end
+							unbracedTimers[player] = 0
+						end
+					end
+				else
+					unbracedTimers[player] = 0
+				end
+			else
+				unbracedTimers[player] = 0
+			end
+		end
+	end)
+end
+
+return NozzleServerService
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="21">
+          <Properties>
+            <string name="Name">PumpService</string>
+            <string name="Source"><![CDATA[--!strict
+-- Serverová smyčka hydrauliky (WaterNetworkGraph), kontrola PTO/brzdy a prasknutí hadic
+
+local Workspace = game:GetService("Workspace")
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("Config"))
+local WaterNetworkGraph = require(Shared:WaitForChild("WaterNetworkGraph"))
+local Remotes = require(Shared:WaitForChild("Net"):WaitForChild("Remotes"))
+
+local Core = script.Parent.Parent:WaitForChild("Core")
+local RoleService = require(Core:WaitForChild("RoleService"))
+local InstructorService = require(Core:WaitForChild("InstructorService"))
+
+local HoseService = require(script.Parent:WaitForChild("HoseService"))
+
+local PumpService = {}
+
+local graph = WaterNetworkGraph.new()
+local overpressureTimers: { [string]: number } = {}
+local branchesFolder: Folder
+
+local function ensureBranchesFolder(): Folder
+	local f = ReplicatedStorage:FindFirstChild("WaterBranches")
+	if f and f:IsA("Folder") then
+		return f
+	end
+	local created = Instance.new("Folder")
+	created.Name = "WaterBranches"
+	created.Parent = ReplicatedStorage
+	return created
+end
+
+local function collectNozzles(): ({ [string]: WaterNetworkGraph.NozzleInput }, { [string]: Tool })
+	local inputs: { [string]: WaterNetworkGraph.NozzleInput } = {}
+	local toolsBySocket: { [string]: Tool } = {}
+
+	for _, player in ipairs(Players:GetPlayers()) do
+		local containers: { Instance } = { player.Backpack }
+		if player.Character then
+			table.insert(containers, player.Character)
+		end
+		for _, cont in ipairs(containers) do
+			local nozzle = cont:FindFirstChild("Proudnice")
+			if nozzle and nozzle:IsA("Tool") then
+				local sid = nozzle:GetAttribute("AttachedSocketId")
+				if typeof(sid) == "string" and sid ~= "" then
+					inputs[sid] = {
+						SocketId = sid,
+						Open = nozzle:GetAttribute("NozzleOpen") == true,
+						FlowSetting = (nozzle:GetAttribute("FlowSetting") or Config.Water.DEFAULT_FLOW) :: number,
+						Pattern = (nozzle:GetAttribute("Pattern") or Config.NozzlePatterns.COMPACT) :: any,
+					}
+					toolsBySocket[sid] = nozzle
+				end
+			end
+		end
+	end
+
+	return inputs, toolsBySocket
+end
+
+function PumpService.Reset()
+	graph = WaterNetworkGraph.new(Config.Water.TANK_CAPACITY)
+	table.clear(overpressureTimers)
+end
+
+function PumpService.Init()
+	branchesFolder = ensureBranchesFolder()
+
+	Remotes.Get("UpdatePumpControl").OnServerEvent:Connect(function(player, control, value)
+		if typeof(control) ~= "string" then
+			return
+		end
+		if not RoleService.CanPerform(player, "PumpPanel") then
+			return
+		end
+
+		local cas = Workspace:FindFirstChild("CAS") :: Model?
+		if control == "PtoActive" and value == true then
+			if cas and not (cas:GetAttribute("ChocksPlaced") == true or cas:GetAttribute("HandbrakeSet") == true) then
+				InstructorService.TriggerRule("CAS_UNSECURED", player)
+				return
+			end
+		end
+
+		if control == "PtoActive" and typeof(value) == "boolean" then
+			graph.Pump.PtoActive = value
+		elseif control == "TankValveOpen" and typeof(value) == "boolean" then
+			graph.Pump.TankValveOpen = value
+		elseif control == "FillValveOpen" and typeof(value) == "boolean" then
+			graph.Pump.FillValveOpen = value
+		elseif control == "DischargeB1Open" and typeof(value) == "boolean" then
+			graph.Pump.DischargeB1Open = value
+		elseif control == "DischargeB2Open" and typeof(value) == "boolean" then
+			graph.Pump.DischargeB2Open = value
+		elseif control == "Rpm" and typeof(value) == "number" and value == value then
+			graph.Pump.Rpm = math.clamp(value, Config.Water.RPM.MIN, Config.Water.RPM.MAX)
+		end
+	end)
+
+	local accum = 0.0
+	RunService.Heartbeat:Connect(function(dt)
+		accum += dt
+		if accum < 0.1 then
+			return
+		end
+		local stepDt = accum
+		accum = 0.0
+
+		local sockets = HoseService.GetSocketSnapshots()
+		local hoses = HoseService.GetHoses()
+		local nozzleInputs, toolsBySocket = collectNozzles()
+
+		local res = graph:Step(stepDt, sockets, hoses, nozzleInputs)
+
+		-- Replikace stavu čerpadla
+		branchesFolder:SetAttribute("PumpPressureBar", res.PumpPressureBar)
+		branchesFolder:SetAttribute("TankLevelLiters", res.TankLevelLiters)
+		branchesFolder:SetAttribute("TotalOutflowLpm", res.TotalOutflowLpm)
+		branchesFolder:SetAttribute("HydrantInflowLpm", res.HydrantInflowLpm)
+		branchesFolder:SetAttribute("PtoActive", graph.Pump.PtoActive)
+		branchesFolder:SetAttribute("Rpm", graph.Pump.Rpm)
+		branchesFolder:SetAttribute("TankValveOpen", graph.Pump.TankValveOpen)
+		branchesFolder:SetAttribute("FillValveOpen", graph.Pump.FillValveOpen)
+		branchesFolder:SetAttribute("DischargeB1Open", graph.Pump.DischargeB1Open)
+		branchesFolder:SetAttribute("DischargeB2Open", graph.Pump.DischargeB2Open)
+
+		-- Aktualizace atributů na každé proudnici
+		for sid, tool in pairs(toolsBySocket) do
+			local branch = res.BySocket[sid]
+			local pressure = if branch then branch.PressureBar else 0.0
+			local flow = if branch then branch.FlowLpm else 0.0
+			local recoil = if flow > 0 and pressure > 0 then 0.015 * flow * math.sqrt(pressure) else 0.0
+
+			tool:SetAttribute("EffectivePressure", pressure)
+			tool:SetAttribute("EffectiveFlow", flow)
+			tool:SetAttribute("RecoilForce", recoil)
+		end
+
+		-- Kontrola přetlaku (> 10 bar varování, > 12 bar prasknutí hadice)
+		if res.PumpPressureBar > Config.Water.PRESSURE.DANGER_KNOCKDOWN then
+			InstructorService.TriggerRule("PUMP_OVERPRESSURE")
+		end
+
+		local burstOccurred = false
+		for hoseId, hState in pairs(res.ByHose) do
+			local hose = hoses[hoseId]
+			if hose then
+				hose.Pressure = hState.PressureBar
+				hose.Flow = hState.FlowLpm
+				if not hose.Burst and hState.PressureBar > Config.Water.PRESSURE.BURST_THRESHOLD then
+					overpressureTimers[hoseId] = (overpressureTimers[hoseId] or 0) + stepDt
+					if overpressureTimers[hoseId] >= Config.Water.PRESSURE.BURST_TIME_SEC then
+						hose.Burst = true
+						burstOccurred = true
+						InstructorService.TriggerRule("HOSE_BURST")
+					end
+				else
+					overpressureTimers[hoseId] = 0
+				end
+			end
+		end
+
+		if burstOccurred then
+			HoseService.BroadcastHoses()
+		end
+	end)
+end
+
+return PumpService
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="22">
+          <Properties>
+            <string name="Name">ScenarioService</string>
+            <string name="Source"><![CDATA[--!strict
+-- Orchestrátor scénářů (Požár auta ICE/LPG/EV, Požár garáže), větru a resetu scény
+
+local Workspace = game:GetService("Workspace")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Types = require(Shared:WaitForChild("Types"))
+local Remotes = require(Shared:WaitForChild("Net"):WaitForChild("Remotes"))
+
+local Core = script.Parent.Parent:WaitForChild("Core")
+local ProceduralBuilder = require(Core:WaitForChild("ProceduralBuilder"))
+local InstructorService = require(Core:WaitForChild("InstructorService"))
+
+local StagingService = require(script.Parent:WaitForChild("StagingService"))
+local HoseService = require(script.Parent:WaitForChild("HoseService"))
+local PumpService = require(script.Parent:WaitForChild("PumpService"))
+
+local ScenarioService = {}
+
+function ScenarioService.LoadScenario(scenarioId: Types.ScenarioId, variant: string?)
+	local old = Workspace:FindFirstChild("ActiveScenario")
+	if old then
+		old:Destroy()
+	end
+
+	local container = Instance.new("Folder")
+	container.Name = "ActiveScenario"
+	local windAngle = math.rad(math.random(20, 70))
+	local windDir = Vector3.new(math.cos(windAngle), 0, math.sin(windAngle)).Unit
+	container:SetAttribute("WindDirection", windDir)
+	container:SetAttribute("WindSpeed", 4.5)
+	container.Parent = Workspace
+
+	if scenarioId == "Garage" then
+		ProceduralBuilder.BuildGarageScenario(container)
+	else
+		local driveType: Types.CarDriveType = "ICE"
+		if variant == "LPG" or variant == "EV" then
+			driveType = variant :: Types.CarDriveType
+		end
+		ProceduralBuilder.BuildCarScenario(container, driveType)
+	end
+
+	-- Výchozí počáteční ustavení CAS (přepíše se po potvrzení v StagingControlleru)
+	StagingService.PlaceCAS(CFrame.new(-4, 0, 10))
+	HoseService.Reset()
+	PumpService.Reset()
+	InstructorService.ResetLog()
+
+	local simState = ReplicatedStorage:FindFirstChild("SimulationState")
+	if simState then
+		simState:SetAttribute("ScenarioId", scenarioId)
+		simState:SetAttribute("Variant", variant or "ICE")
+		simState:SetAttribute("CasStaged", false)
+		simState:SetAttribute("WindDirection", windDir)
+	end
+
+	InstructorService.LogEvent(string.format("Spuštěn scénář: %s (%s).", scenarioId, variant or "Standard"))
+end
+
+function ScenarioService.Init()
+	local simState = ReplicatedStorage:FindFirstChild("SimulationState")
+	if not simState then
+		simState = Instance.new("Folder")
+		simState.Name = "SimulationState"
+		simState.Parent = ReplicatedStorage
+	end
+
+	Remotes.Get("SelectScenario").OnServerEvent:Connect(function(_, scenarioId, variant)
+		if scenarioId ~= "Car" and scenarioId ~= "Garage" then
+			return
+		end
+		ScenarioService.LoadScenario(scenarioId :: Types.ScenarioId, if typeof(variant) == "string" then variant else nil)
+	end)
+
+	-- Výchozí startovací scénář, aby hra byla ihned hratelná po připojení
+	ScenarioService.LoadScenario("Car", "ICE")
+end
+
+return ScenarioService
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="23">
+          <Properties>
+            <string name="Name">StagingService</string>
+            <string name="Source"><![CDATA[--!strict
+-- Taktické ustavení CAS na scéně (bez VehicleSeat fyziky) a zajištění vozidla dle BŘ ML O.5
+
+local Workspace = game:GetService("Workspace")
+local CollectionService = game:GetService("CollectionService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("Config"))
+local Remotes = require(Shared:WaitForChild("Net"):WaitForChild("Remotes"))
+
+local Core = script.Parent.Parent:WaitForChild("Core")
+local RoleService = require(Core:WaitForChild("RoleService"))
+local InstructorService = require(Core:WaitForChild("InstructorService"))
+local ProceduralBuilder = require(Core:WaitForChild("ProceduralBuilder"))
+local EquipmentService = require(Core:WaitForChild("EquipmentService"))
+
+local StagingService = {}
+
+local function getScenarioOrigin(): Vector3
+	local active = Workspace:FindFirstChild("ActiveScenario")
+	if active then
+		local car = active:FindFirstChild("ScenarioCar") :: Model?
+		if car and car.PrimaryPart then
+			return car.PrimaryPart.Position
+		end
+		local garage = active:FindFirstChild("ScenarioGarage") :: Model?
+		if garage then
+			local floor = garage:FindFirstChild("GarageFloor") :: BasePart?
+			if floor then
+				return floor.Position
+			end
+		end
+	end
+	return Vector3.new(0, 0, -24)
+end
+
+function StagingService.ApplyCasFeatures(cas: Model, handbrake: boolean?, chocks: boolean?, beacons: boolean?)
+	if handbrake ~= nil then
+		cas:SetAttribute("HandbrakeSet", handbrake)
+	end
+	if chocks ~= nil then
+		cas:SetAttribute("ChocksPlaced", chocks)
+	end
+	if beacons ~= nil then
+		cas:SetAttribute("BeaconsOn", beacons)
+		local beaconBar = cas:FindFirstChild("BeaconBar")
+		if beaconBar then
+			local light = beaconBar:FindFirstChild("BeaconLight")
+			if light and light:IsA("PointLight") then
+				light.Enabled = beacons
+			end
+		end
+		local alley = cas:FindFirstChild("AmberAlley")
+		if alley and alley:IsA("BasePart") then
+			alley.Transparency = if beacons then 0 else 0.5
+		end
+	end
+end
+
+function StagingService.CheckCasTactics(cas: Model)
+	if not cas.PrimaryPart then
+		return
+	end
+	local casPos = cas.PrimaryPart.Position
+	local targetPos = getScenarioOrigin()
+	local dist = (casPos - targetPos).Magnitude
+
+	if dist < Config.Tactics.CAS_MIN_SAFE_DISTANCE then
+		InstructorService.TriggerRule("CAS_TOO_CLOSE")
+	end
+
+	local active = Workspace:FindFirstChild("ActiveScenario")
+	if active then
+		local windDir = active:GetAttribute("WindDirection")
+		if typeof(windDir) == "Vector3" and windDir.Magnitude > 0.01 then
+			local toCas = (casPos - targetPos)
+			local flatToCas = Vector3.new(toCas.X, 0, toCas.Z)
+			if flatToCas.Magnitude > 0.1 then
+				local dot = flatToCas.Unit:Dot(windDir.Unit)
+				if dot > 0.55 and dist < 25 then
+					InstructorService.TriggerRule("CAS_DOWNWIND")
+				end
+			end
+		end
+	end
+end
+
+function StagingService.PlaceCAS(pivotCFrame: CFrame)
+	local cas = ProceduralBuilder.EnsureCAS(pivotCFrame)
+	EquipmentService.BindCasShutters(cas)
+
+	-- Propojení klínů a výstražných světel na CAS
+	for _, desc in ipairs(cas:GetDescendants()) do
+		if CollectionService:HasTag(desc, "CAS_ChockSpot") then
+			local prompt = desc:FindFirstChildOfClass("ProximityPrompt")
+			if prompt then
+				prompt.Triggered:Connect(function()
+					local secured = cas:GetAttribute("ChocksPlaced") == true
+					StagingService.ApplyCasFeatures(cas, not secured, not secured, not secured)
+					InstructorService.LogEvent(
+						if not secured
+							then "CAS zajištěna klíny, brzdou a výstražným osvětlením."
+							else "Zajištění CAS uvolněno."
+					)
+				end)
+			end
+		end
+	end
+
+	local simState = ReplicatedStorage:FindFirstChild("SimulationState")
+	if simState then
+		simState:SetAttribute("CasStaged", true)
+	end
+
+	StagingService.CheckCasTactics(cas)
+	InstructorService.LogEvent("CAS takticky ustavena na místě zásahu.")
+end
+
+function StagingService.Init()
+	Remotes.Get("ConfirmCasStaging").OnServerEvent:Connect(function(player, pivotCFrame)
+		if typeof(pivotCFrame) ~= "CFrame" then
+			return
+		end
+		if not RoleService.CanPerform(player, "StagingCAS") then
+			return
+		end
+		-- Sanitace výšky na rovinu vozovky
+		local pos = pivotCFrame.Position
+		local clamped = CFrame.new(math.clamp(pos.X, -80, 80), 0, math.clamp(pos.Z, -85, 85))
+			* (pivotCFrame - pivotCFrame.Position)
+		StagingService.PlaceCAS(clamped)
+	end)
+
+	Remotes.Get("ToggleCasFeature").OnServerEvent:Connect(function(player, feature)
+		if typeof(feature) ~= "string" then
+			return
+		end
+		local cas = Workspace:FindFirstChild("CAS") :: Model?
+		if not cas then
+			return
+		end
+		if feature == "Handbrake" then
+			StagingService.ApplyCasFeatures(cas, not (cas:GetAttribute("HandbrakeSet") == true), nil, nil)
+		elseif feature == "Chocks" then
+			StagingService.ApplyCasFeatures(cas, nil, not (cas:GetAttribute("ChocksPlaced") == true), nil)
+		elseif feature == "Beacons" then
+			StagingService.ApplyCasFeatures(cas, nil, nil, not (cas:GetAttribute("BeaconsOn") == true))
+		end
+	end)
+end
+
+return StagingService
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="24">
+          <Properties>
+            <string name="Name">VentilationService</string>
+            <string name="Source"><![CDATA[--!strict
+-- Přetlaková ventilace (PPV) dle BŘ ML P.9 a odvod kouře z uzavřeného prostoru
+
+local Workspace = game:GetService("Workspace")
+local RunService = game:GetService("RunService")
+local CollectionService = game:GetService("CollectionService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("Config"))
+
+local Core = script.Parent.Parent:WaitForChild("Core")
+local RoleService = require(Core:WaitForChild("RoleService"))
+local InstructorService = require(Core:WaitForChild("InstructorService"))
+
+local VentilationService = {}
+
+local function bindPpvPrompts()
+	local active = Workspace:FindFirstChild("ActiveScenario")
+	if not active then
+		return
+	end
+	local ppv = active:FindFirstChild("PlacedPPV")
+	if not ppv or not ppv.PrimaryPart then
+		return
+	end
+	local prompt = ppv.PrimaryPart:FindFirstChildOfClass("ProximityPrompt")
+	if prompt and not prompt:GetAttribute("Bound") then
+		prompt:SetAttribute("Bound", true)
+		prompt.Triggered:Connect(function(player)
+			if not RoleService.CanPerform(player, "Ventilation") then
+				return
+			end
+			local running = ppv:GetAttribute("FanRunning") == true
+			ppv:SetAttribute("FanRunning", not running)
+			InstructorService.LogEvent(if not running then "PPV ventilátor spuštěn." else "PPV ventilátor zastaven.")
+		end)
+	end
+end
+
+function VentilationService.Init()
+	local accum = 0.0
+	RunService.Heartbeat:Connect(function(dt)
+		accum += dt
+		if accum < 0.5 then
+			return
+		end
+		local stepDt = accum
+		accum = 0.0
+
+		bindPpvPrompts()
+
+		local active = Workspace:FindFirstChild("ActiveScenario")
+		if not active then
+			return
+		end
+		local ppv = active:FindFirstChild("PlacedPPV")
+		local fanRunning = ppv and ppv:GetAttribute("FanRunning") == true
+
+		-- Najdeme stav přiváděcího a odváděcího otvoru garáže
+		local hasIntake = false
+		local hasExhaust = false
+		for _, door in ipairs(CollectionService:GetTagged("GarageDoor")) do
+			if door:GetAttribute("IsOpen") == true then
+				hasIntake = true
+			end
+		end
+		for _, vent in ipairs(CollectionService:GetTagged("VentOpening")) do
+			if vent:GetAttribute("IsOpen") == true then
+				hasExhaust = true
+			end
+		end
+
+		for _, zone in ipairs(CollectionService:GetTagged("CompartmentZone")) do
+			if not zone:IsA("BasePart") then
+				continue
+			end
+			local smoke = (zone:GetAttribute("SmokeDensity") or 0) :: number
+			local gasTemp = (zone:GetAttribute("CeilingGasTemp") or Config.Fire.TEMP_AMBIENT) :: number
+
+			if fanRunning and ppv and ppv.PrimaryPart then
+				local nearDoor = (ppv.PrimaryPart.Position - zone.Position).Magnitude < 26
+				if nearDoor then
+					if not hasExhaust then
+						InstructorService.TriggerRule("PPV_NO_EXHAUST")
+					elseif hasIntake and hasExhaust then
+						-- Účinné odvětrání (BŘ ML P.9)
+						zone:SetAttribute("SmokeDensity", math.max(0.0, smoke - 0.14 * stepDt))
+						zone:SetAttribute("CeilingGasTemp", math.max(Config.Fire.TEMP_AMBIENT, gasTemp - 32.0 * stepDt))
+						zone:SetAttribute("IsVentilated", true)
+					end
+				end
+			elseif hasIntake and hasExhaust then
+				-- Pomalé přirozené větrání
+				zone:SetAttribute("SmokeDensity", math.max(0.0, smoke - 0.02 * stepDt))
+			end
+		end
+	end)
+end
+
+return VentilationService
+]]></string>
+          </Properties>
+        </Item>
+      </Item>
+    </Item>
+  </Item>
+  <Item class="StarterPlayer" referent="25">
+    <Properties>
+      <string name="Name">StarterPlayer</string>
+    </Properties>
+    <Item class="StarterPlayerScripts" referent="26">
+      <Properties>
+        <string name="Name">StarterPlayerScripts</string>
+      </Properties>
+      <Item class="LocalScript" referent="27">
+        <Properties>
+          <string name="Name">Client</string>
+          <string name="Source"><![CDATA[--!strict
+-- Jediný klientský vstupní bod FireTrainer v2 (spravovaný přes Rojo)
+
+local Controllers = script:WaitForChild("Controllers")
+
+local ToastController = require(Controllers:WaitForChild("ToastController"))
+local StagingController = require(Controllers:WaitForChild("StagingController"))
+local RoleMenuController = require(Controllers:WaitForChild("RoleMenuController"))
+local HoseVisualController = require(Controllers:WaitForChild("HoseVisualController"))
+local HoseCarryController = require(Controllers:WaitForChild("HoseCarryController"))
+local PumpPanelController = require(Controllers:WaitForChild("PumpPanelController"))
+local NozzleController = require(Controllers:WaitForChild("NozzleController"))
+local ThermalCameraController = require(Controllers:WaitForChild("ThermalCameraController"))
+local ScbaController = require(Controllers:WaitForChild("ScbaController"))
+local HandToolController = require(Controllers:WaitForChild("HandToolController"))
+
+ToastController.Init()
+StagingController.Init()
+RoleMenuController.Init()
+HoseVisualController.Init()
+HoseCarryController.Init()
+PumpPanelController.Init()
+NozzleController.Init()
+ThermalCameraController.Init()
+ScbaController.Init()
+HandToolController.Init()
+
+print("[Client] FireTrainer v2 úspěšně inicializován.")
+]]></string>
+        </Properties>
+        <Item class="Folder" referent="28">
+          <Properties>
+            <string name="Name">Controllers</string>
+          </Properties>
+          <Item class="ModuleScript" referent="29">
+            <Properties>
+              <string name="Name">HandToolController</string>
+              <string name="Source"><![CDATA[--!strict
+-- Ovládání pokládaných nástrojů (Rozdělovač, Výstražný kužel, Přetlakový ventilátor PPV)
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Remotes = require(Shared:WaitForChild("Net"):WaitForChild("Remotes"))
+
+local HandToolController = {}
+
+local player = Players.LocalPlayer
+local mouse = player:GetMouse()
+
+local PLACEABLE: { [string]: boolean } = {
+	Rozdelovac = true,
+	Kuzel = true,
+	PPV = true,
+}
+
+function HandToolController.Init()
+	local placeEvent = Remotes.Get("PlaceEquipment")
+
+	local function bindChar(char: Model)
+		char.ChildAdded:Connect(function(child)
+			if child:IsA("Tool") and PLACEABLE[child.Name] then
+				child.Activated:Connect(function()
+					local hit = mouse.Hit
+					local hrp = char.PrimaryPart
+					if hrp and (hit.Position - hrp.Position).Magnitude <= 16 then
+						-- Natočíme pokládaný objekt směrem od hráče
+						local look = Vector3.new(hrp.CFrame.LookVector.X, 0, hrp.CFrame.LookVector.Z)
+						local cf = CFrame.lookAt(hit.Position, hit.Position + look)
+						placeEvent:FireServer(child.Name, cf)
+					end
+				end)
+			end
+		end)
+	end
+
+	if player.Character then
+		bindChar(player.Character)
+	end
+	player.CharacterAdded:Connect(bindChar)
+end
+
+return HandToolController
+]]></string>
+            </Properties>
+          </Item>
+          <Item class="ModuleScript" referent="30">
+            <Properties>
+              <string name="Name">HoseCarryController</string>
+              <string name="Source"><![CDATA[--!strict
+-- Obsluha interakcí se sockety (Walk-and-Lay připojování hadic, ventily rozdělovače, položení koncovky)
+
+local Players = game:GetService("Players")
+local CollectionService = game:GetService("CollectionService")
+local ProximityPromptService = game:GetService("ProximityPromptService")
+local UserInputService = game:GetService("UserInputService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Remotes = require(Shared:WaitForChild("Net"):WaitForChild("Remotes"))
+
+local HoseCarryController = {}
+
+local player = Players.LocalPlayer
+
+function HoseCarryController.Init()
+	local socketAction = Remotes.Get("SocketAction")
+	local dropEvent = Remotes.Get("DropHoseEnd")
+
+	ProximityPromptService.PromptTriggered:Connect(function(prompt, triggerPlayer)
+		if triggerPlayer ~= player then
+			return
+		end
+		local part = prompt.Parent
+		if not part or not CollectionService:HasTag(part, "WaterSocket") then
+			return
+		end
+		local socketId = part:GetAttribute("SocketId")
+		if typeof(socketId) ~= "string" then
+			return
+		end
+
+		local char = player.Character
+		local heldTool = char and char:FindFirstChildOfClass("Tool")
+		local connected = (part:GetAttribute("ConnectedHoseId") or "") :: string
+		local kind = part:GetAttribute("SocketKind")
+
+		if heldTool and (heldTool.Name == "HadiceB" or heldTool.Name == "HadiceC") then
+			socketAction:FireServer(socketId, "AttachHose")
+		elseif heldTool and heldTool.Name == "Proudnice" and (kind == "C_Out" or kind == "C_In") then
+			socketAction:FireServer(socketId, "AttachNozzle")
+		elseif connected ~= "" or kind == "C_Out" or kind == "B_Out" then
+			-- Přepnutí ventilu na rozdělovači / hydrantu
+			socketAction:FireServer(socketId, "ToggleValve")
+		end
+	end)
+
+	-- Klávesa G položí volný konec právě nesené hadice na zem
+	UserInputService.InputBegan:Connect(function(input, gp)
+		if gp then
+			return
+		end
+		if input.KeyCode == Enum.KeyCode.G then
+			local char = player.Character
+			if char and char.PrimaryPart then
+				dropEvent:FireServer(char.PrimaryPart.Position)
+			end
+		end
+	end)
+end
+
+return HoseCarryController
+]]></string>
+            </Properties>
+          </Item>
+          <Item class="ModuleScript" referent="31">
+            <Properties>
+              <string name="Name">HoseVisualController</string>
+              <string name="Source"><![CDATA[--!strict
+-- Klientem vykreslované hadice (Beam segmenty kopírující terén bez fyzických glitchů)
+
+local Workspace = game:GetService("Workspace")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Types = require(Shared:WaitForChild("Types"))
+local Remotes = require(Shared:WaitForChild("Net"):WaitForChild("Remotes"))
+
+local HoseVisualController = {}
+
+local visualFolder: Folder
+
+local function groundSnap(pos: Vector3): Vector3
+	local rc = RaycastParams.new()
+	rc.FilterType = Enum.RaycastFilterType.Include
+	local active = Workspace:FindFirstChild("ActiveScenario")
+	if active then
+		rc.FilterDescendantsInstances = { active }
+	end
+	local res = Workspace:Raycast(pos + Vector3.new(0, 3, 0), Vector3.new(0, -10, 0), rc)
+	if res then
+		return res.Position + Vector3.new(0, 0.14, 0)
+	end
+	return Vector3.new(pos.X, 0.18, pos.Z)
+end
+
+local function renderAllHoses(hoseList: { Types.HoseRecord })
+	visualFolder:ClearAllChildren()
+
+	for _, hose in ipairs(hoseList) do
+		local pts = table.clone(hose.ControlPoints)
+		if hose.CarrierUserId then
+			local carrier = Players:GetPlayerByUserId(hose.CarrierUserId)
+			if carrier and carrier.Character and carrier.Character.PrimaryPart then
+				table.insert(pts, carrier.Character.PrimaryPart.Position - Vector3.new(0, 1.5, 0))
+			end
+		end
+		if #pts < 2 then
+			continue
+		end
+
+		local model = Instance.new("Model")
+		model.Name = hose.Id
+		model.Parent = visualFolder
+
+		local diameter = if hose.HoseType == "B" then 0.34 else 0.22
+		if hose.Pressure > 1.0 then
+			diameter = diameter * 1.28 -- natlakovaná hadice je kulatější/širší
+		end
+		local col = if hose.Burst
+			then Color3.fromRGB(220, 50, 50)
+			elseif hose.HoseType == "B" then Color3.fromRGB(235, 236, 240)
+			else Color3.fromRGB(245, 210, 55)
+
+		local snapped: { Vector3 } = {}
+		for _, rawPos in ipairs(pts) do
+			table.insert(snapped, groundSnap(rawPos))
+		end
+
+		local function makeJoint(pos: Vector3, diam: number, color: Color3, mat: Enum.Material)
+			local j = Instance.new("Part")
+			j.Shape = Enum.PartType.Ball
+			j.Size = Vector3.new(diam, diam, diam)
+			j.Position = pos
+			j.Color = color
+			j.Material = mat
+			j.Anchored = true
+			j.CanCollide = false
+			j.CastShadow = false
+			j.Parent = model
+		end
+
+		for i = 1, #snapped - 1 do
+			local p0 = snapped[i]
+			local p1 = snapped[i + 1]
+			local diff = p1 - p0
+			local len = diff.Magnitude
+			if len < 0.05 then
+				continue
+			end
+
+			local seg = Instance.new("Part")
+			seg.Name = "HoseSeg_" .. i
+			seg.Shape = Enum.PartType.Cylinder
+			seg.Size = Vector3.new(len, diameter, diameter)
+			seg.CFrame = CFrame.lookAt((p0 + p1) * 0.5, p1) * CFrame.Angles(0, math.rad(90), 0)
+			seg.Color = col
+			seg.Material = Enum.Material.Fabric
+			seg.Anchored = true
+			seg.CanCollide = false
+			seg.Parent = model
+
+			makeJoint(p0, diameter * 0.98, col, Enum.Material.Fabric)
+
+			-- Hliníkové spojky Storz na obou koncích hadice
+			if i == 1 or i == #snapped - 1 then
+				local endPos = if i == 1 then p0 + diff.Unit * math.min(0.25, len * 0.4) else p1 - diff.Unit * math.min(0.25, len * 0.4)
+				local coupling = Instance.new("Part")
+				coupling.Name = "StorzCoupling"
+				coupling.Shape = Enum.PartType.Cylinder
+				coupling.Size = Vector3.new(0.32, diameter * 1.32, diameter * 1.32)
+				coupling.CFrame = CFrame.lookAt(endPos, p1) * CFrame.Angles(0, math.rad(90), 0)
+				coupling.Color = Color3.fromRGB(190, 195, 205)
+				coupling.Material = Enum.Material.Metal
+				coupling.Anchored = true
+				coupling.CanCollide = false
+				coupling.Parent = model
+			end
+		end
+
+		makeJoint(snapped[#snapped], diameter * 0.98, col, Enum.Material.Fabric)
+
+		-- Pokud hadice praskla, přidáme gejzír vody uprostřed
+		if hose.Burst then
+			local midAnchor = Instance.new("Part")
+			midAnchor.Size = Vector3.new(0.2, 0.2, 0.2)
+			midAnchor.Position = snapped[math.ceil(#snapped / 2)]
+			midAnchor.Anchored = true
+			midAnchor.CanCollide = false
+			midAnchor.Transparency = 1
+			midAnchor.Parent = model
+
+			local pe = Instance.new("ParticleEmitter")
+			pe.Rate = 95
+			pe.Speed = NumberRange.new(12, 18)
+			pe.SpreadAngle = Vector2.new(35, 35)
+			pe.Lifetime = NumberRange.new(0.4, 0.8)
+			pe.Parent = midAnchor
+		end
+	end
+end
+
+function HoseVisualController.Init()
+	visualFolder = Instance.new("Folder")
+	visualFolder.Name = "ClientHoseVisuals"
+	visualFolder.Parent = Workspace
+
+	Remotes.Get("HoseSync").OnClientEvent:Connect(function(hoseList)
+		if typeof(hoseList) == "table" then
+			renderAllHoses(hoseList)
+		end
+	end)
+end
+
+return HoseVisualController
+]]></string>
+            </Properties>
+          </Item>
+          <Item class="ModuleScript" referent="32">
+            <Properties>
+              <string name="Name">NozzleController</string>
+              <string name="Source"><![CDATA[--!strict
+-- Klientské ovládání proudnice C52: HUD, míření kamerou, částice s okluzí, kamerový ráz a jištění (B)
+
+local Workspace = game:GetService("Workspace")
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("Config"))
+local Remotes = require(Shared:WaitForChild("Net"):WaitForChild("Remotes"))
+local Theme = require(script.Parent.Parent:WaitForChild("UI"):WaitForChild("Theme"))
+
+local NozzleController = {}
+
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui") :: PlayerGui
+local activeTool: Tool? = nil
+local hudGui: ScreenGui? = nil
+local renderConn: RBXScriptConnection? = nil
+local aimAccum = 0.0
+local lastHitDistByUser: { [number]: number } = {}
+
+local function sendControl(ctrl: string, val: any)
+	Remotes.Get("UpdateNozzleControl"):FireServer(ctrl, val)
+end
+
+local function destroyHud()
+	if renderConn then
+		renderConn:Disconnect()
+		renderConn = nil
+	end
+	if hudGui then
+		hudGui:Destroy()
+		hudGui = nil
+	end
+end
+
+local function cyclePattern(cur: string): string
+	if cur == Config.NozzlePatterns.COMPACT then
+		return Config.NozzlePatterns.FOG
+	elseif cur == Config.NozzlePatterns.FOG then
+		return Config.NozzlePatterns.SHIELD
+	else
+		return Config.NozzlePatterns.COMPACT
+	end
+end
+
+local function cycleFlow(cur: number): number
+	local rates = Config.Water.FLOW_RATES
+	for i, v in ipairs(rates) do
+		if v == cur then
+			return rates[(i % #rates) + 1]
+		end
+	end
+	return Config.Water.DEFAULT_FLOW
+end
+
+local function patternCzech(p: string): string
+	if p == Config.NozzlePatterns.FOG then
+		return "Roztříštěný (45°)"
+	elseif p == Config.NozzlePatterns.SHIELD then
+		return "Vodní clona (120°)"
+	end
+	return "Kompaktní (0°)"
+end
+
+local function startHud(tool: Tool)
+	destroyHud()
+
+	local sg = Instance.new("ScreenGui")
+	sg.Name = "NozzleHud"
+	sg.ResetOnSpawn = false
+	sg.Parent = playerGui
+	hudGui = sg
+
+	local frame = Instance.new("Frame")
+	frame.Size = UDim2.new(0, 265, 0, 210)
+	frame.Position = UDim2.new(1, -280, 1, -225)
+	frame.BackgroundColor3 = Theme.Colors.BgDark
+	frame.BackgroundTransparency = 0.1
+	frame.Parent = sg
+	Theme.Corner(frame, 10)
+	Theme.Stroke(frame, Theme.Colors.AccentBlue, 2)
+
+	local title = Instance.new("TextLabel")
+	title.Size = UDim2.new(1, 0, 0, 28)
+	title.BackgroundColor3 = Theme.Colors.BgPanel
+	title.Font = Enum.Font.SourceSansBold
+	title.TextSize = 15
+	title.TextColor3 = Theme.Colors.TextMain
+	title.Text = "KOMBINOVANÁ PROUDNICE C52"
+	title.Parent = frame
+	Theme.Corner(title, 10)
+
+	local status = Instance.new("TextLabel")
+	status.Size = UDim2.new(1, -16, 0, 74)
+	status.Position = UDim2.new(0, 8, 0, 34)
+	status.BackgroundTransparency = 1
+	status.Font = Enum.Font.SourceSans
+	status.TextSize = 14
+	status.TextXAlignment = Enum.TextXAlignment.Left
+	status.TextColor3 = Theme.Colors.TextMain
+	status.Parent = frame
+
+	local valveBtn = Instance.new("TextButton")
+	valveBtn.Size = UDim2.new(1, -16, 0, 36)
+	valveBtn.Position = UDim2.new(0, 8, 0, 114)
+	valveBtn.Font = Enum.Font.SourceSansBold
+	valveBtn.TextSize = 14
+	valveBtn.TextColor3 = Theme.Colors.TextMain
+	valveBtn.Parent = frame
+	Theme.Corner(valveBtn, 6)
+
+	local flowBtn = Instance.new("TextButton")
+	flowBtn.Size = UDim2.new(0, 120, 0, 40)
+	flowBtn.Position = UDim2.new(0, 8, 0, 158)
+	flowBtn.BackgroundColor3 = Theme.Colors.BgButton
+	flowBtn.Font = Enum.Font.SourceSansBold
+	flowBtn.TextSize = 13
+	flowBtn.TextColor3 = Theme.Colors.TextMain
+	flowBtn.Parent = frame
+	Theme.Corner(flowBtn, 6)
+
+	local patBtn = Instance.new("TextButton")
+	patBtn.Size = UDim2.new(0, 122, 0, 40)
+	patBtn.Position = UDim2.new(1, -130, 0, 158)
+	patBtn.BackgroundColor3 = Theme.Colors.BgButton
+	patBtn.Font = Enum.Font.SourceSansBold
+	patBtn.TextSize = 12
+	patBtn.TextColor3 = Theme.Colors.TextMain
+	patBtn.Parent = frame
+	Theme.Corner(patBtn, 6)
+
+	valveBtn.MouseButton1Click:Connect(function()
+		sendControl("Open", not (tool:GetAttribute("NozzleOpen") == true))
+	end)
+	flowBtn.MouseButton1Click:Connect(function()
+		local cur = (tool:GetAttribute("FlowSetting") or Config.Water.DEFAULT_FLOW) :: number
+		sendControl("Flow", cycleFlow(cur))
+	end)
+	patBtn.MouseButton1Click:Connect(function()
+		local cur = (tool:GetAttribute("Pattern") or Config.NozzlePatterns.COMPACT) :: string
+		sendControl("Pattern", cyclePattern(cur))
+	end)
+
+	renderConn = RunService.RenderStepped:Connect(function(dt)
+		if not activeTool or activeTool ~= tool then
+			return
+		end
+		local isOpen = tool:GetAttribute("NozzleOpen") == true
+		local flowSet = (tool:GetAttribute("FlowSetting") or Config.Water.DEFAULT_FLOW) :: number
+		local pat = (tool:GetAttribute("Pattern") or Config.NozzlePatterns.COMPACT) :: string
+		local press = (tool:GetAttribute("EffectivePressure") or 0) :: number
+		local flow = (tool:GetAttribute("EffectiveFlow") or 0) :: number
+		local recoil = (tool:GetAttribute("RecoilForce") or 0) :: number
+		local attached = (tool:GetAttribute("AttachedSocketId") or "") :: string
+
+		status.Text = string.format(
+			"Připojení: %s\nTlak: %.1f bar  |  Průtok: %.0f l/min\nZpětný ráz: %.1f N",
+			if attached ~= "" then attached else "NEZAPOJENO (jdi k hadici C)",
+			press,
+			flow,
+			recoil
+		)
+		valveBtn.Text = if isOpen then "ZAVŘÍT VENTIL (LMB)" else "OTEVŘÍT VENTIL (LMB)"
+		valveBtn.BackgroundColor3 = if isOpen then Theme.Colors.AccentGreen else Theme.Colors.AccentRed
+		flowBtn.Text = string.format("Průtok (Q): %d l/m", flowSet)
+		patBtn.Text = "Tvar (R): " .. patternCzech(pat)
+
+		-- Vizuální proud vody z ústí proudnice (zkrácený podle okluze ze serveru)
+		local handle = tool:FindFirstChild("Handle") :: BasePart?
+		if handle then
+			local pe = handle:FindFirstChild("WaterEmitter") :: ParticleEmitter?
+			if not pe then
+				pe = Instance.new("ParticleEmitter")
+				pe.Name = "WaterEmitter"
+				pe.Texture = "rbxassetid://252125740"
+				pe.EmissionDirection = Enum.NormalId.Front
+				pe.Parent = handle
+			end
+			if isOpen and flow > 0 then
+				pe.Enabled = true
+				pe.Rate = math.clamp(flow, 30, 220)
+				local hitDist = lastHitDistByUser[player.UserId] or Config.Fire.COOLING[pat :: any].Distance
+				local speed = math.clamp(hitDist * 2.2, 8, 42)
+				pe.Speed = NumberRange.new(speed * 0.85, speed * 1.1)
+				pe.Lifetime = NumberRange.new(math.clamp(hitDist / speed, 0.15, 0.9))
+				if pat == Config.NozzlePatterns.COMPACT then
+					pe.SpreadAngle = Vector2.new(2, 2)
+					pe.Size = NumberSequence.new(0.18, 0.45)
+				elseif pat == Config.NozzlePatterns.FOG then
+					pe.SpreadAngle = Vector2.new(25, 25)
+					pe.Size = NumberSequence.new(0.3, 1.4)
+				else
+					pe.SpreadAngle = Vector2.new(60, 60)
+					pe.Size = NumberSequence.new(0.6, 2.8)
+				end
+			else
+				pe.Enabled = false
+			end
+		end
+
+		-- Odesílání směru míření ze středu kamery (15 Hz)
+		aimAccum += dt
+		if isOpen and flow > 0 and aimAccum >= 0.066 then
+			aimAccum = 0.0
+			local cam = Workspace.CurrentCamera
+			if cam and handle then
+				local origin = handle.Position
+				local dir = cam.CFrame.LookVector
+				Remotes.Get("AimNozzle"):FireServer(origin, dir)
+			end
+		end
+
+		-- Kamerové kymácení při zpětném rázu (pokud není jištěno H2)
+		local braced = (tool:GetAttribute("BracedByUserId") or 0) :: number
+		if isOpen and flow > 0 and recoil > 12 and braced == 0 then
+			local cam = Workspace.CurrentCamera
+			if cam then
+				local sx = (math.random() - 0.5) * (recoil / 140)
+				local sy = (math.random() - 0.5) * (recoil / 140)
+				cam.CFrame = cam.CFrame * CFrame.Angles(math.rad(sy), math.rad(sx), 0)
+			end
+		end
+	end)
+end
+
+function NozzleController.Init()
+	Remotes.Get("WaterBeamFeedback").OnClientEvent:Connect(function(uid, dist)
+		if typeof(uid) == "number" and typeof(dist) == "number" then
+			lastHitDistByUser[uid] = dist
+		end
+	end)
+
+	local function bindChar(char: Model)
+		char.ChildAdded:Connect(function(child)
+			if child:IsA("Tool") and child.Name == "Proudnice" then
+				activeTool = child
+				startHud(child)
+				child.Activated:Connect(function()
+					sendControl("Open", not (child:GetAttribute("NozzleOpen") == true))
+				end)
+			end
+		end)
+		char.ChildRemoved:Connect(function(child)
+			if child == activeTool then
+				activeTool = nil
+				destroyHud()
+			end
+		end)
+	end
+
+	if player.Character then
+		bindChar(player.Character)
+	end
+	player.CharacterAdded:Connect(bindChar)
+
+	-- Klávesové zkratky pro proudnici (Q průtok, R tvar) a jištění spoluhráče (B)
+	UserInputService.InputBegan:Connect(function(input, gp)
+		if gp then
+			return
+		end
+		if activeTool then
+			if input.KeyCode == Enum.KeyCode.Q then
+				local cur = (activeTool:GetAttribute("FlowSetting") or Config.Water.DEFAULT_FLOW) :: number
+				sendControl("Flow", cycleFlow(cur))
+			elseif input.KeyCode == Enum.KeyCode.R then
+				local cur = (activeTool:GetAttribute("Pattern") or Config.NozzlePatterns.COMPACT) :: string
+				sendControl("Pattern", cyclePattern(cur))
+			end
+		elseif input.KeyCode == Enum.KeyCode.B then
+			-- Najdeme nejbližšího spoluhráče s proudnicí k jištění
+			local myHrp = player.Character and player.Character.PrimaryPart
+			if myHrp then
+				for _, p in ipairs(Players:GetPlayers()) do
+					if p ~= player and p.Character and p.Character.PrimaryPart then
+						if (p.Character.PrimaryPart.Position - myHrp.Position).Magnitude <= 5.5 then
+							Remotes.Get("SetBraceTarget"):FireServer(p.UserId)
+							return
+						end
+					end
+				end
+			end
+		end
+	end)
+
+	UserInputService.InputEnded:Connect(function(input)
+		if input.KeyCode == Enum.KeyCode.B then
+			Remotes.Get("SetBraceTarget"):FireServer(nil)
+		end
+	end)
+end
+
+return NozzleController
+]]></string>
+            </Properties>
+          </Item>
+          <Item class="ModuleScript" referent="33">
+            <Properties>
+              <string name="Name">PumpPanelController</string>
+              <string name="Source"><![CDATA[--!strict
+-- Ovládací panel čerpadla CAS (PTO, sání, plnění z hydrantu, výtlaky B1/B2, otáčky RPM a manometr)
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local CollectionService = game:GetService("CollectionService")
+local ProximityPromptService = game:GetService("ProximityPromptService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("Config"))
+local Remotes = require(Shared:WaitForChild("Net"):WaitForChild("Remotes"))
+local Theme = require(script.Parent.Parent:WaitForChild("UI"):WaitForChild("Theme"))
+
+local PumpPanelController = {}
+
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui") :: PlayerGui
+local gui: ScreenGui? = nil
+local conn: RBXScriptConnection? = nil
+
+local function sendControl(control: string, value: any)
+	Remotes.Get("UpdatePumpControl"):FireServer(control, value)
+end
+
+local function closePanel()
+	if conn then
+		conn:Disconnect()
+		conn = nil
+	end
+	if gui then
+		gui:Destroy()
+		gui = nil
+	end
+end
+
+local function openPanel()
+	closePanel()
+	local branches = ReplicatedStorage:WaitForChild("WaterBranches")
+
+	local sg = Instance.new("ScreenGui")
+	sg.Name = "PumpPanelGui"
+	sg.ResetOnSpawn = false
+	sg.Parent = playerGui
+	gui = sg
+
+	local frame = Instance.new("Frame")
+	frame.Size = UDim2.new(0, 420, 0, 386)
+	frame.Position = UDim2.new(0.5, -210, 0.5, -193)
+	frame.BackgroundColor3 = Theme.Colors.BgDark
+	frame.Parent = sg
+	Theme.Corner(frame, 10)
+	Theme.Stroke(frame, Theme.Colors.AccentAmber, 2)
+
+	local title = Instance.new("TextLabel")
+	title.Size = UDim2.new(1, 0, 0, 38)
+	title.BackgroundColor3 = Theme.Colors.BgPanel
+	title.Font = Enum.Font.SourceSansBold
+	title.TextSize = 16
+	title.TextColor3 = Theme.Colors.TextMain
+	title.Text = "OVLÁDACÍ PANEL ČERPADLA CAS"
+	title.Parent = frame
+	Theme.Corner(title, 10)
+
+	local tankLbl = Instance.new("TextLabel")
+	tankLbl.Size = UDim2.new(1, -24, 0, 22)
+	tankLbl.Position = UDim2.new(0, 12, 0, 46)
+	tankLbl.BackgroundTransparency = 1
+	tankLbl.Font = Enum.Font.SourceSansBold
+	tankLbl.TextSize = 14
+	tankLbl.TextXAlignment = Enum.TextXAlignment.Left
+	tankLbl.TextColor3 = Theme.Colors.TextMain
+	tankLbl.Parent = frame
+
+	local barBg = Instance.new("Frame")
+	barBg.Size = UDim2.new(1, -24, 0, 14)
+	barBg.Position = UDim2.new(0, 12, 0, 70)
+	barBg.BackgroundColor3 = Theme.Colors.BgPanel
+	barBg.Parent = frame
+	Theme.Corner(barBg, 4)
+
+	local barFill = Instance.new("Frame")
+	barFill.Size = UDim2.new(1, 0, 1, 0)
+	barFill.BackgroundColor3 = Theme.Colors.AccentBlue
+	barFill.Parent = barBg
+	Theme.Corner(barFill, 4)
+
+	local pressLbl = Instance.new("TextLabel")
+	pressLbl.Size = UDim2.new(1, -24, 0, 28)
+	pressLbl.Position = UDim2.new(0, 12, 0, 92)
+	pressLbl.BackgroundTransparency = 1
+	pressLbl.Font = Enum.Font.SourceSansBold
+	pressLbl.TextSize = 16
+	pressLbl.TextColor3 = Theme.Colors.AccentAmber
+	pressLbl.Parent = frame
+
+	local function makeBtn(text: string, pos: UDim2, size: UDim2): TextButton
+		local b = Instance.new("TextButton")
+		b.Position = pos
+		b.Size = size
+		b.BackgroundColor3 = Theme.Colors.BgButton
+		b.Font = Enum.Font.SourceSansBold
+		b.TextSize = 13
+		b.TextColor3 = Theme.Colors.TextMain
+		b.Text = text
+		b.Parent = frame
+		Theme.Corner(b, 6)
+		return b
+	end
+
+	local ptoBtn = makeBtn("PTO: VYPNUTO", UDim2.new(0, 12, 0, 130), UDim2.new(0, 190, 0, 38))
+	local tankBtn = makeBtn("SÁNÍ NÁDRŽ: ZAVŘENO", UDim2.new(0, 218, 0, 130), UDim2.new(0, 190, 0, 38))
+	local b1Btn = makeBtn("VÝTLAK B1: ZAVŘENO", UDim2.new(0, 12, 0, 176), UDim2.new(0, 190, 0, 38))
+	local b2Btn = makeBtn("VÝTLAK B2: ZAVŘENO", UDim2.new(0, 218, 0, 176), UDim2.new(0, 190, 0, 38))
+	local fillBtn = makeBtn("PLNĚNÍ HYDRANT: ZAVŘENO", UDim2.new(0, 12, 0, 222), UDim2.new(0, 190, 0, 38))
+	local rpmMinus = makeBtn("RPM -", UDim2.new(0, 218, 0, 222), UDim2.new(0, 90, 0, 38))
+	local rpmPlus = makeBtn("RPM +", UDim2.new(0, 318, 0, 222), UDim2.new(0, 90, 0, 38))
+	local brakeBtn = makeBtn("RUČNÍ BRZDA CAS: VYP", UDim2.new(0, 12, 0, 268), UDim2.new(1, -24, 0, 38))
+	local closeBtn = makeBtn("ZAVŘÍT PANEL", UDim2.new(0, 12, 0, 326), UDim2.new(1, -24, 0, 42))
+	closeBtn.BackgroundColor3 = Theme.Colors.AccentRed
+
+	brakeBtn.MouseButton1Click:Connect(function()
+		Remotes.Get("ToggleCasFeature"):FireServer("Handbrake")
+	end)
+
+	ptoBtn.MouseButton1Click:Connect(function()
+		sendControl("PtoActive", not (branches:GetAttribute("PtoActive") == true))
+	end)
+	tankBtn.MouseButton1Click:Connect(function()
+		sendControl("TankValveOpen", not (branches:GetAttribute("TankValveOpen") == true))
+	end)
+	b1Btn.MouseButton1Click:Connect(function()
+		sendControl("DischargeB1Open", not (branches:GetAttribute("DischargeB1Open") == true))
+	end)
+	b2Btn.MouseButton1Click:Connect(function()
+		sendControl("DischargeB2Open", not (branches:GetAttribute("DischargeB2Open") == true))
+	end)
+	fillBtn.MouseButton1Click:Connect(function()
+		sendControl("FillValveOpen", not (branches:GetAttribute("FillValveOpen") == true))
+	end)
+	rpmPlus.MouseButton1Click:Connect(function()
+		local cur = (branches:GetAttribute("Rpm") or Config.Water.RPM.MIN) :: number
+		sendControl("Rpm", math.min(Config.Water.RPM.MAX, cur + Config.Water.RPM.STEP))
+	end)
+	rpmMinus.MouseButton1Click:Connect(function()
+		local cur = (branches:GetAttribute("Rpm") or Config.Water.RPM.MIN) :: number
+		sendControl("Rpm", math.max(Config.Water.RPM.MIN, cur - Config.Water.RPM.STEP))
+	end)
+	closeBtn.MouseButton1Click:Connect(closePanel)
+
+	conn = RunService.RenderStepped:Connect(function()
+		local tank = (branches:GetAttribute("TankLevelLiters") or 0) :: number
+		local press = (branches:GetAttribute("PumpPressureBar") or 0) :: number
+		local rpm = (branches:GetAttribute("Rpm") or Config.Water.RPM.MIN) :: number
+		local outLpm = (branches:GetAttribute("TotalOutflowLpm") or 0) :: number
+
+		tankLbl.Text = string.format("Nádrž CAS: %.0f / %.0f l  |  Odběr: %.0f l/min", tank, Config.Water.TANK_CAPACITY, outLpm)
+		barFill.Size = UDim2.new(math.clamp(tank / Config.Water.TANK_CAPACITY, 0, 1), 0, 1, 0)
+		pressLbl.Text = string.format("Výtlačný tlak: %.1f bar  (%d RPM)", press, rpm)
+
+		local function styleToggle(btn: TextButton, on: boolean, onTxt: string, offTxt: string)
+			btn.Text = if on then onTxt else offTxt
+			btn.BackgroundColor3 = if on then Theme.Colors.AccentGreen else Theme.Colors.BgButton
+		end
+
+		local cas = game:GetService("Workspace"):FindFirstChild("CAS")
+		local casSecured = cas ~= nil and (cas:GetAttribute("ChocksPlaced") == true or cas:GetAttribute("HandbrakeSet") == true)
+		local ptoOffTxt = if casSecured then "PTO: VYPNUTO" else "PTO: VYPNUTO (ZAJISTIT CAS)"
+
+		styleToggle(ptoBtn, branches:GetAttribute("PtoActive") == true, "PTO: AKTIVNÍ", ptoOffTxt)
+		styleToggle(tankBtn, branches:GetAttribute("TankValveOpen") == true, "SÁNÍ NÁDRŽ: OTEVŘENO", "SÁNÍ NÁDRŽ: ZAVŘENO")
+		styleToggle(b1Btn, branches:GetAttribute("DischargeB1Open") == true, "VÝTLAK B1: OTEVŘENO", "VÝTLAK B1: ZAVŘENO")
+		styleToggle(b2Btn, branches:GetAttribute("DischargeB2Open") == true, "VÝTLAK B2: OTEVŘENO", "VÝTLAK B2: ZAVŘENO")
+		styleToggle(fillBtn, branches:GetAttribute("FillValveOpen") == true, "PLNĚNÍ HYDRANT: OTEVŘENO", "PLNĚNÍ HYDRANT: ZAVŘENO")
+		styleToggle(brakeBtn, casSecured, "CAS ZAJIŠTĚNA (BRZDA / KLÍNY)", "RUČNÍ BRZDA CAS: NEZAJIŠTĚNO (KLIKNI)")
+	end)
+end
+
+function PumpPanelController.Init()
+	ProximityPromptService.PromptTriggered:Connect(function(prompt, triggerPlayer)
+		if triggerPlayer ~= player then
+			return
+		end
+		if prompt.Parent and CollectionService:HasTag(prompt.Parent, "CAS_PumpPanel") then
+			openPanel()
+		end
+	end)
+end
+
+return PumpPanelController
+]]></string>
+            </Properties>
+          </Item>
+          <Item class="ModuleScript" referent="34">
+            <Properties>
+              <string name="Name">RoleMenuController</string>
+              <string name="Source"><![CDATA[--!strict
+-- Hlavní lišta pro výběr role 1+5, přepnutí scénáře a vstup do taktického ustavení CAS
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local RoleCatalog = require(Shared:WaitForChild("RoleCatalog"))
+local Remotes = require(Shared:WaitForChild("Net"):WaitForChild("Remotes"))
+local Theme = require(script.Parent.Parent:WaitForChild("UI"):WaitForChild("Theme"))
+
+local StagingController = require(script.Parent:WaitForChild("StagingController"))
+
+local RoleMenuController = {}
+
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui") :: PlayerGui
+
+function RoleMenuController.Init()
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "MainMenuGui"
+	gui.ResetOnSpawn = false
+	gui.Parent = playerGui
+
+	local topBar = Instance.new("Frame")
+	topBar.Size = UDim2.new(0, 560, 0, 40)
+	topBar.Position = UDim2.new(0, 14, 0, 14)
+	topBar.BackgroundColor3 = Theme.Colors.BgDark
+	topBar.BackgroundTransparency = 0.12
+	topBar.Parent = gui
+	Theme.Corner(topBar, 8)
+	Theme.Stroke(topBar)
+
+	local roleBtn = Instance.new("TextButton")
+	roleBtn.Size = UDim2.new(0, 165, 0, 30)
+	roleBtn.Position = UDim2.new(0, 6, 0, 5)
+	roleBtn.BackgroundColor3 = Theme.Colors.BgButton
+	roleBtn.Font = Enum.Font.SourceSansBold
+	roleBtn.TextSize = 14
+	roleBtn.TextColor3 = Theme.Colors.TextMain
+	roleBtn.Text = "Role: --"
+	roleBtn.Parent = topBar
+	Theme.Corner(roleBtn, 6)
+
+	local scenBtn = Instance.new("TextButton")
+	scenBtn.Size = UDim2.new(0, 185, 0, 30)
+	scenBtn.Position = UDim2.new(0, 177, 0, 5)
+	scenBtn.BackgroundColor3 = Theme.Colors.BgButton
+	scenBtn.Font = Enum.Font.SourceSansBold
+	scenBtn.TextSize = 14
+	scenBtn.TextColor3 = Theme.Colors.TextMain
+	scenBtn.Text = "Scénář: Auto (ICE)"
+	scenBtn.Parent = topBar
+	Theme.Corner(scenBtn, 6)
+
+	local stageBtn = Instance.new("TextButton")
+	stageBtn.Size = UDim2.new(0, 185, 0, 30)
+	stageBtn.Position = UDim2.new(0, 368, 0, 5)
+	stageBtn.BackgroundColor3 = Theme.Colors.AccentAmber
+	stageBtn.Font = Enum.Font.SourceSansBold
+	stageBtn.TextSize = 14
+	stageBtn.TextColor3 = Theme.Colors.BgDark
+	stageBtn.Text = "Takticky ustavit CAS"
+	stageBtn.Parent = topBar
+	Theme.Corner(stageBtn, 6)
+
+	-- Rozbalovací panel rolí 1+5
+	local roleMenu = Instance.new("Frame")
+	roleMenu.Size = UDim2.new(0, 260, 0, 250)
+	roleMenu.Position = UDim2.new(0, 14, 0, 60)
+	roleMenu.BackgroundColor3 = Theme.Colors.BgDark
+	roleMenu.Visible = false
+	roleMenu.Parent = gui
+	Theme.Corner(roleMenu, 8)
+	Theme.Stroke(roleMenu)
+
+	local rLayout = Instance.new("UIListLayout")
+	rLayout.Padding = UDim.new(0, 4)
+	rLayout.Parent = roleMenu
+
+	for _, roleId in ipairs(RoleCatalog.Order) do
+		local info = RoleCatalog.Roles[roleId]
+		local b = Instance.new("TextButton")
+		b.Size = UDim2.new(1, -12, 0, 36)
+		b.BackgroundColor3 = Theme.Colors.BgPanel
+		b.Font = Enum.Font.SourceSansBold
+		b.TextSize = 14
+		b.TextColor3 = info.Color
+		b.Text = info.Title
+		b.Parent = roleMenu
+		Theme.Corner(b, 6)
+		b.MouseButton1Click:Connect(function()
+			Remotes.Get("SelectRole"):FireServer(roleId)
+			roleMenu.Visible = false
+		end)
+	end
+
+	-- Rozbalovací panel scénářů
+	local scenMenu = Instance.new("Frame")
+	scenMenu.Size = UDim2.new(0, 240, 0, 175)
+	scenMenu.Position = UDim2.new(0, 190, 0, 60)
+	scenMenu.BackgroundColor3 = Theme.Colors.BgDark
+	scenMenu.Visible = false
+	scenMenu.Parent = gui
+	Theme.Corner(scenMenu, 8)
+	Theme.Stroke(scenMenu)
+
+	local sLayout = Instance.new("UIListLayout")
+	sLayout.Padding = UDim.new(0, 4)
+	sLayout.Parent = scenMenu
+
+	local scenarios = {
+		{ Label = "Požár auta: Benzín/Nafta (ICE)", Id = "Car", Var = "ICE" },
+		{ Label = "Požár auta: Plyn (LPG/CNG)", Id = "Car", Var = "LPG" },
+		{ Label = "Požár auta: Elektromobil (EV)", Id = "Car", Var = "EV" },
+		{ Label = "Požár v garáži (IDP + PPV)", Id = "Garage", Var = "Standard" },
+	}
+	for _, sc in ipairs(scenarios) do
+		local b = Instance.new("TextButton")
+		b.Size = UDim2.new(1, -12, 0, 38)
+		b.BackgroundColor3 = Theme.Colors.BgPanel
+		b.Font = Enum.Font.SourceSansBold
+		b.TextSize = 14
+		b.TextColor3 = Theme.Colors.TextMain
+		b.Text = sc.Label
+		b.Parent = scenMenu
+		Theme.Corner(b, 6)
+		b.MouseButton1Click:Connect(function()
+			Remotes.Get("SelectScenario"):FireServer(sc.Id, sc.Var)
+			scenBtn.Text = sc.Label
+			scenMenu.Visible = false
+		end)
+	end
+
+	roleBtn.MouseButton1Click:Connect(function()
+		roleMenu.Visible = not roleMenu.Visible
+		scenMenu.Visible = false
+	end)
+
+	scenBtn.MouseButton1Click:Connect(function()
+		scenMenu.Visible = not scenMenu.Visible
+		roleMenu.Visible = false
+	end)
+
+	stageBtn.MouseButton1Click:Connect(function()
+		roleMenu.Visible = false
+		scenMenu.Visible = false
+		StagingController.EnterStagingMode()
+	end)
+
+	local function updateRoleLabel()
+		local r = player:GetAttribute("Role")
+		if typeof(r) == "string" and RoleCatalog.Roles[r :: any] then
+			roleBtn.Text = "Role: " .. RoleCatalog.Roles[r :: any].Title
+		end
+	end
+	player:GetAttributeChangedSignal("Role"):Connect(updateRoleLabel)
+	updateRoleLabel()
+end
+
+return RoleMenuController
+]]></string>
+            </Properties>
+          </Item>
+          <Item class="ModuleScript" referent="35">
+            <Properties>
+              <string name="Name">ScbaController</string>
+              <string name="Source"><![CDATA[--!strict
+-- HUD stavu dýchací techniky (IDP / SCBA) a vizuální efekt kouře v uzavřeném prostoru
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local CollectionService = game:GetService("CollectionService")
+
+local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("Config"))
+local Theme = require(script.Parent.Parent:WaitForChild("UI"):WaitForChild("Theme"))
+
+local ScbaController = {}
+
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui") :: PlayerGui
+
+function ScbaController.Init()
+	local sg = Instance.new("ScreenGui")
+	sg.Name = "ScbaHudGui"
+	sg.ResetOnSpawn = false
+	sg.Parent = playerGui
+
+	local panel = Instance.new("Frame")
+	panel.Size = UDim2.new(0, 210, 0, 56)
+	panel.Position = UDim2.new(0, 14, 0, 62)
+	panel.BackgroundColor3 = Theme.Colors.BgDark
+	panel.BackgroundTransparency = 0.12
+	panel.Parent = sg
+	Theme.Corner(panel, 8)
+	Theme.Stroke(panel)
+
+	local label = Instance.new("TextLabel")
+	label.Size = UDim2.new(1, -12, 1, -8)
+	label.Position = UDim2.new(0, 6, 0, 4)
+	label.BackgroundTransparency = 1
+	label.Font = Enum.Font.SourceSansBold
+	label.TextSize = 14
+	label.TextXAlignment = Enum.TextXAlignment.Left
+	label.TextColor3 = Theme.Colors.TextMain
+	label.Parent = panel
+
+	-- Kouřová viněta přes obrazovku
+	local smokeOverlay = Instance.new("Frame")
+	smokeOverlay.Size = UDim2.new(1, 0, 1, 0)
+	smokeOverlay.BackgroundColor3 = Color3.fromRGB(15, 15, 18)
+	smokeOverlay.BackgroundTransparency = 1
+	smokeOverlay.ZIndex = -1
+	smokeOverlay.Parent = sg
+
+	RunService.RenderStepped:Connect(function()
+		local hasScba = player:GetAttribute("HasSCBA") == true
+		local air = (player:GetAttribute("ScbaAirBar") or 0) :: number
+
+		if hasScba then
+			label.Text = string.format("IDP (SCBA): %.0f / %.0f bar\n%s", air, Config.SCBA.MAX_PRESSURE_BAR, if air <= Config.SCBA.WARN_PRESSURE_BAR then "⚠️ NÍZKÝ TLAK!" else "Vzduch OK")
+			label.TextColor3 = if air <= Config.SCBA.WARN_PRESSURE_BAR then Theme.Colors.AccentRed else Theme.Colors.AccentGreen
+		else
+			label.Text = "IDP (SCBA): NENASAZENO\n(výstroj u skříně CAS)"
+			label.TextColor3 = Theme.Colors.TextMuted
+		end
+
+		-- Zkontrolujeme, zda je hráč v zakouřeném kompartmentu
+		local maxSmoke = 0.0
+		local hrp = player.Character and player.Character.PrimaryPart
+		if hrp then
+			for _, zone in ipairs(CollectionService:GetTagged("CompartmentZone")) do
+				if zone:IsA("BasePart") then
+					local inZone = math.abs(hrp.Position.X - zone.Position.X) < zone.Size.X / 2
+						and math.abs(hrp.Position.Z - zone.Position.Z) < zone.Size.Z / 2
+					if inZone then
+						local s = (zone:GetAttribute("SmokeDensity") or 0) :: number
+						if s > maxSmoke then
+							maxSmoke = s
+						end
+					end
+				end
+			end
+		end
+
+		smokeOverlay.BackgroundTransparency = 1.0 - math.clamp(maxSmoke * 0.78, 0, 0.78)
+	end)
+end
+
+return ScbaController
+]]></string>
+            </Properties>
+          </Item>
+          <Item class="ModuleScript" referent="36">
+            <Properties>
+              <string name="Name">StagingController</string>
+              <string name="Source"><![CDATA[--!strict
+-- Taktické umístění CAS z ptačího náhledu (bez jízdní fyziky) se živou vzdáleností a větrem
+
+local Workspace = game:GetService("Workspace")
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Remotes = require(Shared:WaitForChild("Net"):WaitForChild("Remotes"))
+local Theme = require(script.Parent.Parent:WaitForChild("UI"):WaitForChild("Theme"))
+
+local StagingController = {}
+
+local player = Players.LocalPlayer
+local mouse = player:GetMouse()
+local active = false
+local ghost: Model? = nil
+local yawDeg = 0
+local conn: RBXScriptConnection? = nil
+local keyConn: RBXScriptConnection? = nil
+local clickConn: RBXScriptConnection? = nil
+local hudGui: ScreenGui? = nil
+
+local function getFireOrigin(): Vector3
+	local activeScen = Workspace:FindFirstChild("ActiveScenario")
+	if activeScen then
+		local car = activeScen:FindFirstChild("ScenarioCar") :: Model?
+		if car and car.PrimaryPart then
+			return car.PrimaryPart.Position
+		end
+		local g = activeScen:FindFirstChild("ScenarioGarage") :: Model?
+		if g then
+			local fl = g:FindFirstChild("GarageFloor") :: BasePart?
+			if fl then
+				return fl.Position
+			end
+		end
+	end
+	return Vector3.new(0, 0, -24)
+end
+
+local function createGhost(): Model
+	local m = Instance.new("Model")
+	m.Name = "CasStagingGhost"
+	local p = Instance.new("Part")
+	p.Size = Vector3.new(6.5, 5.2, 18.0)
+	p.Anchored = true
+	p.CanCollide = false
+	p.Transparency = 0.45
+	p.Color = Color3.fromRGB(45, 200, 110)
+	p.Material = Enum.Material.Neon
+	p.Parent = m
+	m.PrimaryPart = p
+	m.Parent = Workspace
+	return m
+end
+
+function StagingController.ExitStagingMode()
+	active = false
+	if conn then
+		conn:Disconnect()
+		conn = nil
+	end
+	if keyConn then
+		keyConn:Disconnect()
+		keyConn = nil
+	end
+	if clickConn then
+		clickConn:Disconnect()
+		clickConn = nil
+	end
+	if ghost then
+		ghost:Destroy()
+		ghost = nil
+	end
+	if hudGui then
+		hudGui:Destroy()
+		hudGui = nil
+	end
+	local cam = Workspace.CurrentCamera
+	if cam then
+		cam.CameraType = Enum.CameraType.Custom
+	end
+end
+
+function StagingController.EnterStagingMode()
+	if active then
+		return
+	end
+	active = true
+	ghost = createGhost()
+
+	local cam = Workspace.CurrentCamera
+	if cam then
+		cam.CameraType = Enum.CameraType.Scriptable
+		cam.CFrame = CFrame.new(Vector3.new(0, 58, 22), Vector3.new(0, 0, -14))
+	end
+
+	hudGui = Instance.new("ScreenGui")
+	hudGui.Name = "StagingHud"
+	hudGui.Parent = player:WaitForChild("PlayerGui")
+
+	local infoLabel = Instance.new("TextLabel")
+	infoLabel.Size = UDim2.new(0, 480, 0, 56)
+	infoLabel.Position = UDim2.new(0.5, -240, 1, -78)
+	infoLabel.BackgroundColor3 = Theme.Colors.BgDark
+	infoLabel.Font = Enum.Font.SourceSansBold
+	infoLabel.TextSize = 15
+	infoLabel.TextColor3 = Theme.Colors.TextMain
+	infoLabel.Text = "Ustavení CAS: Kliknutím potvrďte | Q/E otočení | Esc zrušit"
+	infoLabel.Parent = hudGui
+	Theme.Corner(infoLabel, 8)
+	Theme.Stroke(infoLabel, Theme.Colors.AccentAmber, 2)
+
+	keyConn = UserInputService.InputBegan:Connect(function(input, gp)
+		if gp then
+			return
+		end
+		if input.KeyCode == Enum.KeyCode.Q then
+			yawDeg += 15
+		elseif input.KeyCode == Enum.KeyCode.E then
+			yawDeg -= 15
+		elseif input.KeyCode == Enum.KeyCode.Escape then
+			StagingController.ExitStagingMode()
+		end
+	end)
+
+	conn = RunService.RenderStepped:Connect(function()
+		if not ghost or not ghost.PrimaryPart then
+			return
+		end
+		local hitPos = mouse.Hit.Position
+		local cf = CFrame.new(hitPos.X, 2.6, hitPos.Z) * CFrame.Angles(0, math.rad(yawDeg), 0)
+		ghost:PivotTo(cf)
+
+		local dist = (Vector3.new(hitPos.X, 0, hitPos.Z) - getFireOrigin()).Magnitude
+		local safeColor = if dist >= 10 then Color3.fromRGB(45, 200, 110) else Color3.fromRGB(220, 60, 50)
+		ghost.PrimaryPart.Color = safeColor
+		infoLabel.Text = string.format(
+			"Vzdálenost CAS od požáru: %.1f m (min. 10 m) | Q/E otočení | LMB potvrdit",
+			dist
+		)
+	end)
+
+	clickConn = mouse.Button1Down:Connect(function()
+		if not active or not ghost or not ghost.PrimaryPart then
+			return
+		end
+		local pos = ghost.PrimaryPart.Position
+		local finalCf = CFrame.new(pos.X, 0, pos.Z) * CFrame.Angles(0, math.rad(yawDeg), 0)
+		Remotes.Get("ConfirmCasStaging"):FireServer(finalCf)
+		StagingController.ExitStagingMode()
+	end)
+end
+
+function StagingController.Init()
+	-- Připraveno k volání z RoleMenuControlleru
+end
+
+return StagingController
+]]></string>
+            </Properties>
+          </Item>
+          <Item class="ModuleScript" referent="37">
+            <Properties>
+              <string name="Name">ThermalCameraController</string>
+              <string name="Source"><![CDATA[--!strict
+-- Ruční termokamera (TIC) s reálným FLIR náhledem ve ViewportFrame a bodovým teploměrem (°C)
+
+local Workspace = game:GetService("Workspace")
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local CollectionService = game:GetService("CollectionService")
+
+local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local Theme = require(script.Parent.Parent:WaitForChild("UI"):WaitForChild("Theme"))
+
+local ThermalCameraController = {}
+
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui") :: PlayerGui
+local ticGui: ScreenGui? = nil
+local conn: RBXScriptConnection? = nil
+local viewport: ViewportFrame? = nil
+local worldModel: WorldModel? = nil
+local spotLabel: TextLabel? = nil
+
+local function tempToColor(tempC: number): Color3
+	if tempC < 45 then
+		return Color3.fromRGB(30, 45, 145) -- studená modrá
+	elseif tempC < 120 then
+		return Color3.fromRGB(220, 200, 35) -- teplá žlutá
+	elseif tempC < 300 then
+		return Color3.fromRGB(245, 95, 20) -- horká oranžová/červená
+	else
+		return Color3.fromRGB(255, 255, 240) -- bílá žhnoucí jádro
+	end
+end
+
+local function closeTic()
+	if conn then
+		conn:Disconnect()
+		conn = nil
+	end
+	if ticGui then
+		ticGui:Destroy()
+		ticGui = nil
+	end
+	viewport = nil
+	worldModel = nil
+	spotLabel = nil
+end
+
+local function openTic()
+	closeTic()
+
+	local sg = Instance.new("ScreenGui")
+	sg.Name = "ThermalCameraGui"
+	sg.ResetOnSpawn = false
+	sg.Parent = playerGui
+	ticGui = sg
+
+	local frame = Instance.new("Frame")
+	frame.Size = UDim2.new(0, 310, 0, 240)
+	frame.Position = UDim2.new(0, 16, 1, -256)
+	frame.BackgroundColor3 = Color3.fromRGB(12, 14, 24)
+	frame.Parent = sg
+	Theme.Corner(frame, 10)
+	Theme.Stroke(frame, Theme.Colors.AccentAmber, 2)
+
+	local header = Instance.new("TextLabel")
+	header.Size = UDim2.new(1, 0, 0, 24)
+	header.BackgroundColor3 = Theme.Colors.BgPanel
+	header.Font = Enum.Font.SourceSansBold
+	header.TextSize = 13
+	header.TextColor3 = Theme.Colors.AccentAmber
+	header.Text = "TERMOKAMERA (TIC) – ŽIVÝ OBRAZ"
+	header.Parent = frame
+
+	local vp = Instance.new("ViewportFrame")
+	vp.Size = UDim2.new(1, -12, 1, -34)
+	vp.Position = UDim2.new(0, 6, 0, 28)
+	vp.BackgroundColor3 = Color3.fromRGB(16, 20, 55)
+	vp.Ambient = Color3.fromRGB(220, 220, 255)
+	vp.LightColor = Color3.fromRGB(255, 255, 255)
+	vp.Parent = frame
+	viewport = vp
+
+	local wm = Instance.new("WorldModel")
+	wm.Parent = vp
+	worldModel = wm
+
+	local vpCam = Instance.new("Camera")
+	vpCam.Parent = vp
+	vp.CurrentCamera = vpCam
+
+	-- Středový zaměřovací kříž + bodový teploměr
+	local cross = Instance.new("TextLabel")
+	cross.Size = UDim2.new(0, 140, 0, 36)
+	cross.Position = UDim2.new(0.5, -70, 0.5, -18)
+	cross.BackgroundTransparency = 1
+	cross.Font = Enum.Font.SourceSansBold
+	cross.TextSize = 16
+	cross.TextColor3 = Color3.new(1, 1, 1)
+	cross.TextStrokeTransparency = 0.2
+	cross.Text = "+\n-- °C"
+	cross.Parent = vp
+	spotLabel = cross
+
+	local syncAccum = 0.0
+	conn = RunService.RenderStepped:Connect(function(dt)
+		local cam = Workspace.CurrentCamera
+		if not cam or not vpCam or not wm or not spotLabel then
+			return
+		end
+		vpCam.CFrame = cam.CFrame
+
+		-- Bodové měření teploty pod středem kamery
+		local rc = RaycastParams.new()
+		rc.FilterType = Enum.RaycastFilterType.Exclude
+		if player.Character then
+			rc.FilterDescendantsInstances = { player.Character }
+		end
+		local hit = Workspace:Raycast(cam.CFrame.Position, cam.CFrame.LookVector * 60, rc)
+		if hit and hit.Instance then
+			local t = hit.Instance:GetAttribute("Heat") or hit.Instance:GetAttribute("SurfaceTemp")
+			if typeof(t) == "number" then
+				spotLabel.Text = string.format("+\n%.0f °C", t)
+			else
+				spotLabel.Text = "+\n22 °C"
+			end
+		else
+			spotLabel.Text = "+\n-- °C"
+		end
+
+		-- Obnovení termálních objektů ve ViewportFrame (5 Hz)
+		syncAccum += dt
+		if syncAccum < 0.2 then
+			return
+		end
+		syncAccum = 0.0
+
+		wm:ClearAllChildren()
+		for _, target in ipairs(CollectionService:GetTagged("ThermalTarget")) do
+			if target:IsA("BasePart") then
+				local temp = (target:GetAttribute("Heat") or target:GetAttribute("SurfaceTemp") or 22) :: number
+				local clone = Instance.new("Part")
+				clone.Size = target.Size
+				clone.CFrame = target.CFrame
+				clone.Material = if temp > 150 then Enum.Material.Neon else Enum.Material.SmoothPlastic
+				clone.Color = tempToColor(temp)
+				clone.Anchored = true
+				clone.Parent = wm
+			end
+		end
+	end)
+end
+
+function ThermalCameraController.Init()
+	local function bindChar(char: Model)
+		char.ChildAdded:Connect(function(child)
+			if child:IsA("Tool") and child.Name == "Termokamera" then
+				openTic()
+			end
+		end)
+		char.ChildRemoved:Connect(function(child)
+			if child:IsA("Tool") and child.Name == "Termokamera" then
+				closeTic()
+			end
+		end)
+	end
+
+	if player.Character then
+		bindChar(player.Character)
+	end
+	player.CharacterAdded:Connect(bindChar)
+end
+
+return ThermalCameraController
+]]></string>
+            </Properties>
+          </Item>
+          <Item class="ModuleScript" referent="38">
+            <Properties>
+              <string name="Name">ToastController</string>
+              <string name="Source"><![CDATA[--!strict
+-- Zobrazování instruktorských toastů podle BŘ a Deníku zásahu (klávesa Tab)
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserInputService = game:GetService("UserInputService")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Remotes = require(Shared:WaitForChild("Net"):WaitForChild("Remotes"))
+local Theme = require(script.Parent.Parent:WaitForChild("UI"):WaitForChild("Theme"))
+
+local ToastController = {}
+
+local playerGui = Players.LocalPlayer:WaitForChild("PlayerGui") :: PlayerGui
+local toastStack: Frame
+local logModal: Frame
+
+local function showToast(mlCode: string, message: string, severity: string)
+	local card = Instance.new("Frame")
+	card.Size = UDim2.new(1, 0, 0, 68)
+	card.BackgroundColor3 = Theme.Colors.BgDark
+	card.BackgroundTransparency = 0.08
+	Theme.Corner(card, 8)
+	local borderCol = if severity == "Danger"
+		then Theme.Colors.AccentRed
+		elseif severity == "Warning" then Theme.Colors.AccentAmber
+		else Theme.Colors.AccentBlue
+	Theme.Stroke(card, borderCol, 2)
+
+	local title = Instance.new("TextLabel")
+	title.Size = UDim2.new(1, -16, 0, 20)
+	title.Position = UDim2.new(0, 8, 0, 4)
+	title.BackgroundTransparency = 1
+	title.Font = Enum.Font.SourceSansBold
+	title.TextSize = 14
+	title.TextXAlignment = Enum.TextXAlignment.Left
+	title.TextColor3 = borderCol
+	title.Text = string.format("[%s]", mlCode)
+	title.Parent = card
+
+	local body = Instance.new("TextLabel")
+	body.Size = UDim2.new(1, -16, 0, 40)
+	body.Position = UDim2.new(0, 8, 0, 24)
+	body.BackgroundTransparency = 1
+	body.Font = Enum.Font.SourceSans
+	body.TextSize = 14
+	body.TextWrapped = true
+	body.TextXAlignment = Enum.TextXAlignment.Left
+	body.TextYAlignment = Enum.TextYAlignment.Top
+	body.TextColor3 = Theme.Colors.TextMain
+	body.Text = message
+	body.Parent = card
+
+	card.Parent = toastStack
+	task.delay(6.5, function()
+		if card and card.Parent then
+			card:Destroy()
+		end
+	end)
+end
+
+local function refreshLogModal()
+	local scroll = logModal:FindFirstChild("Scroll") :: ScrollingFrame?
+	if not scroll then
+		return
+	end
+	for _, c in ipairs(scroll:GetChildren()) do
+		if c:IsA("TextLabel") then
+			c:Destroy()
+		end
+	end
+	local logFolder = ReplicatedStorage:FindFirstChild("IncidentLog")
+	if not logFolder then
+		return
+	end
+	local items = logFolder:GetChildren()
+	table.sort(items, function(a, b)
+		return a.Name < b.Name
+	end)
+	for i, item in ipairs(items) do
+		if item:IsA("StringValue") then
+			local lbl = Instance.new("TextLabel")
+			lbl.Size = UDim2.new(1, -10, 0, 24)
+			lbl.LayoutOrder = i
+			lbl.BackgroundTransparency = 1
+			lbl.Font = Enum.Font.SourceSans
+			lbl.TextSize = 14
+			lbl.TextXAlignment = Enum.TextXAlignment.Left
+			lbl.TextWrapped = true
+			local sev = item:GetAttribute("Severity")
+			lbl.TextColor3 = if sev == "Danger"
+				then Theme.Colors.AccentRed
+				elseif sev == "Warning" then Theme.Colors.AccentAmber
+				else Theme.Colors.TextMain
+			lbl.Text = "• " .. item.Value
+			lbl.Parent = scroll
+		end
+	end
+end
+
+function ToastController.Init()
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "InstructorToastGui"
+	gui.ResetOnSpawn = false
+	gui.Parent = playerGui
+
+	toastStack = Instance.new("Frame")
+	toastStack.Size = UDim2.new(0, 360, 0, 380)
+	toastStack.Position = UDim2.new(1, -376, 0, 16)
+	toastStack.BackgroundTransparency = 1
+	toastStack.Parent = gui
+
+	local layout = Instance.new("UIListLayout")
+	layout.Padding = UDim.new(0, 8)
+	layout.VerticalAlignment = Enum.VerticalAlignment.Top
+	layout.Parent = toastStack
+
+	-- Modální okno Deníku zásahu (Tab)
+	logModal = Instance.new("Frame")
+	logModal.Size = UDim2.new(0, 540, 0, 380)
+	logModal.Position = UDim2.new(0.5, -270, 0.5, -190)
+	logModal.BackgroundColor3 = Theme.Colors.BgDark
+	logModal.Visible = false
+	logModal.Parent = gui
+	Theme.Corner(logModal, 10)
+	Theme.Stroke(logModal, Theme.Colors.AccentBlue, 2)
+
+	local header = Instance.new("TextLabel")
+	header.Size = UDim2.new(1, 0, 0, 36)
+	header.BackgroundColor3 = Theme.Colors.BgPanel
+	header.Font = Enum.Font.SourceSansBold
+	header.TextSize = 17
+	header.TextColor3 = Theme.Colors.TextMain
+	header.Text = "DENÍK ZÁSAHU (Tab – zavřít)"
+	header.Parent = logModal
+	Theme.Corner(header, 10)
+
+	local scroll = Instance.new("ScrollingFrame")
+	scroll.Name = "Scroll"
+	scroll.Size = UDim2.new(1, -20, 1, -50)
+	scroll.Position = UDim2.new(0, 10, 0, 42)
+	scroll.BackgroundTransparency = 1
+	scroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	scroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+	scroll.Parent = logModal
+
+	local sLayout = Instance.new("UIListLayout")
+	sLayout.Padding = UDim.new(0, 4)
+	sLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	sLayout.Parent = scroll
+
+	Remotes.Get("InstructorToast").OnClientEvent:Connect(function(_, mlCode, msg, sev)
+		showToast(mlCode, msg, sev)
+		if logModal.Visible then
+			refreshLogModal()
+		end
+	end)
+
+	UserInputService.InputBegan:Connect(function(input, gp)
+		if gp then
+			return
+		end
+		if input.KeyCode == Enum.KeyCode.Tab then
+			logModal.Visible = not logModal.Visible
+			if logModal.Visible then
+				refreshLogModal()
+			end
+		end
+	end)
+end
+
+return ToastController
+]]></string>
+            </Properties>
+          </Item>
+        </Item>
+        <Item class="Folder" referent="39">
+          <Properties>
+            <string name="Name">UI</string>
+          </Properties>
+          <Item class="ModuleScript" referent="40">
+            <Properties>
+              <string name="Name">Theme</string>
+              <string name="Source"><![CDATA[--!strict
+-- Jednotný vizuální styl uživatelského rozhraní FireTrainer v2
+
+local Theme = {}
+
+Theme.Colors = {
+	BgDark = Color3.fromRGB(22, 24, 30),
+	BgPanel = Color3.fromRGB(34, 37, 46),
+	BgButton = Color3.fromRGB(52, 57, 70),
+	AccentRed = Color3.fromRGB(205, 45, 45),
+	AccentGreen = Color3.fromRGB(45, 155, 80),
+	AccentAmber = Color3.fromRGB(225, 155, 35),
+	AccentBlue = Color3.fromRGB(45, 130, 215),
+	TextMain = Color3.fromRGB(240, 242, 248),
+	TextMuted = Color3.fromRGB(175, 182, 198),
+}
+
+function Theme.Corner(parent: Instance, radius: number?)
+	local c = Instance.new("UICorner")
+	c.CornerRadius = UDim.new(0, radius or 8)
+	c.Parent = parent
+end
+
+function Theme.Stroke(parent: Instance, color: Color3?, thickness: number?)
+	local s = Instance.new("UIStroke")
+	s.Color = color or Color3.fromRGB(70, 76, 92)
+	s.Thickness = thickness or 1
+	s.Parent = parent
+end
+
+return Theme
+]]></string>
+            </Properties>
+          </Item>
+        </Item>
+      </Item>
+    </Item>
+  </Item>
+  <Item class="Workspace" referent="41">
+    <Properties>
+      <string name="Name">Workspace</string>
+      <bool name="NeedsPivotMigration">false</bool>
+    </Properties>
+    <Item class="Part" referent="42">
+      <Properties>
+        <string name="Name">Baseplate</string>
+        <bool name="Anchored">true</bool>
+        <Color3uint8 name="Color3uint8">5401415</Color3uint8>
+        <bool name="Locked">true</bool>
+        <token name="Material">1280</token>
+        <Vector3 name="Position">
+          <X>0</X>
+          <Y>-2</Y>
+          <Z>0</Z>
+        </Vector3>
+        <Vector3 name="size">
+          <X>512</X>
+          <Y>4</Y>
+          <Z>512</Z>
+        </Vector3>
+      </Properties>
+    </Item>
+    <Item class="SpawnLocation" referent="43">
+      <Properties>
+        <string name="Name">SpawnLocation</string>
+        <bool name="Anchored">true</bool>
+        <Color3uint8 name="Color3uint8">8554385</Color3uint8>
+        <int name="Duration">0</int>
+        <token name="Material">816</token>
+        <bool name="Neutral">true</bool>
+        <Vector3 name="Position">
+          <X>-10</X>
+          <Y>0.5</Y>
+          <Z>22</Z>
+        </Vector3>
+        <Vector3 name="size">
+          <X>8</X>
+          <Y>1</Y>
+          <Z>8</Z>
+        </Vector3>
+      </Properties>
+    </Item>
+  </Item>
+</roblox>

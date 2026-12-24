@@ -1,0 +1,115 @@
+# Kontrakt 3D modelů, tagů a atributů (MODEL_CONTRACT)
+
+Aby se už nikdy neopakovala situace z verze 1 (kdy skripty hádaly rozměry náhodných modelů z Roblox Toolboxu a vytvářely nefunkční neviditelné hitboxy), definuje tento dokument **závaznou smlouvu mezi 3D modely ve `Workspace` a skripty v `src/`**.
+
+> [!TIP]
+> **Okamžitá spustitelnost bez ručních modelů:**
+> Pokud v `.rbxlx` některý model (nebo jeho dílčí socket) chybí, `ProceduralBuilder.luau` automaticky vygeneruje čistou, plně funkční a přesně označenou geometrii podle tohoto kontraktu. Vývojář tak může hru kdykoli spustit přes `rojo serve` i na prázdném místě. Pokud později nahradí CAS, hořící auto nebo garáž detailním modelem z Roblox Studia, stačí dodržet názvy, tagy a Attachmenty níže.
+
+---
+
+## 1. Požární automobil (`Workspace.CAS`)
+
+* **Typ:** `Model` s nastaveným `PrimaryPart` (podvozek orientovaný tak, aby `-LookVector` směřoval dopředu a `+Z` dozadu k čerpadlu).
+* **Atributy na modelu `CAS`:**
+  * `TankCapacity` (`number`, výchozí `4000`)
+  * `HandbrakeSet` (`boolean`, výchozí `false`)
+  * `ChocksPlaced` (`boolean`, výchozí `false`)
+  * `BeaconsOn` (`boolean`, výchozí `false`)
+  * `DamageHeat` (`number`, `0..100`)
+* **Povinné podčásti / Sockety (tagované nebo pojmenované uvnitř `CAS`):**
+
+| Název dílu / Attachmentu | CollectionService Tag | Účel |
+| :--- | :--- | :--- |
+| `PumpPanelPart` | `CAS_PumpPanel` | Trigger pro otevření ovládacího panelu čerpadla (`ProximityPrompt`). |
+| `Outlet_B1` (s Attachmentem `SocketAttach`) | `WaterSocket` | Výtlak B1 čerpadla. Atributy: `SocketId="CAS_B1"`, `SocketKind="B_Out"`, `ParentEquipmentId="CAS"`, `ValveOpen=false`, `ConnectedHoseId=""`, `HasNozzle=false`. |
+| `Outlet_B2` (s Attachmentem `SocketAttach`) | `WaterSocket` | Záložní výtlak B2. Atributy: `SocketId="CAS_B2"`, `SocketKind="B_Out"`, `ParentEquipmentId="CAS"`, `ValveOpen=false`, `ConnectedHoseId=""`, `HasNozzle=false`. |
+| `Intake_TankFill` (s Attachmentem `SocketAttach`) | `WaterSocket` | Plnicí hrdlo nádrže B z hydrantu. Atributy: `SocketId="CAS_FILL"`, `SocketKind="B_In"`, `ParentEquipmentId="CAS"`, `ValveOpen=false`, `ConnectedHoseId=""`, `HasNozzle=false`. |
+| `Shutter_Hoses` | `CAS_Shutter` | Výdejní skříň hadic B, C, rozdělovače a proudnic. Atribut `Category="Hoses"`. |
+| `Shutter_Tech` | `CAS_Shutter` | Výdejní skříň: Termokamera, PPV, Halligan, Kužely, Páska, Klíny. Atribut `Category="Tech"`. |
+| `Locker_PPE` | `CAS_LockerPPE` | Výstrojní prostor pro oblečení OOP (zásahový oblek, helma, vesta) a nasazení IDP (SCBA) + přepnutí role. |
+| `WheelChockSpot` | `CAS_ChockSpot` | Místo u kola pro založení klínů (`ProximityPrompt`). |
+
+---
+
+## 2. Scénářová scéna a objekty (`Workspace.ActiveScenario`)
+
+Každý spuštěný scénář je zabalen do jednoho kontejneru `Workspace.ActiveScenario`, což umožňuje čistý reset bez zbytků ve světě.
+
+### 2.1 Společné prvky scény
+* **Hydrant (`Model` s `BasePart` portem):**
+  * Tag `WaterSocket` na výstupním dílu, atributy: `SocketId="HYDRANT_1"`, `SocketKind="B_Out"`, `ParentEquipmentId="Hydrant"`, `ValveOpen=false`, `ConnectedHoseId=""`, `HasNozzle=false`.
+* **Vítr (`ActiveScenario` atributy):**
+  * `WindDirection` (`Vector3`, jednotkový horizontální vektor směru větru)
+  * `WindSpeed` (`number`, m/s, výchozí `3.0–8.0`)
+* **Jízdní pruhy AI provozu (pouze silniční scéna):**
+  * `TrafficWaypoint` díly s atributy `LaneId` a `Order`.
+* **Zóna bezpečnosti:**
+  * Položené kužely (`DeployedCone`) a vytyčovací páska (`DeployedTape`) s tagem `SafetyPerimeter`.
+
+### 2.2 Hořící vozidlo (`ScenarioCar` – varianty `ICE`, `LPG`, `EV`)
+* **Atributy na modelu:**
+  * `DriveType`: `"ICE"` | `"LPG"` | `"EV"`
+  * `EvPluggedIn`: (`boolean`, pouze u `EV` se nabíjecí kabel táhne k `ChargingPost`)
+  * `EvHvDisabled`: (`boolean`)
+  * `GasValveClosed`: (`boolean`, pouze u `LPG`)
+* **Otevíratelné / páčitelné překážky (Okluze!):**
+  * Díly `Hood` (kapota), `Trunk` (kufr), `DriverDoor` s tagem `BreachablePart`:
+    * Atributy: `IsOpen` (`boolean`), `RequiresTool` (`boolean`, např. deformovaná kapota vyžaduje `Halligan`), `SurfaceTemp` (`number`, °C – měřitelné termokamerou).
+* **Ohniska (`FireNode`, CollectionService tag `FireNode`):**
+  * `EngineFire`: pod `Hood`, `FuelClass="Solid"`, `Heat=650`, `Fuel=100`, `BlockedBy="Hood"`.
+  * `CabinFire`: uvnitř kabiny, `FuelClass="Solid"`, `Heat=550`, `Fuel=80`.
+  * `SpillFire` (volitelně): na zemi pod autem, `FuelClass="Liquid"`, `Heat=500`, `Fuel=70` (citlivé na vzkypění kompaktním proudem > 250 °C).
+  * `LpgTankFire` (pouze `LPG`): v kufru/podvozku, `FuelClass="GasLeak"`, `TankTemp`, `ReliefValveOpen` (`boolean`).
+  * `EvBatteryFire` (pouze `EV`): v podvozku, `FuelClass="BatteryHV"`, `Heat=750`, `ThermalRunaway` (`boolean`), vyžaduje sražení pod `60 °C`.
+* **Speciální interakční body:**
+  * `LpgMultivalve`: tag `LpgValve`, `ProximityPrompt` (vyžaduje přístup s minimálním sáláním nebo pod vodní clonou).
+  * `ChargingPlug` / `HvDisconnect`: tag `EvSafetyPoint`, `ProximityPrompt`.
+
+### 2.3 Garáž (`ScenarioGarage`)
+* **Kompartment (`CompartmentZone`, neviditelný objemový `BasePart`):**
+  * Tag `CompartmentZone`.
+  * Atributy: `CeilingGasTemp` (`number`, °C), `SmokeDensity` (`number`, `0..1`), `BackdraftRisk` (`number`, `0..1`), `IsVentilated` (`boolean`).
+* **Otvory (přiváděcí / odváděcí):**
+  * `MainDoor` (garážová vrata): tag `GarageDoor`, atributy `IsOpen` (`boolean`), `SurfaceTemp` (`number`), `OpeningRole="Intake"`.
+    * Vnější senzor `DoorApproachZone` před vraty kontroluje, zda hráč při otevírání stojí bezpečně **mimo osu vrat** (`ML P.14`).
+  * `BackWindow` / `SideExit` (odváděcí otvor): tag `VentOpening`, atributy `IsOpen` (`boolean`), `OpeningRole="Exhaust"`, `RequiresTool=true` (lze rozbít/otevřít Halliganem nebo zevnitř).
+* **Vnitřní ohniska (`FireNode`):**
+  * Hořící vůz/regál/pneumatiky uvnitř garáže + volitelná figurína `Victim` s tagem `RescueVictim` a tepelnou stopou `SurfaceTemp = 37` (viditelná v termokameře skrz kouř!).
+
+---
+
+## 3. Připojovací uzly vodní sítě a nástroje
+
+### 3.1 `WaterSocket` (jednotný protokol připojení)
+Jakýkoli port, ke kterému lze připojit hadici B, hadici C nebo proudnici, musí mít tag `WaterSocket` a tyto atributy:
+
+| Atribut | Typ | Popis |
+| :--- | :--- | :--- |
+| `SocketId` | `string` | Unikátní ID uzlu v grafu (`"CAS_B1"`, `"DIST_IN"`, `"DIST_L"`, `"HOSE_END_3"`...). |
+| `SocketKind` | `string` | `"B_Out"` \| `"B_In"` \| `"C_Out"` \| `"C_In"` |
+| `ParentEquipmentId` | `string` | ID nadřazeného zařízení (`"CAS"`, `"Distributor_1"`, `"Hose_4"`). |
+| `ValveOpen` | `boolean` | Stav uzavíracího kohoutu na tomto výtoku (pro rozdělovač a hydrant). |
+| `ConnectedHoseId` | `string` | ID připojené hadice nebo `""`, pokud je port volný. |
+| `HasNozzle` | `boolean` | `true`, pokud je na konec připojena proudnice. |
+
+### 3.2 Nástroje (`Tool` generované přes `EquipmentService`)
+Všechny nástroje se vytvářejí programově (nebo klonováním z předlohy se standardním `Handle` orientovaným dopředu `-Z`, s `Attachment`em `TipAttachment` na ústí proudnice):
+* `HadiceB` (hadice B75)
+* `HadiceC` (hadice C52)
+* `Rozdelovac` (přenosný rozdělovač B -> C/B/C; po položení na zem vytvoří model `PlacedDistributor` se 4 `WaterSocket` porty: `DIST_IN` (`B_In`), `DIST_L` (`C_Out`), `DIST_M` (`B_Out`), `DIST_R` (`C_Out`))
+* `Proudnice` (kombinovaná proudnice C52 s `TipAttachment`):
+  * **Individuální atributy na každé instanci `Proudnice`** (aby mohly současně fungovat 2 nezávislé proudy C1 a C2):
+    * `AttachedSocketId` (`string`, ID koncovky hadice C, na kterou je proudnice napojena, nebo `""`)
+    * `NozzleOpen` (`boolean`, stav pákového ventilu)
+    * `FlowSetting` (`number`, `50 | 100 | 150 | 200 | 250` l/min)
+    * `Pattern` (`string`, `"Compact" | "Fog" | "Shield"`)
+    * `EffectivePressure` (`number`, bar – počítá server pro danou větev)
+    * `EffectiveFlow` (`number`, l/min – počítá server pro danou větev)
+    * `RecoilForce` (`number`, N – počítá server)
+    * `BracedByUserId` (`number`, `0` pokud nikdo nejistí, jinak `UserId` hasiče H2/H4 stojícího za střelcem)
+* `Termokamera` (ruční TIC)
+* `Halligan` (ruční páčidlo pro otevírání kapoty, oken, vrat)
+* `Kuzel` (výstražný kužel, stohovatelný po více kusech)
+* `Paska` (vytyčovací páska mezi dva body)
+* `PPV` (přenosný přetlakový ventilátor; po položení na zem model `PlacedPPV` s atributem `FanRunning: boolean` a směrovým kuželem)
