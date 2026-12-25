@@ -33,6 +33,7 @@ local function walk(pos)
 	for _ = 1, 4 do
 		hum:MoveTo(pos)
 		if hum.MoveToFinished:Wait() then break end
+		log("INFO chuze se zastavila", hrp.Position, "cil", pos, hum:GetState().Name)
 	end
 	task.wait(0.3)
 end
@@ -549,6 +550,8 @@ local function testMenu()
 	local state, roles = RS:WaitForChild("SimulationState"), RS:WaitForChild("RoleAssignments")
 	local menu = player.PlayerGui:WaitForChild("StartMenuGui")
 	check("menu je po pripojeni otevrene", menu.Enabled and state:GetAttribute("Phase") == "Lobby")
+	local function backpack() return game:GetService("StarterGui"):GetCoreGuiEnabled(Enum.CoreGuiType.Backpack) end
+	check("lista vybaveni nezakryva menu", not backpack())
 	check("role se neprideluje sama", player:GetAttribute("Role") == nil)
 	log("FOTO uvodni menu") task.wait(6)
 	remotes.SelectRole:FireServer("VZ") task.wait(0.4)
@@ -563,6 +566,7 @@ local function testMenu()
 	active = workspace:WaitForChild("ActiveScenario")
 	check("zasah bezi v dome", state:GetAttribute("Phase") == "Running" and active:FindFirstChild("ScenarioHouse") ~= nil)
 	check("menu se zavrelo", not menu.Enabled)
+	check("lista vybaveni se vratila", backpack())
 	check("role doplnena pri startu", player:GetAttribute("Role") ~= nil, player:GetAttribute("Role"))
 	check("nastup u mista prijezdu", (hrp.Position - Vector3.new(-23, 3, 26)).Magnitude < 9, tostring(hrp.Position))
 end
@@ -598,7 +602,7 @@ local function testHouse()
 	local top = 0
 	hum:MoveTo(at(9, 11))
 	waitFor(7, function() top = math.max(top, hrp.Position.Y) return hrp.Position.Y > 10.5 end)
-	check("vystup po zebriku", h:GetAttribute("LadderDone") == true, string.format("nejvys %.1f", top))
+	check("vystup po zebriku", waitFor(1.5, function() return h:GetAttribute("LadderDone") == true end), string.format("nejvys %.1f", top))
 	press(h.WindowBedFront)
 	check("okno loznice prorazeno", h.WindowBedFront:GetAttribute("IsOpen") == true)
 	hum:MoveTo(at(9, 6))
@@ -623,7 +627,7 @@ local function testHouse()
 	water(Vector3.new(12, 0, -10), { at(-1, 16), at(-1, 8, GROUND) })
 	local spots = {
 		{ "KitchenFire", { at(-1, 4, GROUND), at(-5.5, 4, GROUND) } },
-		{ "SofaFire", { at(-1, 4, GROUND), at(-1, 7, GROUND), at(6, 7, GROUND) } },
+		{ "SofaFire", { at(-1, 4, GROUND), at(-1, 7, GROUND), at(6, 7, GROUND), at(8, 1.5, GROUND) } }, -- mlha dostříkne 10 studs
 		{ "ChildRoomFire", { at(-1, 7, GROUND), at(1.95, 5.5, GROUND), at(1.95, -8, UPPER), at(-1.8, -8.5, UPPER), at(-1.8, 6, UPPER), at(-5.5, 6, UPPER) } },
 	}
 	for _, spot in spots do

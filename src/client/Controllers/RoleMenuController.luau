@@ -49,9 +49,10 @@ function RoleMenuController.Init()
 	scenBtn.Position = UDim2.new(0, 177, 0, 5)
 	scenBtn.BackgroundColor3 = Theme.Colors.BgButton
 	scenBtn.Font = Enum.Font.SourceSansBold
-	scenBtn.TextSize = 14
+	scenBtn.TextSize = 13
 	scenBtn.TextColor3 = Theme.Colors.TextMain
-	scenBtn.Text = "☰  Menu"
+	scenBtn.Text = "Menu"
+	scenBtn.TextTruncate = Enum.TextTruncate.AtEnd
 	scenBtn.Parent = topBar
 	Theme.Corner(scenBtn, 6)
 
@@ -102,7 +103,7 @@ function RoleMenuController.Init()
 		local simState = ReplicatedStorage:WaitForChild("SimulationState")
 		local function updateLabel()
 			local info = ScenarioCatalog.Find(simState:GetAttribute("ScenarioId"), simState:GetAttribute("Variant"))
-			scenBtn.Text = "☰  " .. (if info then info.Title else "Menu")
+			scenBtn.Text = if info then "Menu | " .. info.Title else "Menu"
 		end
 		simState.AttributeChanged:Connect(updateLabel)
 		updateLabel()

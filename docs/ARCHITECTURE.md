@@ -56,7 +56,7 @@ FireTrainer/
     └── client/                   # StarterPlayer.StarterPlayerScripts.Client
         ├── init.client.luau      # JEDINÝ klientský vstupní bod (nahrazuje skrytý RBX_ClientLoader)
         ├── Controllers/
-        │   ├── StartMenuController.luau  # Úvodní menu (tlačítko ☰ ho otevře i během zásahu)
+        │   ├── StartMenuController.luau  # Úvodní menu (tlačítko Menu ho otevře i během zásahu)
         │   ├── ObjectiveController.luau  # Přehled kroků zásahu u rodinného domu
         │   ├── RoleMenuController.luau   # Horní lišta: role 1+5, tlačítko menu
         │   ├── StagingController.luau    # Náhledové ustavení CAS (vzdálenost, úhel, směr větru)

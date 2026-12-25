@@ -2709,7 +2709,7 @@ local TOP = 18.0 -- strop patra
 local WALL = 0.8
 local INNER = 0.5
 local SILL = UPPER + 0.5 -- parapet oken v patře, kam sahá žebřík
-local LINTEL = SILL + 6.2
+local LINTEL = SILL + 7.3 -- hasič v přilbě oknem projde i z horní příčky žebříku
 
 HouseBuilder.HALF_W = HALF_W
 HouseBuilder.HALF_D = HALF_D
@@ -2812,7 +2812,7 @@ local function lamp(k: ModelKit.Kit, x: number, y: number, z: number)
 end
 
 local function buildShell(k: ModelKit.Kit)
-	-- Podlahy; v patře je nad schodištěm otvor (x 0 až 3,75, z -7 až 0,5)
+	-- Podlahy; v patře je nad schodištěm otvor (x 0 až 3,75, z -7 až 3), aby hasič s osobou na zádech nenarazil hlavou
 	k:block("FloorGround", Vector3.new(2 * HALF_W, FLOOR, 2 * HALF_D), CFrame.new(0, FLOOR / 2, 0), Color3.fromRGB(150, 132, 108), Enum.Material.WoodPlanks, SOLID)
 	local slabY, slabH = (CEIL + UPPER) / 2, UPPER - CEIL
 	local function slab(x0: number, x1: number, z0: number, z1: number)
@@ -2820,7 +2820,7 @@ local function buildShell(k: ModelKit.Kit)
 	end
 	slab(-HALF_W, 0, -HALF_D, HALF_D)
 	slab(3.75, HALF_W, -HALF_D, HALF_D)
-	slab(0, 3.75, 0.5, HALF_D)
+	slab(0, 3.75, 3, HALF_D)
 	slab(0, 3.75, -HALF_D, -7)
 	k:block("CeilingTop", Vector3.new(2 * HALF_W, 0.4, 2 * HALF_D), CFrame.new(0, TOP + 0.2, 0), INSIDE, CONCRETE, SOLID)
 
@@ -2876,8 +2876,8 @@ local function buildShell(k: ModelKit.Kit)
 		local h = (UPPER - FLOOR) * i / steps
 		k:block("Stupen", Vector3.new(3.6, 0.25, 1.15), CFrame.new(1.95, FLOOR + h - 0.42, 4 - (i - 0.5)), WOOD, WOODEN)
 	end
-	k:block("RailStairs", Vector3.new(0.15, 3, 7.5), CFrame.new(-0.05, UPPER + 1.5, -3.25), WOOD, WOODEN, { Collide = true, Trans = 0.15 })
-	k:block("RailStairs", Vector3.new(3.75, 3, 0.15), CFrame.new(1.9, UPPER + 1.5, 0.55), WOOD, WOODEN, { Collide = true, Trans = 0.15 })
+	k:block("RailStairs", Vector3.new(0.15, 3, 10), CFrame.new(-0.05, UPPER + 1.5, -2), WOOD, WOODEN, { Collide = true, Trans = 0.15 })
+	k:block("RailStairs", Vector3.new(3.75, 3, 0.15), CFrame.new(1.9, UPPER + 1.5, 3.05), WOOD, WOODEN, { Collide = true, Trans = 0.15 })
 
 	-- Sedlová střecha a komín
 	local rise = 7
@@ -9373,9 +9373,10 @@ function RoleMenuController.Init()
 	scenBtn.Position = UDim2.new(0, 177, 0, 5)
 	scenBtn.BackgroundColor3 = Theme.Colors.BgButton
 	scenBtn.Font = Enum.Font.SourceSansBold
-	scenBtn.TextSize = 14
+	scenBtn.TextSize = 13
 	scenBtn.TextColor3 = Theme.Colors.TextMain
-	scenBtn.Text = "☰  Menu"
+	scenBtn.Text = "Menu"
+	scenBtn.TextTruncate = Enum.TextTruncate.AtEnd
 	scenBtn.Parent = topBar
 	Theme.Corner(scenBtn, 6)
 
@@ -9426,7 +9427,7 @@ function RoleMenuController.Init()
 		local simState = ReplicatedStorage:WaitForChild("SimulationState")
 		local function updateLabel()
 			local info = ScenarioCatalog.Find(simState:GetAttribute("ScenarioId"), simState:GetAttribute("Variant"))
-			scenBtn.Text = "☰  " .. (if info then info.Title else "Menu")
+			scenBtn.Text = if info then "Menu | " .. info.Title else "Menu"
 		end
 		simState.AttributeChanged:Connect(updateLabel)
 		updateLabel()
@@ -10079,6 +10080,7 @@ return StagingController
 
 local Workspace = game:GetService("Workspace")
 local Players = game:GetService("Players")
+local StarterGui = game:GetService("StarterGui")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -10144,14 +10146,23 @@ local function button(parent: Instance, pos: UDim2, area: UDim2, color: Color3):
 	return b
 end
 
+-- Lišta s vybavením patří Robloxu a kreslí se přes menu, proto se po dobu menu schová
+local function setBackpack(visible: boolean)
+	pcall(function()
+		StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, visible)
+	end)
+end
+
 function StartMenuController.Open()
 	gui.Enabled = true
+	setBackpack(false)
 	setWalking(false)
 	refresh()
 end
 
 function StartMenuController.Close()
 	gui.Enabled = false
+	setBackpack(true)
 	setWalking(true)
 end
 

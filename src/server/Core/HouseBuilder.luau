@@ -18,7 +18,7 @@ local TOP = 18.0 -- strop patra
 local WALL = 0.8
 local INNER = 0.5
 local SILL = UPPER + 0.5 -- parapet oken v patře, kam sahá žebřík
-local LINTEL = SILL + 6.2
+local LINTEL = SILL + 7.3 -- hasič v přilbě oknem projde i z horní příčky žebříku
 
 HouseBuilder.HALF_W = HALF_W
 HouseBuilder.HALF_D = HALF_D
@@ -121,7 +121,7 @@ local function lamp(k: ModelKit.Kit, x: number, y: number, z: number)
 end
 
 local function buildShell(k: ModelKit.Kit)
-	-- Podlahy; v patře je nad schodištěm otvor (x 0 až 3,75, z -7 až 0,5)
+	-- Podlahy; v patře je nad schodištěm otvor (x 0 až 3,75, z -7 až 3), aby hasič s osobou na zádech nenarazil hlavou
 	k:block("FloorGround", Vector3.new(2 * HALF_W, FLOOR, 2 * HALF_D), CFrame.new(0, FLOOR / 2, 0), Color3.fromRGB(150, 132, 108), Enum.Material.WoodPlanks, SOLID)
 	local slabY, slabH = (CEIL + UPPER) / 2, UPPER - CEIL
 	local function slab(x0: number, x1: number, z0: number, z1: number)
@@ -129,7 +129,7 @@ local function buildShell(k: ModelKit.Kit)
 	end
 	slab(-HALF_W, 0, -HALF_D, HALF_D)
 	slab(3.75, HALF_W, -HALF_D, HALF_D)
-	slab(0, 3.75, 0.5, HALF_D)
+	slab(0, 3.75, 3, HALF_D)
 	slab(0, 3.75, -HALF_D, -7)
 	k:block("CeilingTop", Vector3.new(2 * HALF_W, 0.4, 2 * HALF_D), CFrame.new(0, TOP + 0.2, 0), INSIDE, CONCRETE, SOLID)
 
@@ -185,8 +185,8 @@ local function buildShell(k: ModelKit.Kit)
 		local h = (UPPER - FLOOR) * i / steps
 		k:block("Stupen", Vector3.new(3.6, 0.25, 1.15), CFrame.new(1.95, FLOOR + h - 0.42, 4 - (i - 0.5)), WOOD, WOODEN)
 	end
-	k:block("RailStairs", Vector3.new(0.15, 3, 7.5), CFrame.new(-0.05, UPPER + 1.5, -3.25), WOOD, WOODEN, { Collide = true, Trans = 0.15 })
-	k:block("RailStairs", Vector3.new(3.75, 3, 0.15), CFrame.new(1.9, UPPER + 1.5, 0.55), WOOD, WOODEN, { Collide = true, Trans = 0.15 })
+	k:block("RailStairs", Vector3.new(0.15, 3, 10), CFrame.new(-0.05, UPPER + 1.5, -2), WOOD, WOODEN, { Collide = true, Trans = 0.15 })
+	k:block("RailStairs", Vector3.new(3.75, 3, 0.15), CFrame.new(1.9, UPPER + 1.5, 3.05), WOOD, WOODEN, { Collide = true, Trans = 0.15 })
 
 	-- Sedlová střecha a komín
 	local rise = 7

@@ -4,6 +4,7 @@
 
 local Workspace = game:GetService("Workspace")
 local Players = game:GetService("Players")
+local StarterGui = game:GetService("StarterGui")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -69,14 +70,23 @@ local function button(parent: Instance, pos: UDim2, area: UDim2, color: Color3):
 	return b
 end
 
+-- Lišta s vybavením patří Robloxu a kreslí se přes menu, proto se po dobu menu schová
+local function setBackpack(visible: boolean)
+	pcall(function()
+		StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, visible)
+	end)
+end
+
 function StartMenuController.Open()
 	gui.Enabled = true
+	setBackpack(false)
 	setWalking(false)
 	refresh()
 end
 
 function StartMenuController.Close()
 	gui.Enabled = false
+	setBackpack(true)
 	setWalking(true)
 end
 
