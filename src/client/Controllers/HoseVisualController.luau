@@ -109,7 +109,8 @@ local function draw(v: Visual)
 	local params = Ground.Params()
 	local flat: { Vector3 } = {}
 	for _, p in ipairs(hose.ControlPoints) do
-		local q = Vector3.new(p.X, 0, p.Z)
+		-- Výška se drží jen v patře domu, jinde hadici na zem položí Ground.Snap
+		local q = Vector3.new(p.X, if p.Y > Ground.UPSTAIRS then p.Y else 0, p.Z)
 		if #flat == 0 or (q - flat[#flat]).Magnitude > 0.05 then
 			table.insert(flat, q)
 		end

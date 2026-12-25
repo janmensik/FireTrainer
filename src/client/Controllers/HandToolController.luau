@@ -1,5 +1,5 @@
 --!strict
--- Ovládání pokládaných nástrojů (rozdělovač, kužel, páska, ventilátor PPV)
+-- Ovládání pokládaných nástrojů (rozdělovač, kužel, páska, ventilátor PPV, žebřík)
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -17,6 +17,7 @@ local PLACEABLE: { [string]: boolean } = {
 	Kuzel = true,
 	Paska = true,
 	PPV = true,
+	Zebrik = true,
 }
 
 function HandToolController.Init()

@@ -51,7 +51,7 @@ end
 -- Objemové (neviditelné) díly, kterými voda volně prochází
 local function getVolumeParts(): { Instance }
 	local list: { Instance } = {}
-	for _, tag in ipairs({ "FireNode", "CompartmentZone", "LpgValve" }) do
+	for _, tag in ipairs({ "FireNode", "CompartmentZone", "LpgValve", "LadderTruss" }) do
 		for _, inst in ipairs(CollectionService:GetTagged(tag)) do
 			table.insert(list, inst)
 		end

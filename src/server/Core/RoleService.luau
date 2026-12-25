@@ -61,6 +61,38 @@ function RoleService.AssignRole(player: Player, roleId: Types.RoleId): boolean
 	return true
 end
 
+-- Hráč se vzdá funkce v družstvu (úvodní menu)
+function RoleService.Release(player: Player)
+	local prev = RoleService.GetPlayerRole(player)
+	if prev and assignedRoles[prev] == player then
+		assignedRoles[prev] = nil
+	end
+	player:SetAttribute("Role", nil)
+	syncRoleFolder()
+	if player.Character then
+		RoleService.UpdateCharacterBillboard(player, player.Character)
+	end
+end
+
+-- Kdo si funkci nevybral, dostane první volnou. V družstvu 1+5 jich je šest, další hráči jsou záloha.
+function RoleService.AutoFill(player: Player)
+	if RoleService.GetPlayerRole(player) then
+		return
+	end
+	for _, roleId in ipairs(RoleCatalog.Order) do
+		if not assignedRoles[roleId] then
+			RoleService.AssignRole(player, roleId)
+			return
+		end
+	end
+end
+
+-- Scénář volí a spouští velitel zásahu; dokud družstvo velitele nemá, může to kdokoli
+function RoleService.CanCommand(player: Player): boolean
+	local commander = assignedRoles.VZ
+	return commander == nil or commander == player
+end
+
 function RoleService.UpdateCharacterBillboard(player: Player, char: Model)
 	local head = char:FindFirstChild("Head") or char:WaitForChild("Head", 5)
 	if not head or not head:IsA("BasePart") then
@@ -137,16 +169,6 @@ function RoleService.Init()
 		end)
 		if player.Character then
 			RoleService.UpdateCharacterBillboard(player, player.Character)
-		end
-
-		if not RoleService.GetPlayerRole(player) then
-			-- Automaticky přidělíme první volnou roli
-			for _, roleId in ipairs(RoleCatalog.Order) do
-				if not assignedRoles[roleId] then
-					RoleService.AssignRole(player, roleId)
-					break
-				end
-			end
 		end
 	end
 

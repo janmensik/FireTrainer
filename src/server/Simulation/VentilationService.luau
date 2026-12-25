@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
+local Zones = require(Shared:WaitForChild("Zones"))
 
 local Core = script.Parent.Parent:WaitForChild("Core")
 local RoleService = require(Core:WaitForChild("RoleService"))
@@ -57,24 +58,11 @@ function VentilationService.Init()
 		local ppv = active:FindFirstChild("PlacedPPV")
 		local fanRunning = ppv and ppv:GetAttribute("FanRunning") == true
 
-		-- Najdeme stav přiváděcího a odváděcího otvoru garáže
-		local hasIntake = false
-		local hasExhaust = false
-		for _, door in ipairs(CollectionService:GetTagged("GarageDoor")) do
-			if door:GetAttribute("IsOpen") == true then
-				hasIntake = true
-			end
-		end
-		for _, vent in ipairs(CollectionService:GetTagged("VentOpening")) do
-			if vent:GetAttribute("IsOpen") == true then
-				hasExhaust = true
-			end
-		end
-
 		for _, zone in ipairs(CollectionService:GetTagged("CompartmentZone")) do
 			if not zone:IsA("BasePart") then
 				continue
 			end
+			local hasIntake, hasExhaust = Zones.Openings(zone.Parent)
 			local smoke = (zone:GetAttribute("SmokeDensity") or 0) :: number
 			local gasTemp = (zone:GetAttribute("CeilingGasTemp") or Config.Fire.TEMP_AMBIENT) :: number
 

@@ -538,7 +538,106 @@ local function photos()
 	cam.CameraType = Enum.CameraType.Custom
 end
 
+-- Po zahájení z úvodního menu dostane hráč novou postavu
+local function refreshCharacter()
+	char = player.Character or player.CharacterAdded:Wait()
+	hum, hrp = char:WaitForChild("Humanoid"), char:WaitForChild("HumanoidRootPart")
+	srv:InvokeServer("heal")
+end
+
+local function testMenu()
+	local state, roles = RS:WaitForChild("SimulationState"), RS:WaitForChild("RoleAssignments")
+	local menu = player.PlayerGui:WaitForChild("StartMenuGui")
+	check("menu je po pripojeni otevrene", menu.Enabled and state:GetAttribute("Phase") == "Lobby")
+	check("role se neprideluje sama", player:GetAttribute("Role") == nil)
+	log("FOTO uvodni menu") task.wait(6)
+	remotes.SelectRole:FireServer("VZ") task.wait(0.4)
+	check("funkce velitele", roles:GetAttribute("VZ") == player.Name)
+	remotes.LobbyAction:FireServer("LeaveRole") task.wait(0.4)
+	check("funkci jde uvolnit", player:GetAttribute("Role") == nil and roles:GetAttribute("VZ") == "")
+	remotes.LobbyAction:FireServer("Pick", "House", "Standard") task.wait(0.4)
+	local old = char
+	remotes.LobbyAction:FireServer("Start")
+	check("start vytvori novou postavu", waitFor(10, function() return player.Character ~= nil and player.Character ~= old end))
+	refreshCharacter() task.wait(1.5)
+	active = workspace:WaitForChild("ActiveScenario")
+	check("zasah bezi v dome", state:GetAttribute("Phase") == "Running" and active:FindFirstChild("ScenarioHouse") ~= nil)
+	check("menu se zavrelo", not menu.Enabled)
+	check("role doplnena pri startu", player:GetAttribute("Role") ~= nil, player:GetAttribute("Role"))
+	check("nastup u mista prijezdu", (hrp.Position - Vector3.new(-23, 3, 26)).Magnitude < 9, tostring(hrp.Position))
+end
+
+local function testHouse()
+	load("House", "Standard")
+	local h = active.ScenarioHouse
+	local origin = h.FloorGround.CFrame
+	local function at(x, z, y) -- místní souřadnice domu, výška podlahy pod hráčem
+		local p = origin:PointToWorldSpace(Vector3.new(x, 0, z))
+		return Vector3.new(p.X, y or 0, p.Z)
+	end
+	local GROUND, UPPER = 0.4, 9.6
+	local panel = player.PlayerGui.ObjectiveGui:FindFirstChildOfClass("Frame")
+	check("panel ukolu je videt", waitFor(2, function() return panel.Visible end))
+
+	-- Obhlídka ze čtyř stran a vypnutí energií
+	for _, p in { at(-7, 19), at(-20, 0), at(4, -18), at(20, 0) } do goto(p) task.wait(0.4) end
+	check("obhlidka domu", h:GetAttribute("SurveyDone") == true, h:GetAttribute("SurveySeen"))
+	goto(at(-19, 5)) press(h.GasBox)
+	goto(at(19, 4)) press(h.PowerBox) task.wait(0.4)
+	check("plyn a elektrina vypnute", h:GetAttribute("EnergyDone") == true)
+
+	-- Žebřík k oknu ložnice: výstup po vlastních a vstup oknem
+	remotes.EquipGear:FireServer("Halligan") remotes.EquipGear:FireServer("Zebrik") task.wait(0.4)
+	mask(true)
+	goto(at(9, 20)) equip("Zebrik")
+	remotes.PlaceEquipment:FireServer("Zebrik", CFrame.new(at(9, 15))) task.wait(0.8)
+	local ladder = h:FindFirstChild("PlacedLadder")
+	check("zebrik postaven", ladder ~= nil)
+	log("FOTO zebrik") task.wait(4)
+	equip("Halligan")
+	local top = 0
+	hum:MoveTo(at(9, 11))
+	waitFor(7, function() top = math.max(top, hrp.Position.Y) return hrp.Position.Y > 10.5 end)
+	check("vystup po zebriku", h:GetAttribute("LadderDone") == true, string.format("nejvys %.1f", top))
+	press(h.WindowBedFront)
+	check("okno loznice prorazeno", h.WindowBedFront:GetAttribute("IsOpen") == true)
+	hum:MoveTo(at(9, 6))
+	local inside = waitFor(6, function() return origin:PointToObjectSpace(hrp.Position).Z < 9 and hrp.Position.Y > 11 end)
+	check("vstup oknem do patra", inside, tostring(origin:PointToObjectSpace(hrp.Position)))
+
+	-- Osoba z patra po schodech ven
+	goto(at(-1, 13.5)) equip("Halligan") press(h.HouseDoor)
+	check("dvere vypaceny", h.HouseDoor:GetAttribute("IsOpen") == true)
+	hum:UnequipTools()
+	walk(at(-1, 8)) walk(at(1.95, 5.5)) walk(at(1.95, -8))
+	check("vystup po schodech", hrp.Position.Y > UPPER + 1, tostring(origin:PointToObjectSpace(hrp.Position)))
+	check("vstup do domu", h:GetAttribute("EntryDone") == true)
+	walk(at(-1.8, -8.5)) walk(at(-1.8, 6)) walk(at(6.5, 6)) walk(at(7.6, 4.5)) press(h.Victim)
+	check("osoba nalozena", h.Victim:FindFirstChild("CarryWeld") ~= nil)
+	walk(at(6.5, 6)) walk(at(-1.8, 6)) walk(at(-1.8, -8.5)) walk(at(1.95, -8)) walk(at(1.95, 5.5)) walk(at(-1, 8)) walk(at(-1, 24))
+	check("osoba vynesena z domu", waitFor(2, function() return h:GetAttribute("RescueDone") == true end), tostring(h.Victim.Position))
+
+	-- Hašení: přízemí ode dveří, pak patro
+	remotes.ConfirmCasStaging:FireServer(CFrame.new(4, 0, 12) * CFrame.Angles(0, math.pi, 0)) task.wait(1)
+	cas = workspace.CAS
+	water(Vector3.new(12, 0, -10), { at(-1, 16), at(-1, 8, GROUND) })
+	local spots = {
+		{ "KitchenFire", { at(-1, 4, GROUND), at(-5.5, 4, GROUND) } },
+		{ "SofaFire", { at(-1, 4, GROUND), at(-1, 7, GROUND), at(6, 7, GROUND) } },
+		{ "ChildRoomFire", { at(-1, 7, GROUND), at(1.95, 5.5, GROUND), at(1.95, -8, UPPER), at(-1.8, -8.5, UPPER), at(-1.8, 6, UPPER), at(-5.5, 6, UPPER) } },
+	}
+	for _, spot in spots do
+		for _, p in spot[2] do walk(p) end
+		damage() open(h[spot[1]], "Fog")
+		local ok, t = waitFor(120, function() return not h[spot[1]]:GetAttribute("Active") end) close()
+		check(spot[1] .. " uhasen", ok, string.format("%.1f s, poskozeni %.0f", t, damage()))
+	end
+	check("vsechna ohniska uhasena", waitFor(3, function() return h:GetAttribute("FiresDone") == true end), h:GetAttribute("FiresLeft"))
+	check("zasah splnen", h:GetAttribute("AllDone") == true)
+end
+
 local ALL = {
+	MENU = testMenu, DUM = testHouse,
 	FOTO = photos, HADICE = testHoses, PROVOZ = testTraffic, GARAZ = testGarage, LPG = testLpg, EV = testEv,
 	BENZIN = function() load("Car", "ICE") testIce() end,
 }

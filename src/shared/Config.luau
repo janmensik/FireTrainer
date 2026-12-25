@@ -134,6 +134,28 @@ Config.Backdraft = {
 	DAMAGE = 70.0,
 }
 
+-- Nastavovací žebřík (CŘ DR5/14). Délky ve studs
+Config.Ladder = {
+	SNAP_DISTANCE = 9.0, -- jak daleko od okna lze kliknout, aby se žebřík ustavil pod něj
+	LEAN_DEG = 14.0, -- sklon od svislice
+	OVERLAP = 1.5, -- přesah nad parapet
+	CLIMB_HEIGHT = 4.6, -- od této výšky těla je hasič na žebříku, ne na zemi
+	DONE_HEIGHT = 9.0, -- výstup k oknu v patře
+	HOLD_DISTANCE = 7.0, -- kolega jistící patky
+	FLAME_DAMAGE = 9.0, -- za sekundu nad hořícím oknem
+}
+
+-- Požár rodinného domu (BŘ ML O.6, P.12, N.14)
+Config.House = {
+	SURVEY_RADIUS = 8.0, -- studs od středu každé strany domu
+	SHOCK_DAMAGE = 8.0, -- za sekundu hašení vodou při zapnuté elektřině
+	CLOUD_FILL_SEC = 14.0, -- sražený plamen při otevřeném HUP: doba do výbušné směsi
+	CLOUD_CLEAR_SEC = 20.0,
+	CLOUD_DAMAGE = 60.0,
+	CLOUD_RADIUS = 18.0,
+	ALONE_SEC = 6.0, -- jak dlouho může být v domě jediný hasič bez upozornění
+}
+
 -- Dýchací technika (IDP / SCBA) a nebezpečí
 Config.SCBA = {
 	MAX_PRESSURE_BAR = 300.0,

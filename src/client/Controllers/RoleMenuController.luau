@@ -1,14 +1,16 @@
 --!strict
--- Hlavní lišta pro výběr role 1+5, přepnutí scénáře a vstup do taktického ustavení CAS
+-- Hlavní lišta během zásahu: změna role 1+5, návrat do úvodního menu a vstup do taktického ustavení CAS
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local RoleCatalog = require(Shared:WaitForChild("RoleCatalog"))
+local ScenarioCatalog = require(Shared:WaitForChild("ScenarioCatalog"))
 local Remotes = require(Shared:WaitForChild("Net"):WaitForChild("Remotes"))
 local Theme = require(script.Parent.Parent:WaitForChild("UI"):WaitForChild("Theme"))
 
+local StartMenuController = require(script.Parent:WaitForChild("StartMenuController"))
 local StagingController = require(script.Parent:WaitForChild("StagingController"))
 
 local RoleMenuController = {}
@@ -49,7 +51,7 @@ function RoleMenuController.Init()
 	scenBtn.Font = Enum.Font.SourceSansBold
 	scenBtn.TextSize = 14
 	scenBtn.TextColor3 = Theme.Colors.TextMain
-	scenBtn.Text = "Požár auta: Benzín"
+	scenBtn.Text = "☰  Menu"
 	scenBtn.Parent = topBar
 	Theme.Corner(scenBtn, 6)
 
@@ -95,51 +97,12 @@ function RoleMenuController.Init()
 		end)
 	end
 
-	-- Rozbalovací panel scénářů
-	local scenMenu = Instance.new("Frame")
-	scenMenu.Size = UDim2.new(0, 240, 0, 175)
-	scenMenu.Position = UDim2.new(0, 190, 0, 60)
-	scenMenu.BackgroundColor3 = Theme.Colors.BgDark
-	scenMenu.Visible = false
-	scenMenu.Parent = gui
-	Theme.Corner(scenMenu, 8)
-	Theme.Stroke(scenMenu)
-
-	local sLayout = Instance.new("UIListLayout")
-	sLayout.Padding = UDim.new(0, 4)
-	sLayout.Parent = scenMenu
-
-	local scenarios = {
-		{ Label = "Požár auta: Benzín", Id = "Car", Var = "ICE" },
-		{ Label = "Požár auta: LPG", Id = "Car", Var = "LPG" },
-		{ Label = "Požár auta: Elektromobil", Id = "Car", Var = "EV" },
-		{ Label = "Požár v garáži (IDP + PPV)", Id = "Garage", Var = "Standard" },
-	}
-	for _, sc in ipairs(scenarios) do
-		local b = Instance.new("TextButton")
-		b.Size = UDim2.new(1, -12, 0, 38)
-		b.BackgroundColor3 = Theme.Colors.BgPanel
-		b.Font = Enum.Font.SourceSansBold
-		b.TextSize = 14
-		b.TextColor3 = Theme.Colors.TextMain
-		b.Text = sc.Label
-		b.Parent = scenMenu
-		Theme.Corner(b, 6)
-		b.MouseButton1Click:Connect(function()
-			Remotes.Get("SelectScenario"):FireServer(sc.Id, sc.Var)
-			scenMenu.Visible = false
-		end)
-	end
-
 	-- Popisek podle skutečně běžícího scénáře, i když ho přepnul jiný hráč
 	task.spawn(function()
 		local simState = ReplicatedStorage:WaitForChild("SimulationState")
 		local function updateLabel()
-			for _, sc in ipairs(scenarios) do
-				if sc.Id == simState:GetAttribute("ScenarioId") and sc.Var == simState:GetAttribute("Variant") then
-					scenBtn.Text = sc.Label
-				end
-			end
+			local info = ScenarioCatalog.Find(simState:GetAttribute("ScenarioId"), simState:GetAttribute("Variant"))
+			scenBtn.Text = "☰  " .. (if info then info.Title else "Menu")
 		end
 		simState.AttributeChanged:Connect(updateLabel)
 		updateLabel()
@@ -147,17 +110,15 @@ function RoleMenuController.Init()
 
 	roleBtn.MouseButton1Click:Connect(function()
 		roleMenu.Visible = not roleMenu.Visible
-		scenMenu.Visible = false
 	end)
 
 	scenBtn.MouseButton1Click:Connect(function()
-		scenMenu.Visible = not scenMenu.Visible
 		roleMenu.Visible = false
+		StartMenuController.Open()
 	end)
 
 	stageBtn.MouseButton1Click:Connect(function()
 		roleMenu.Visible = false
-		scenMenu.Visible = false
 		StagingController.EnterStagingMode()
 	end)
 
@@ -165,6 +126,8 @@ function RoleMenuController.Init()
 		local r = player:GetAttribute("Role")
 		if typeof(r) == "string" and RoleCatalog.Roles[r :: any] then
 			roleBtn.Text = "Role: " .. RoleCatalog.Roles[r :: any].Title
+		else
+			roleBtn.Text = "Role: nepřiřazena"
 		end
 	end
 	player:GetAttributeChangedSignal("Role"):Connect(updateRoleLabel)

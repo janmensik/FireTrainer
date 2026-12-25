@@ -9,6 +9,7 @@ local Remotes = {}
 local REMOTE_NAMES = {
 	"SelectRole",
 	"SelectScenario",
+	"LobbyAction",
 	"ConfirmCasStaging",
 	"ToggleCasFeature",
 	"EquipGear",

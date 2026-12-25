@@ -58,6 +58,9 @@ xpcall(function()
 	if A then set(RS.Traffic, "Enabled", false) end
 	srv:InvokeServer("heal")
 	sync(1)
+	-- Role se od úvodního menu nepřidělují samy; scénář přepíná velitel (hráč A)
+	remotes.SelectRole:FireServer(if A then "VZ" else "S")
+	waitFor(5, function() return me:GetAttribute("Role") and other:GetAttribute("Role") end)
 	check("ruzne role", me:GetAttribute("Role") ~= other:GetAttribute("Role"), `{me:GetAttribute("Role")} / {other:GetAttribute("Role")}`)
 	if A then remotes.SelectScenario:FireServer("Car", "ICE") end
 	task.wait(2.5)
@@ -156,7 +159,12 @@ xpcall(function()
 	end
 	sync(17)
 	-- LPG: kolega kryje vodní clonou toho, kdo zavírá ventil
-	if not A then remotes.SelectScenario:FireServer("Car", "LPG") end
+	if not A then
+		remotes.SelectScenario:FireServer("Garage", "Standard") task.wait(1)
+		check("scenar meni jen velitel", workspace.ActiveScenario:FindFirstChild("ScenarioGarage") == nil)
+	end
+	sync(17.5)
+	if A then remotes.SelectScenario:FireServer("Car", "LPG") end
 	task.wait(3)
 	check("zmenu scenare vidi oba", workspace.ActiveScenario.ScenarioCar:FindFirstChild("LpgMultivalve") ~= nil and find("HOSE_END") == nil)
 	local car = workspace.ActiveScenario.ScenarioCar

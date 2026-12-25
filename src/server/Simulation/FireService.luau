@@ -9,6 +9,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Types = require(Shared:WaitForChild("Types"))
+local Zones = require(Shared:WaitForChild("Zones"))
 
 local Core = script.Parent.Parent:WaitForChild("Core")
 local InstructorService = require(Core:WaitForChild("InstructorService"))
@@ -100,17 +101,26 @@ function FireService.ApplyWaterToPart(
 		return
 	end
 
-	-- EV připojené k nabíječce -> riziko úrazu elektrickým proudem
+	-- Pod napětím: elektromobil na nabíječce nebo dům se zapnutou elektřinou
+	local shockRule: string? = nil
+	local shockDamage = 0.0
 	local car = hitPart:FindFirstAncestor("ScenarioCar")
 	if car and car:GetAttribute("DriveType") == "EV" and car:GetAttribute("EvPluggedIn") == true and car:GetAttribute("EvChargerOn") == true then
-		InstructorService.TriggerRule("EV_CHARGING_SHOCK", shooter)
+		shockRule, shockDamage = "EV_CHARGING_SHOCK", Config.Ev.SHOCK_DAMAGE
+	end
+	local house = hitPart:FindFirstAncestor("ScenarioHouse")
+	if house and house:GetAttribute("PowerOn") == true then
+		shockRule, shockDamage = "HOUSE_POWER_SHOCK", Config.House.SHOCK_DAMAGE
+	end
+	if shockRule then
+		InstructorService.TriggerRule(shockRule, shooter)
 		-- Proud může v jednom kroku zasáhnout víc ohnisek, šok se počítá jen jednou
 		local now = os.clock()
 		local first = now - (lastShock[shooter] or 0) > dt * 0.5
 		local hum = shooter.Character and shooter.Character:FindFirstChildOfClass("Humanoid")
 		if hum and first then
 			lastShock[shooter] = now
-			hum:TakeDamage(Config.Ev.SHOCK_DAMAGE * dt)
+			hum:TakeDamage(shockDamage * dt)
 		end
 	end
 
@@ -209,20 +219,17 @@ function FireService.Init()
 			inst:SetAttribute("SurfaceTemp", temp + (hottest - temp) * math.min(1, 0.02 * stepDt))
 		end
 
-		-- Aktualizace kompartmentů (garáž)
+		-- Aktualizace kompartmentů (garáž, podlaží domu)
 		for _, zone in ipairs(CollectionService:GetTagged("CompartmentZone")) do
 			if zone:IsA("BasePart") then
 				local activeFires = 0
 				for _, f in ipairs(CollectionService:GetTagged("FireNode")) do
-					if f:IsA("BasePart") and f:IsDescendantOf(zone.Parent :: Instance) and f:GetAttribute("Active") == true then
+					if f:IsA("BasePart") and f:GetAttribute("Active") == true and Zones.Contains(zone, f.Position) then
 						activeFires += 1
 					end
 				end
-				local hasAir = false
-				for _, door in ipairs(CollectionService:GetTagged("GarageDoor")) do
-					hasAir = hasAir or door:GetAttribute("IsOpen") == true
-				end
-				-- V zavřené garáži požár jen doutná bez kyslíku, po otevření vrat se rozhoří
+				-- V zavřeném prostoru požár jen doutná bez kyslíku, po otevření vrat nebo dveří se rozhoří
+				local hasAir = Zones.Openings(zone.Parent)
 				if activeFires > 0 and hasAir then
 					local gasTemp = (zone:GetAttribute("CeilingGasTemp") or 200) :: number
 					local smoke = (zone:GetAttribute("SmokeDensity") or 0.5) :: number

@@ -99,7 +99,7 @@
       "TestPlan": {
         "$className": "StringValue",
         "$properties": {
-          "Value": "PROVOZ GARAZ LPG EV BENZIN"
+          "Value": "MENU DUM PROVOZ GARAZ LPG EV BENZIN"
         }
       }
     },

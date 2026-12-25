@@ -24,6 +24,11 @@ local function getScenarioOrigin(): Vector3
 		if car and car.PrimaryPart then
 			return car.PrimaryPart.Position
 		end
+		local house = active:FindFirstChild("ScenarioHouse")
+		local front = house and house:FindFirstChild("FireFront")
+		if front and front:IsA("BasePart") then
+			return front.Position
+		end
 		local garage = active:FindFirstChild("ScenarioGarage") :: Model?
 		if garage then
 			local floor = garage:FindFirstChild("GarageFloor") :: BasePart?

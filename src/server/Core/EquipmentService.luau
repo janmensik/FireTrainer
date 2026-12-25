@@ -1,6 +1,7 @@
 --!strict
 -- Správa vybavení, rolet CAS, generování standardizovaných Toolů a výstroje OOP/IDP
 
+local Workspace = game:GetService("Workspace")
 local Players = game:GetService("Players")
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -24,6 +25,7 @@ local TOOL_DEFS: { [string]: { Color: Color3, Size: Vector3, Desc: string } } = 
 	Kuzel = { Color = Color3.fromRGB(245, 105, 20), Size = Vector3.new(1.1, 1.6, 1.1), Desc = "Výstražný kužel (klikněte na zem a položte)" },
 	Paska = { Color = Color3.fromRGB(230, 40, 40), Size = Vector3.new(0.6, 0.6, 0.6), Desc = "Vytyčovací páska (klikněte na zem, kde má stát sloupek)" },
 	PPV = { Color = Color3.fromRGB(220, 175, 30), Size = Vector3.new(1.6, 1.6, 1.2), Desc = "Přetlakový ventilátor" },
+	Zebrik = { Color = Color3.fromRGB(200, 204, 210), Size = Vector3.new(0.3, 0.3, 1.0), Desc = "Nastavovací žebřík (klikněte na zem pod oknem v patře)" },
 }
 
 local function addToolPart(
@@ -85,6 +87,16 @@ local function decorateTool(toolName: string, handle: BasePart)
 		handle.Material = Enum.Material.Metal
 		addToolPart(handle, Vector3.new(0.75, 0.22, 0.22), CFrame.new(0, 0.1, -1.2), Color3.fromRGB(175, 180, 190), Enum.Material.Metal)
 		addToolPart(handle, Vector3.new(0.24, 0.55, 0.3), CFrame.new(0, -0.2, 1.2), Color3.fromRGB(175, 180, 190), Enum.Material.Metal)
+	elseif toolName == "Zebrik" then
+		-- Složené díly žebříku nesené na boku ve směru chůze
+		handle.Transparency = 1
+		local alu = Color3.fromRGB(200, 204, 210)
+		for _, x in ipairs({ -0.6, 0.6 }) do
+			addToolPart(handle, Vector3.new(0.18, 0.3, 8), CFrame.new(x, 0, 0), alu, Enum.Material.Metal)
+		end
+		for z = -3.6, 3.6, 0.9 do
+			addToolPart(handle, Vector3.new(1.2, 0.12, 0.12), CFrame.new(0, 0, z), alu, Enum.Material.Metal, Enum.PartType.Cylinder)
+		end
 	elseif toolName == "Termokamera" then
 		addToolPart(handle, Vector3.new(0.44, 0.5, 0.06), CFrame.new(0, 0.05, 0.46), Color3.fromRGB(25, 35, 50), Enum.Material.Neon)
 		addToolPart(handle, Vector3.new(0.32, 0.32, 0.2), CFrame.new(0, 0.05, -0.48) * CFrame.Angles(0, math.rad(90), 0), Color3.fromRGB(30, 32, 36), Enum.Material.Metal, Enum.PartType.Cylinder)
@@ -187,6 +199,10 @@ function EquipmentService.BindCasShutters(casModel: Model)
 						EquipmentService.GiveTool(player, "Kuzel")
 						EquipmentService.GiveTool(player, "Paska")
 						EquipmentService.GiveTool(player, "PPV")
+						local active = Workspace:FindFirstChild("ActiveScenario")
+						if active and active:FindFirstChild("ScenarioHouse") then
+							EquipmentService.GiveTool(player, "Zebrik")
+						end
 					end
 				end)
 			end

@@ -94,7 +94,19 @@ Každý spuštěný scénář je zabalen do jednoho kontejneru `Workspace.Active
 
 ---
 
-### 2.4 Výstroj hasiče (`Vystroj` v postavě hráče)
+### 2.4 Rodinný dům (`ScenarioHouse`)
+Staví ho `HouseBuilder.luau`, pravidla řídí `HouseService.luau` a `LadderService.luau`. Místní osa +Z domu míří k silnici.
+
+* **Kroky zásahu (atributy modelu, `boolean`):** `LadderDone`, `EnergyDone`, `SurveyDone`, `EntryDone`, `FiresDone`, `RescueDone`, `AllDone`. Lze je plnit v libovolném pořadí, chybný postup má následky a upozornění. Doplňují je `SurveySeen` (0 až 4) a `FiresLeft`.
+* **Energie:** `PowerBox` a `GasBox` mají tag `HouseSafetyPoint` a atributy `PointKind` (`"Power"` | `"Gas"`), `Done`. Stav domu je v `PowerOn`, `GasOn` a `GasCloud` (`0..1`, nahromaděný plyn po sražení plamene při otevřeném HUP).
+* **Obhlídka:** čtyři body s tagem `SurveyPoint`, atributy `Side` (`"A"` až `"D"`) a `Seen`.
+* **Vchod:** `HouseDoor` s tagem `HouseDoor`, `IsOpen`, `OpeningRole="Intake"`, otevírá se Halliganem.
+* **Okna:** tag `VentOpening` jako u garáže. Okna v patře mají navíc tag `LadderTarget` a atributy `AboveFire` (pod oknem šlehají plameny), `OutZ` (směr ven), `Ladder` (stojí u něj žebřík).
+* **Žebřík:** nástroj `Zebrik` vytvoří pod oknem model `PlacedLadder` s patkou `LadderFoot` a neviditelnou šplhací částí `LadderTruss`.
+* **Zakouření:** `ZoneGround` a `ZoneUpper` s tagem `CompartmentZone`, každé podlaží zvlášť.
+* **Ohniska:** `KitchenGasFire` (`FuelClass="GasLeak"`, hoří, dokud je otevřený HUP), `KitchenFire`, `SofaFire`, `ChildRoomFire`. V patře leží `Victim`.
+
+### 2.5 Výstroj hasiče (`Vystroj` v postavě hráče)
 * Staví ji `FirefighterOutfit.luau`. Osobní vzhled z Robloxu se nenačítá (`StarterPlayer.LoadCharacterAppearance=false`), jméno hráče je na přilbě.
 * Atributy hráče: `HasSCBA` (IDP na zádech), `ScbaMaskOn` (maska nasazená, dýchá z přístroje).
 * Atribut modelu `StavIDP`: `"Bez"` | `"NaZadech"` | `"Pouziva"`. Vzduch ubývá a IDP chrání před kouřem pouze ve stavu `"Pouziva"`.
@@ -138,6 +150,7 @@ Všechny nástroje se vytvářejí programově (nebo klonováním z předlohy se
 * `Halligan` (ruční páčidlo pro otevírání kapoty, oken, vrat)
 * `Kuzel` (výstražný kužel; kliknutím na zem se položí další kus)
 * `Paska` (kliknutí postaví sloupek, další nejvýš 24 studs daleko se s ním spojí páskou)
+* `Zebrik` (nastavovací žebřík, jen ve scénáři domu; kliknutím k domu se ustaví pod nejbližší okno v patře)
 * `PPV` (přenosný přetlakový ventilátor; po položení na zem model `PlacedPPV` s atributem `FanRunning: boolean` a směrovým kuželem)
 
 ---

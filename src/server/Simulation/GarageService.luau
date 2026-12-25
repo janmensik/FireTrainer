@@ -9,6 +9,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
+local Ground = require(Shared:WaitForChild("Ground"))
 
 local Core = script.Parent.Parent:WaitForChild("Core")
 local InstructorService = require(Core:WaitForChild("InstructorService"))
@@ -22,7 +23,11 @@ local carriers: { [BasePart]: { Player: Player, Char: Model, Speed: number, Last
 
 local function zoneOf(inst: Instance): BasePart?
 	local garage = inst:FindFirstAncestor("ScenarioGarage")
-	local zone = garage and garage:FindFirstChild("CompartmentZone")
+	local house = inst:FindFirstAncestor("ScenarioHouse")
+	local zone = if garage
+		then garage:FindFirstChild("CompartmentZone")
+		elseif house then house:FindFirstChild("ZoneGround")
+		else nil
 	return if zone and zone:IsA("BasePart") then zone else nil
 end
 
@@ -114,7 +119,7 @@ function GarageService.PickUpVictim(player: Player, victim: BasePart): boolean
 	weld.Parent = victim
 	victim.Anchored = false
 	hum.WalkSpeed = CARRY_SPEED
-	InstructorService.LogEvent(string.format("%s našel osobu a vynáší ji z garáže.", player.Name))
+	InstructorService.LogEvent(string.format("%s našel osobu a vynáší ji ven.", player.Name))
 	return true
 end
 
@@ -124,7 +129,7 @@ local function putDown(victim: BasePart, pos: Vector3)
 		weld:Destroy()
 	end
 	victim.Anchored = true
-	victim.CFrame = CFrame.new(pos.X, 0.7, pos.Z)
+	victim.CFrame = CFrame.new(pos.X, Ground.Snap(pos).Y + 0.5, pos.Z)
 	local info = carriers[victim]
 	carriers[victim] = nil
 	local hum = info and info.Char:FindFirstChildOfClass("Humanoid")
@@ -156,7 +161,7 @@ local function updateCarry()
 			continue
 		end
 		info.LastPos = hrp.Position
-		if zone and not GarageService.IsInside(hrp.Position, zone, 5) then
+		if zone and hrp.Position.Y < Ground.UPSTAIRS and not GarageService.IsInside(hrp.Position, zone, 5) then
 			putDown(victim, hrp.Position + hrp.CFrame.LookVector * 3)
 			victim:SetAttribute("Rescued", true)
 			InstructorService.LogEvent(string.format("%s vynesl osobu do bezpečí. Předat zdravotníkům.", info.Player.Name))

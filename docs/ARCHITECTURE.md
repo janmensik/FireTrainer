@@ -23,6 +23,8 @@ FireTrainer/
     │   ├── Types.luau            # Sdílené Luau typy (RoleId, BranchState, FireZone, ScenarioDef...)
     │   ├── WaterNetworkGraph.luau# Čistě funkční řešič tlaků, průtoků, ztrát a zásobování
     │   ├── RoleCatalog.luau      # Definice rolí 1+5 (VZ, S, H1..H4) a oprávnění
+    │   ├── ScenarioCatalog.luau  # Seznam scénářů pro úvodní menu i server
+    │   ├── Zones.luau            # Hráč v zakouřeném prostoru, přiváděcí a odváděcí otvory budovy
     │   ├── InstructorRules.luau  # Katalog pravidel BŘ (ML kódy, texty toastů, cooldowny)
     │   └── Net/
     │       └── Remotes.luau      # Jednotná definice a získání RemoteEvent / RemoteFunction
@@ -37,9 +39,13 @@ FireTrainer/
     │   │   ├── VehicleParts.luau         # Kola a registrační značky
     │   │   ├── CasBuilder.luau           # Vzhled CAS 20
     │   │   ├── CarBuilder.luau           # Vzhled osobního auta
+    │   │   ├── HouseBuilder.luau         # Dvoupodlažní rodinný dům pro scénář požáru domu
     │   │   └── FirefighterOutfit.luau    # Výstroj hasiče a tři stavy IDP
     │   ├── Simulation/
-    │   │   ├── ScenarioService.luau      # Načítání/reset scénářů (Auto ICE/LPG/EV, Garáž), vítr, provoz
+    │   │   ├── ScenarioService.luau      # Načítání/reset scénářů (Auto ICE/LPG/EV, Garáž, Dům), vítr, provoz
+    │   │   ├── LobbyService.luau         # Úvodní menu: družstvo, volba scénáře, společné zahájení
+    │   │   ├── HouseService.luau         # Požár domu: obhlídka, elektřina, plyn, vstup, plnění kroků
+    │   │   ├── LadderService.luau        # Ustavení a odnesení nastavovacího žebříku
     │   │   ├── StagingService.luau       # Taktické ustavení CAS (bez VehicleSeat fyziky), klíny, majáky
     │   │   ├── HoseService.luau          # Správa portů (Socketů), rozdělovačů, Walk-and-Lay napojení
     │   │   ├── PumpService.luau          # Serverová smyčka WaterNetworkGraph, tlak, prasknutí hadic, hydrant
@@ -50,7 +56,9 @@ FireTrainer/
     └── client/                   # StarterPlayer.StarterPlayerScripts.Client
         ├── init.client.luau      # JEDINÝ klientský vstupní bod (nahrazuje skrytý RBX_ClientLoader)
         ├── Controllers/
-        │   ├── RoleMenuController.luau   # Výběr role 1+5 a volba/reset scénáře
+        │   ├── StartMenuController.luau  # Úvodní menu (tlačítko ☰ ho otevře i během zásahu)
+        │   ├── ObjectiveController.luau  # Přehled kroků zásahu u rodinného domu
+        │   ├── RoleMenuController.luau   # Horní lišta: role 1+5, tlačítko menu
         │   ├── StagingController.luau    # Náhledové ustavení CAS (vzdálenost, úhel, směr větru)
         │   ├── HoseVisualController.luau # Klientem renderované lomené Beam segmenty hadic podle terénu
         │   ├── HoseCarryController.luau  # Náhled délky a napnutí při tažení hadice (Walk-and-Lay)
@@ -81,7 +89,8 @@ FireTrainer/
     3. Že vstupní data (`number`, `Vector3`, `CFrame`) nejsou `NaN` ani mimo povolený rozsah.
 
 * **Replikace stavu:**
-  * Globální stav zásahu (režim, vítr, scénář) -> `ReplicatedStorage.SimulationState` (atributy).
+  * Globální stav zásahu (režim, vítr, scénář) -> `ReplicatedStorage.SimulationState` (atributy). Úvodní menu používá `Phase` (`"Lobby"` \| `"Running"`), `RunId` (roste s každým zahájením), `PickedId` a `PickedVariant`.
+  * Obsazení rolí -> `ReplicatedStorage.RoleAssignments`. Role se po připojení nepřidělují samy: hráč si ji vybere v menu, nebo dostane první volnou při zahájení.
   * Síťová vodní topologie (jednotlivé uzly a větve) -> `ReplicatedStorage.WaterBranches` (podsložky pro `Pump`, `LineB`, `Distributor`, `LineC1`, `LineC2`, `SupplyB`, každá se svými atributy `Pressure`, `Flow`, `Open`, `Connected`, `Length`, `Burst`).
   * Stav jednotlivých proudnic -> přímo atributy na konkrétní instanci `Tool` (`Proudnice`), viz [MODEL_CONTRACT.md](../docs/MODEL_CONTRACT.md), aby mohly současně fungovat 2 nezávislé proudy C1 a C2.
   * Ohniska, kouřové zóny a tepelné objekty -> přímo atributy na příslušných `BasePart` / `Model` ve `Workspace` (`Heat`, `Fuel`, `SurfaceTemp`, `SmokeDensity`, `IsOpen`, `ThermalCategory`).
@@ -92,12 +101,13 @@ Všechny události jsou vytvářeny v `ReplicatedStorage.Remotes`:
 | Název RemoteEventu | Směr | Payload (argumenty) | Účel |
 | :--- | :--- | :--- | :--- |
 | `SelectRole` | Client → Server | `roleId: string` | Volba/změna role (`VZ`, `S`, `H1`..`H4`). |
-| `SelectScenario` | Client → Server | `scenarioId: string, variant: string` | Spuštění nebo reset scénáře (`Car`/`Garage`, `ICE`/`LPG`/`EV`). |
+| `SelectScenario` | Client → Server | `scenarioId: string, variant: string` | Přímé spuštění nebo reset scénáře podle `ScenarioCatalog`. Přijme se jen od velitele (nebo od kohokoli, dokud je `VZ` volný). |
+| `LobbyAction` | Client → Server | `action: "LeaveRole" \| "Join" \| "Pick" \| "Start", scenarioId: string?, variant: string?` | Úvodní menu. `Pick` a `Start` přijme server jen od velitele; `Start` doplní volné role, postaví scénu a celé družstvo nastoupí znovu. |
 | `ConfirmCasStaging` | Client → Server | `pivotCFrame: CFrame` | Potvrzení taktického ustavení CAS. |
 | `ToggleCasFeature` | Client → Server | `feature: "Handbrake" \| "Chocks" \| "Beacons"` | Zajištění CAS klíny, brzdou nebo zapnutí majáků. |
 | `EquipGear` | Client → Server | `gearType: "PPE" \| "SCBA" \| "Vest" \| string` | Oblečení OOP/IDP nebo vyzvednutí `Tool` z rolety CAS. |
 | `ToggleScbaMask` | Client → Server | – | Nasazení nebo sejmutí masky IDP (jen s přístrojem na zádech). |
-| `PlaceEquipment` | Client → Server | `equipKind: "Rozdelovac" \| "PPV" \| "Kuzel" \| "Paska", cframe: CFrame` | Položení rozdělovače, PPV ventilátoru nebo kuželu na zem. |
+| `PlaceEquipment` | Client → Server | `equipKind: "Rozdelovac" \| "PPV" \| "Kuzel" \| "Paska" \| "Zebrik", cframe: CFrame` | Položení rozdělovače, PPV ventilátoru nebo kuželu na zem, ustavení žebříku pod okno. |
 | `SocketAction` | Client → Server | `socketId: string, action: "AttachHose" \| "ToggleValve" \| "AttachNozzle"` | Univerzální interakce s portem `WaterSocket`. |
 | `DropHoseEnd` | Client → Server | `worldPos: Vector3` | Položení volného konce nesené hadice C/B na zem. |
 | `UpdatePumpControl` | Client → Server | `control: string, value: any` | Ovládání PTO, ventilů a otáček RPM na panelu čerpadla. |

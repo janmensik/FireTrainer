@@ -119,6 +119,11 @@ local function sceneStart(dir: number, cas: Obstacle?): number
 	if car and car:IsA("Model") and car.PrimaryPart then
 		start = car.PrimaryPart.Position.Z * dir - HALF_LENGTH
 	end
+	local house = scenario and scenario:FindFirstChild("ScenarioHouse")
+	local front = house and house:FindFirstChild("FireFront")
+	if front and front:IsA("BasePart") then
+		start = front.Position.Z * dir - 17 -- celá šířka průčelí
+	end
 	if cas and cas.X0 < 15 and cas.X1 > -15 then
 		start = math.min(start, cas.S)
 	end

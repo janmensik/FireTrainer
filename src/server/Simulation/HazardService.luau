@@ -10,6 +10,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Remotes = require(Shared:WaitForChild("Net"):WaitForChild("Remotes"))
+local Zones = require(Shared:WaitForChild("Zones"))
 
 local Core = script.Parent.Parent:WaitForChild("Core")
 local InstructorService = require(Core:WaitForChild("InstructorService"))
@@ -31,8 +32,17 @@ local function anyShieldNear(pos: Vector3): boolean
 	return false
 end
 
--- Sálání neprochází zdmi garáže
+-- Sálání neprochází zdmi garáže ani domu
 local function behindWall(pos: Vector3, node: BasePart): boolean
+	local house = node:FindFirstAncestor("ScenarioHouse")
+	if house then
+		-- Kolizní díly domu jsou zdi, stropy, zavřené dveře a nerozbitá okna
+		local solid = RaycastParams.new()
+		solid.FilterType = Enum.RaycastFilterType.Include
+		solid.FilterDescendantsInstances = { house }
+		solid.RespectCanCollide = true
+		return Workspace:Raycast(pos, node.Position - pos, solid) ~= nil
+	end
 	local garage = node:FindFirstAncestor("ScenarioGarage")
 	if not garage then
 		return false
@@ -136,7 +146,7 @@ local function bindScenarioPrompts()
 		end
 	end
 
-	-- Odváděcí otvor garáže (VentOpening)
+	-- Odváděcí otvory: okna garáže a domu (VentOpening)
 	for _, vent in ipairs(CollectionService:GetTagged("VentOpening")) do
 		local prompt = vent:FindFirstChildOfClass("ProximityPrompt")
 		if prompt and not prompt:GetAttribute("Bound") then
@@ -267,7 +277,7 @@ local function bindScenarioPrompts()
 		end
 	end
 
-	-- Záchrana figuríny z garáže
+	-- Záchrana figuríny z garáže nebo z domu
 	for _, vic in ipairs(CollectionService:GetTagged("RescueVictim")) do
 		local prompt = vic:FindFirstChildOfClass("ProximityPrompt")
 		if prompt and not prompt:GetAttribute("Bound") then
@@ -324,13 +334,11 @@ function HazardService.Init()
 				end
 			end
 
-			-- 2. Vystavení kouři v garáži
+			-- 2. Vystavení kouři v garáži a v domě
 			for _, zone in ipairs(CollectionService:GetTagged("CompartmentZone")) do
 				if zone:IsA("BasePart") then
 					local smoke = (zone:GetAttribute("SmokeDensity") or 0) :: number
-					local inZone = math.abs(hrp.Position.X - zone.Position.X) < zone.Size.X / 2
-						and math.abs(hrp.Position.Z - zone.Position.Z) < zone.Size.Z / 2
-					if inZone and smoke > 0.35 then
+					if smoke > 0.35 and Zones.Contains(zone, hrp.Position) then
 						if not hasScba or airBar <= 0 then
 							hum:TakeDamage(Config.SCBA.SMOKE_DAMAGE_PER_SEC * stepDt)
 							InstructorService.TriggerRule("SMOKE_NO_SCBA", player)

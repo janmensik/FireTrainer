@@ -77,6 +77,20 @@ Samostatná nebo řadová zděná garáž s hlavními výklopnými/dvoukřídlý
      * Hráč vybere přetlakový ventilátor z CAS, postaví jej před přiváděcí otvor (vrata) tak, aby kužel pokryl vstup, a spustí ho.
      * **Klíčové pravidlo `ML P.9`:** Nejprve musí být připraven zavodněný proud a **vytvořen odváděcí otvor** (otevřeno/vylomeno zadní okno nebo dveře). Spuštění PPV bez odváděcího otvoru nebo hašení zvenčí proti odváděcímu otvoru zatlačí kouř a plameny zpět na hasiče!
 
+### Scénář C: Požár rodinného domu (`ML O.6`, `ML P.12`, `ML P.2`, `ML N.14`)
+Dvoupodlažní dům u silnice. V přízemí hoří kuchyň s unikajícím plynem a obývák, v patře dětský pokoj. V ložnici v patře leží osoba.
+
+* **Kroky zásahu (v libovolném pořadí, chyby mají následky):**
+  1. **Žebřík:** ustavit k oknu v patře mimo plameny z okna pod ním, kolega jistí patku. Žebřík s hasičem nelze odnést.
+  2. **Vypnutí energií:** hlavní vypínač na pravé straně domu, hlavní uzávěr plynu (HUP) na levé straně. Hašení vodou při zapnuté elektřině zraňuje, sražení plamene při otevřeném HUP vede k výbuchu nahromaděného plynu.
+  3. **Obhlídka okolí:** obejít dům ze všech čtyř stran ještě před vstupem.
+  4. **Vstup:** vypáčit dveře Halliganem, vstupovat s maskou IDP a nejméně ve dvou.
+  5. **Hašení:** všechna čtyři ohniska v obou podlažích.
+* Navíc: záchrana osoby z patra a odvětrání domu ventilátorem PPV.
+
+### Úvodní menu
+Po připojení se otevře společné menu. Hráči si v něm sestaví družstvo 1+5, velitel zásahu vybere scénář a zahájí zásah pro všechny. Dokud funkce velitele není obsazená, může vybírat a zahájit kdokoli. Kdo si funkci nevybere, dostane při zahájení první volnou.
+
 ---
 
 ## 4. Detailní popis všech herních systémů

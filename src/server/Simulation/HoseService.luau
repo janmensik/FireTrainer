@@ -503,6 +503,11 @@ local function layEnd(hose: Types.HoseRecord, dropPos: Vector3)
 	HoseService.BroadcastHoses()
 end
 
+-- Místo na zemi (nebo na podlaze domu), kde bude ležet konec hadice; Y bodu určuje podlaží
+local function restPoint(pos: Vector3): Vector3
+	return Vector3.new(pos.X, math.max(0.35, Ground.Snap(pos).Y + 0.15), pos.Z)
+end
+
 -- Položení volné koncovky nesené hadice na zem (vytvoří WaterSocket pro proudnici)
 local function handleDropHoseEnd(player: Player, worldPos: Vector3)
 	local carriedId = carryingByPlayer[player]
@@ -515,14 +520,15 @@ local function handleDropHoseEnd(player: Player, worldPos: Vector3)
 		return
 	end
 
-	local dropPos = Vector3.new(char.PrimaryPart.Position.X, 0.35, char.PrimaryPart.Position.Z)
+	local feet = char.PrimaryPart.Position - Vector3.new(0, 2.5, 0)
+	local dropPos = restPoint(feet)
 	if (worldPos - dropPos).Magnitude < 6 then
-		dropPos = Vector3.new(worldPos.X, 0.35, worldPos.Z)
+		dropPos = restPoint(Vector3.new(worldPos.X, feet.Y, worldPos.Z))
 	end
 	if not inReach(hose, dropPos) then
 		-- Konec zůstane tam, kam hadice skutečně dosáhla
 		local reached = hose.ControlPoints[#hose.ControlPoints]
-		dropPos = Vector3.new(reached.X, 0.35, reached.Z)
+		dropPos = restPoint(reached)
 	end
 
 	carryingByPlayer[player] = nil
@@ -541,7 +547,7 @@ local function releaseAbandoned()
 		local hose = hoses[hoseId]
 		if hose then
 			local last = hose.ControlPoints[#hose.ControlPoints]
-			layEnd(hose, Vector3.new(last.X, 0.35, last.Z))
+			layEnd(hose, restPoint(last))
 		end
 	end
 

@@ -10,6 +10,7 @@ local CollectionService = game:GetService("CollectionService")
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Remotes = require(Shared:WaitForChild("Net"):WaitForChild("Remotes"))
+local Zones = require(Shared:WaitForChild("Zones"))
 local Theme = require(script.Parent.Parent:WaitForChild("UI"):WaitForChild("Theme"))
 
 local ScbaController = {}
@@ -145,9 +146,7 @@ function ScbaController.Init()
 		if hrp then
 			for _, zone in ipairs(CollectionService:GetTagged("CompartmentZone")) do
 				if zone:IsA("BasePart") then
-					local inZone = math.abs(hrp.Position.X - zone.Position.X) < zone.Size.X / 2
-						and math.abs(hrp.Position.Z - zone.Position.Z) < zone.Size.Z / 2
-					if inZone then
+					if Zones.Contains(zone, hrp.Position) then
 						local s = (zone:GetAttribute("SmokeDensity") or 0) :: number
 						if s > maxSmoke then
 							maxSmoke = s

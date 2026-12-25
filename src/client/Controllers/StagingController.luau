@@ -31,6 +31,11 @@ local function getFireOrigin(): Vector3
 		if car and car.PrimaryPart then
 			return car.PrimaryPart.Position
 		end
+		local house = activeScen:FindFirstChild("ScenarioHouse")
+		local front = house and house:FindFirstChild("FireFront")
+		if front and front:IsA("BasePart") then
+			return front.Position
+		end
 		local g = activeScen:FindFirstChild("ScenarioGarage") :: Model?
 		if g then
 			local fl = g:FindFirstChild("GarageFloor") :: BasePart?
