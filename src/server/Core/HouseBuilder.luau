@@ -293,7 +293,7 @@ local function buildWindowFlames(k: ModelKit.Kit)
 end
 
 export type FireNodeFn = (string, Vector3, CFrame, any, number, number, string?, Instance) -> Part
-export type VictimFn = (CFrame, Instance) -> Part
+export type VictimFn = (CFrame, Instance, ("Man" | "Woman")?) -> Part
 
 function HouseBuilder.Build(container: Instance, origin: CFrame, addFireNode: FireNodeFn, addVictim: VictimFn): Model
 	local house = Instance.new("Model")
@@ -366,7 +366,7 @@ function HouseBuilder.Build(container: Instance, origin: CFrame, addFireNode: Fi
 	addFireNode("SofaFire", Vector3.new(5, 1.8, 2.8), origin * CFrame.new(9.5, 2.6, -5.8), "Solid", 540, 80, nil, house)
 	addFireNode("ChildRoomFire", Vector3.new(3.4, 2, 5), origin * CFrame.new(-10, UPPER + 2, 2.5), "Solid", 560, 85, nil, house)
 
-	addVictim(origin * CFrame.new(7.6, UPPER + 0.55, 2), house)
+	addVictim(origin * CFrame.new(7.6, UPPER + 0.5, 2), house, "Woman")
 
 	house.Parent = container
 	return house

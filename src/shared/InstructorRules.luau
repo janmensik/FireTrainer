@@ -167,6 +167,13 @@ InstructorRules.Rules = {
 		Severity = "Warning",
 		CooldownSec = 15,
 	},
+	PUMP_DRY_RUN = {
+		Id = "PUMP_DRY_RUN",
+		MlCode = "Návod CAS",
+		Message = "Čerpadlo běží déle než 60 s bez vody a přehřívá se. Otevřete sání z nádrže, nebo vypněte pomocný pohon.",
+		Severity = "Danger",
+		CooldownSec = 20,
+	},
 	PUMP_OVERPRESSURE = {
 		Id = "PUMP_OVERPRESSURE",
 		MlCode = "BŘ ML P.2",

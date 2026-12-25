@@ -56,6 +56,8 @@ local function storz(k: ModelKit.Kit, at: CFrame, dia: number, ring: Color3)
 	end
 end
 
+DistributorBuilder.Storz = storz -- stejnou spojku má i proudnice
+
 local function trapezoid(rear: number, front: number, z0: number, z1: number): { Vector2 }
 	return { Vector2.new(-rear, z0), Vector2.new(rear, z0), Vector2.new(front, z1), Vector2.new(-front, z1) }
 end

@@ -68,6 +68,80 @@ function PumpService.Reset()
 	table.clear(overpressureTimers)
 end
 
+-- Vypínače na šedém poli jsou elektrické; výtlaky (vřetenové ventily) a ruční plyn fungují i bez proudu
+local ELECTRIC: { [string]: boolean } = {
+	PtoActive = true,
+	TankValveOpen = true,
+	FillValveOpen = true,
+	VacuumAuto = true,
+	TargetBar = true,
+}
+
+local function handleControl(player: Player, control: string, value: any)
+	local pump = graph.Pump
+	if ELECTRIC[control] and not pump.MainPower then
+		InstructorService.Notify(player, "Čerpadlo", "Panel je bez proudu. Nejdřív zapněte hlavní vypínač.")
+		return
+	end
+
+	if control == "MainPower" and typeof(value) == "boolean" then
+		pump.MainPower = value
+		if not value then
+			pump.PtoActive = false
+			pump.TankValveOpen = false
+			pump.FillValveOpen = false
+			pump.VacuumAuto = false
+			pump.TargetBar = 0
+			pump.Rpm = Config.Water.RPM.MIN
+		end
+	elseif control == "PtoActive" and typeof(value) == "boolean" then
+		if value then
+			local cas = Workspace:FindFirstChild("CAS") :: Model?
+			if cas and not (cas:GetAttribute("ChocksPlaced") == true or cas:GetAttribute("HandbrakeSet") == true) then
+				InstructorService.TriggerRule("CAS_UNSECURED", player)
+				return
+			end
+			if pump.Rpm > Config.Water.PUMP.PTO_MAX_RPM then
+				InstructorService.Notify(player, "Čerpadlo", "Pomocný pohon se zapíná při volnoběhu. Stáhněte ruční plyn dolů.")
+				return
+			end
+		else
+			pump.TargetBar = 0
+			pump.Rpm = Config.Water.RPM.MIN
+		end
+		pump.PtoActive = value
+	elseif control == "TankValveOpen" and typeof(value) == "boolean" then
+		pump.TankValveOpen = value
+	elseif control == "FillValveOpen" and typeof(value) == "boolean" then
+		pump.FillValveOpen = value
+	elseif control == "VacuumAuto" and typeof(value) == "boolean" then
+		pump.VacuumAuto = value
+	elseif control == "DischargeB1Open" and typeof(value) == "boolean" then
+		pump.DischargeB1Open = value
+	elseif control == "DischargeB2Open" and typeof(value) == "boolean" then
+		pump.DischargeB2Open = value
+	elseif control == "TargetBar" and typeof(value) == "number" then
+		if value == 0 or table.find(Config.Water.PUMP.PRESETS, value) then
+			pump.TargetBar = value
+		end
+	elseif control == "Rpm" and typeof(value) == "number" and value == value then
+		pump.TargetBar = 0 -- ruční plyn vyřadí automatiku
+		pump.Rpm = math.clamp(value, Config.Water.RPM.MIN, Config.Water.RPM.MAX)
+	end
+end
+
+-- Automatická regulace: otáčky se plynule upravují, dokud tlak neodpovídá předvolbě
+local function regulatePressure(pressure: number, dt: number)
+	local pump = graph.Pump
+	if pump.TargetBar <= 0 or not pump.PtoActive or pressure <= 0 then
+		return
+	end
+	local err = pump.TargetBar - pressure
+	if math.abs(err) > 0.05 then
+		pump.Rpm = math.clamp(pump.Rpm + math.clamp(err * 320, -600, 600) * dt, Config.Water.RPM.MIN, Config.Water.RPM.MAX)
+	end
+end
+
 function PumpService.Init()
 	branchesFolder = ensureBranchesFolder()
 
@@ -79,27 +153,7 @@ function PumpService.Init()
 			return
 		end
 
-		local cas = Workspace:FindFirstChild("CAS") :: Model?
-		if control == "PtoActive" and value == true then
-			if cas and not (cas:GetAttribute("ChocksPlaced") == true or cas:GetAttribute("HandbrakeSet") == true) then
-				InstructorService.TriggerRule("CAS_UNSECURED", player)
-				return
-			end
-		end
-
-		if control == "PtoActive" and typeof(value) == "boolean" then
-			graph.Pump.PtoActive = value
-		elseif control == "TankValveOpen" and typeof(value) == "boolean" then
-			graph.Pump.TankValveOpen = value
-		elseif control == "FillValveOpen" and typeof(value) == "boolean" then
-			graph.Pump.FillValveOpen = value
-		elseif control == "DischargeB1Open" and typeof(value) == "boolean" then
-			graph.Pump.DischargeB1Open = value
-		elseif control == "DischargeB2Open" and typeof(value) == "boolean" then
-			graph.Pump.DischargeB2Open = value
-		elseif control == "Rpm" and typeof(value) == "number" and value == value then
-			graph.Pump.Rpm = math.clamp(value, Config.Water.RPM.MIN, Config.Water.RPM.MAX)
-		end
+		handleControl(player, control, value)
 	end)
 
 	local accum = 0.0
@@ -117,7 +171,18 @@ function PumpService.Init()
 
 		local res = graph:Step(stepDt, sockets, hoses, nozzleInputs)
 
+		regulatePressure(res.PumpPressureBar, stepDt)
+		if res.DrySeconds > Config.Water.PUMP.DRY_LIMIT_SEC then
+			InstructorService.TriggerRule("PUMP_DRY_RUN")
+		end
+
 		-- Replikace stavu čerpadla
+		branchesFolder:SetAttribute("MainPower", graph.Pump.MainPower)
+		branchesFolder:SetAttribute("VacuumAuto", graph.Pump.VacuumAuto)
+		branchesFolder:SetAttribute("TargetBar", graph.Pump.TargetBar)
+		branchesFolder:SetAttribute("SuctionBar", res.SuctionBar)
+		branchesFolder:SetAttribute("Primed", res.Primed)
+		branchesFolder:SetAttribute("DrySeconds", res.DrySeconds)
 		branchesFolder:SetAttribute("PumpPressureBar", res.PumpPressureBar)
 		branchesFolder:SetAttribute("TankLevelLiters", res.TankLevelLiters)
 		branchesFolder:SetAttribute("TotalOutflowLpm", res.TotalOutflowLpm)
@@ -139,6 +204,15 @@ function PumpService.Init()
 			tool:SetAttribute("EffectivePressure", pressure)
 			tool:SetAttribute("EffectiveFlow", flow)
 			tool:SetAttribute("RecoilForce", recoil)
+		end
+
+		-- Tlak a průtok na výstupech rozdělovačů pro ovládací okno hráče
+		for id, socket in pairs(sockets) do
+			if string.sub(socket.ParentEquipmentId, 1, 11) == "Distributor" then
+				local state: any = if socket.ConnectedHoseId ~= "" then res.ByHose[socket.ConnectedHoseId] else res.BySocket[id]
+				local live = state ~= nil and (socket.SocketKind == "B_In" or socket.ValveOpen)
+				HoseService.SetReading(id, if live then state.PressureBar else 0, if live then state.FlowLpm else 0)
+			end
 		end
 
 		-- Kontrola přetlaku (> 10 bar varování, > 12 bar prasknutí hadice)

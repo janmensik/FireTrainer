@@ -258,7 +258,8 @@ local function startHud(tool: Tool)
 		if isOpen and flow > 0 and aimAccum >= 0.066 then
 			aimAccum = 0.0
 			if handle then
-				local origin = handle.Position
+				-- Dostřik se měří od ruky, aby nezávisel na tom, jak je model proudnice uchopený
+				local origin = (handle.CFrame * (tool :: Tool).Grip).Position
 				local dir = getAimDirection(origin)
 				if not dir then
 					return

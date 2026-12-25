@@ -19,6 +19,17 @@ Config.Water = {
 		STEP = 100,
 	},
 
+	-- Čerpadlo podle návodu k nástavbě THT CAS 30 (PKA 3000)
+	PUMP = {
+		PTO_MAX_RPM = 1000, -- pomocný pohon se zapíná jen při volnoběžných otáčkách
+		PRIME_SEC = 6.0, -- zavodnění čerpadla samospádem z nádrže
+		PRIME_VACUUM_SEC = 2.0, -- zavodnění s vývěvou v poloze AUT
+		DRAIN_SEC = 3.0, -- za jak dlouho běžící čerpadlo bez přívodu ztratí vodu
+		DRY_WARN_SEC = 30.0,
+		DRY_LIMIT_SEC = 60.0, -- čerpadlo smí běžet bez vody nejvýš 60 s
+		PRESETS = { 4, 6, 8 }, -- bar, předvolby automatické regulace tlaku
+	},
+
 	PRESSURE = {
 		MIN_WORKING = 4.0, -- bar
 		OPTIMAL_MIN = 6.0, -- bar

@@ -126,7 +126,8 @@ local function testIce()
 	check("proudnice pripojena", noz:GetAttribute("AttachedSocketId") ~= "")
 	walk(ground(outL.Position) + Vector3.new(-2, 0, -2)) press(outL)
 	check("ventil rozdelovace otevren", outL:GetAttribute("ValveOpen") == true)
-	for k, v in { PtoActive = true, TankValveOpen = true, DischargeB1Open = true, Rpm = 1700 } do remotes.UpdatePumpControl:FireServer(k, v) end
+	for _, c in { { "MainPower", true }, { "Rpm", 800 }, { "PtoActive", true }, { "VacuumAuto", true }, { "TankValveOpen", true }, { "DischargeB1Open", true }, { "Rpm", 1700 } } do remotes.UpdatePumpControl:FireServer(c[1], c[2]) end
+	for _ = 1, 80 do if (branches:GetAttribute("PumpPressureBar") or 0) > 6 then break end task.wait(0.1) end -- zavodnění chvíli trvá
 	task.wait(0.5)
 	check("cerpadlo tlak", branches:GetAttribute("PumpPressureBar") > 6, `{branches:GetAttribute("PumpPressureBar")} bar`)
 
@@ -264,7 +265,8 @@ local function water(dp, ends)
 	if not outL:GetAttribute("ValveOpen") then
 		goto(ground(outL.Position) + Vector3.new(-2, 0, -2)) press(outL) goto(ground(he.Position) + Vector3.new(-1.5, 0, 0)) press(he)
 	end
-	for k, v in { PtoActive = true, TankValveOpen = true, DischargeB1Open = true, Rpm = 1700 } do remotes.UpdatePumpControl:FireServer(k, v) end
+	for _, c in { { "MainPower", true }, { "Rpm", 800 }, { "PtoActive", true }, { "VacuumAuto", true }, { "TankValveOpen", true }, { "DischargeB1Open", true }, { "Rpm", 1700 } } do remotes.UpdatePumpControl:FireServer(c[1], c[2]) end
+	for _ = 1, 80 do if (branches:GetAttribute("PumpPressureBar") or 0) > 6 then break end task.wait(0.1) end -- zavodnění chvíli trvá
 	task.wait(0.6)
 	check("voda na proudnici", outL:GetAttribute("ValveOpen") and noz:GetAttribute("EffectivePressure") > 5, string.format("%.1f bar", noz:GetAttribute("EffectivePressure")))
 	return he

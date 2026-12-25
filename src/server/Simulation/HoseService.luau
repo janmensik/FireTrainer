@@ -61,6 +61,15 @@ function HoseService.GetSocketSnapshots(): { [string]: Types.SocketState }
 	return out
 end
 
+-- Údaje, které klient ukazuje u výstupů rozdělovače (zaokrouhlené, ať se zbytečně neposílají)
+function HoseService.SetReading(socketId: string, pressure: number, flow: number)
+	local part = sockets[socketId]
+	if part then
+		part:SetAttribute("PressureBar", math.round(pressure * 10) / 10)
+		part:SetAttribute("FlowLpm", math.round(flow / 5) * 5)
+	end
+end
+
 function HoseService.GetHoses(): { [string]: Types.HoseRecord }
 	return hoses
 end

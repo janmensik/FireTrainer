@@ -13,6 +13,7 @@ local ModelKit = require(script.Parent:WaitForChild("ModelKit"))
 local CarBuilder = require(script.Parent:WaitForChild("CarBuilder"))
 local CasBuilder = require(script.Parent:WaitForChild("CasBuilder"))
 local HouseBuilder = require(script.Parent:WaitForChild("HouseBuilder"))
+local VictimBuilder = require(script.Parent:WaitForChild("VictimBuilder"))
 
 local ProceduralBuilder = {}
 
@@ -145,13 +146,17 @@ local function addFireNode(
 	return part
 end
 
--- Figurína ohrožené osoby (37 °C pro TIC)
-local function addVictim(cframe: CFrame, parent: Instance): Part
+-- Ohrožená osoba (37 °C pro TIC): neviditelná obálka, na které je postava z VictimBuilderu
+local function addVictim(cframe: CFrame, parent: Instance, look: VictimBuilder.Look?): Part
 	local victim = makePart("Victim", Vector3.new(1.8, 1.0, 4.0), cframe, Color3.fromRGB(200, 150, 120), Enum.Material.SmoothPlastic, parent)
 	CollectionService:AddTag(victim, "RescueVictim")
 	CollectionService:AddTag(victim, "ThermalTarget")
 	victim:SetAttribute("SurfaceTemp", 37)
 	victim:SetAttribute("Rescued", false)
+	victim:SetAttribute("Look", look or "Man")
+	victim.Transparency = 1
+	victim.CanCollide = false
+	VictimBuilder.SetPose(victim, "Lying")
 	local rescuePrompt = Instance.new("ProximityPrompt")
 	rescuePrompt.ActionText = "Naložit a vynést osobu"
 	rescuePrompt.RequiresLineOfSight = false
@@ -557,7 +562,7 @@ function ProceduralBuilder.BuildGarageScenario(container: Instance)
 	addFireNode("GarageCarFire", Vector3.new(4.5, 1.8, 5.5), origin * CFrame.new(-1.5, 1.4, -1.0), "Solid", 680, 100, "MainDoor", garage)
 	addFireNode("TireRackFire", Vector3.new(3.2, 2.2, 3.2), origin * CFrame.new(5.0, 1.6, -5.0), "Solid", 590, 90, "MainDoor", garage)
 
-	addVictim(origin * CFrame.new(-5.2, 0.8, -5.5), garage)
+	addVictim(origin * CFrame.new(-5.2, 0.9, -5.5), garage)
 
 	garage.Parent = container
 end

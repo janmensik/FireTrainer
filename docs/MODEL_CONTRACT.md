@@ -21,7 +21,7 @@ Aby se už nikdy neopakovala situace z verze 1 (kdy skripty hádaly rozměry ná
 
 | Název dílu / Attachmentu | CollectionService Tag | Účel |
 | :--- | :--- | :--- |
-| `PumpPanelPart` | `CAS_PumpPanel` | Trigger pro otevření ovládacího panelu čerpadla (`ProximityPrompt`). |
+| `PumpPanelPart` | `CAS_PumpPanel` | Trigger pro otevření ovládacího panelu čerpadla (`ProximityPrompt`, klávesa `F`). |
 | `Outlet_B1` (s Attachmentem `SocketAttach`) | `WaterSocket` | Výtlak B1 čerpadla. Atributy: `SocketId="CAS_B1"`, `SocketKind="B_Out"`, `ParentEquipmentId="CAS"`, `ValveOpen=false`, `ConnectedHoseId=""`, `HasNozzle=false`. |
 | `Outlet_B2` (s Attachmentem `SocketAttach`) | `WaterSocket` | Záložní výtlak B2. Atributy: `SocketId="CAS_B2"`, `SocketKind="B_Out"`, `ParentEquipmentId="CAS"`, `ValveOpen=false`, `ConnectedHoseId=""`, `HasNozzle=false`. |
 | `Intake_TankFill` (s Attachmentem `SocketAttach`) | `WaterSocket` | Plnicí hrdlo nádrže B z hydrantu. Atributy: `SocketId="CAS_FILL"`, `SocketKind="B_In"`, `ParentEquipmentId="CAS"`, `ValveOpen=false`, `ConnectedHoseId=""`, `HasNozzle=false`. |
@@ -104,7 +104,7 @@ Staví ho `HouseBuilder.luau`, pravidla řídí `HouseService.luau` a `LadderSer
 * **Okna:** tag `VentOpening` jako u garáže. Okna v patře mají navíc tag `LadderTarget` a atributy `AboveFire` (pod oknem šlehají plameny), `OutZ` (směr ven), `Ladder` (stojí u něj žebřík).
 * **Žebřík:** nástroj `Zebrik` vytvoří pod oknem model `PlacedLadder` s patkou `LadderFoot` a neviditelnou šplhací částí `LadderTruss`.
 * **Zakouření:** `ZoneGround` a `ZoneUpper` s tagem `CompartmentZone`, každé podlaží zvlášť.
-* **Ohniska:** `KitchenGasFire` (`FuelClass="GasLeak"`, hoří, dokud je otevřený HUP), `KitchenFire`, `SofaFire`, `ChildRoomFire`. V patře leží `Victim`.
+* **Ohniska:** `KitchenGasFire` (`FuelClass="GasLeak"`, hoří, dokud je otevřený HUP), `KitchenFire`, `SofaFire`, `ChildRoomFire`. V patře leží `Victim`. V obou scénářích je `Victim` neviditelná obálka a vzhled tvoří model `Postava` z `VictimBuilder.luau` (atribut `Pose` = `Lying` / `Carried`).
 
 ### 2.5 Výstroj hasiče (`Vystroj` v postavě hráče)
 * Staví ji `FirefighterOutfit.luau`. Osobní vzhled z Robloxu se nenačítá (`StarterPlayer.LoadCharacterAppearance=false`), jméno hráče je na přilbě.

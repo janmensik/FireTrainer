@@ -289,6 +289,12 @@ local function buildRear(k: ModelKit.Kit, addSocket: AddSocket)
 	local panel = k:block("PumpPanelPart", Vector3.new(4.1, 2.9, 0.35), CFrame.new(0, 3.75, 8.6), Color3.fromRGB(74, 79, 87), METAL, { Query = true })
 	CollectionService:AddTag(panel, "CAS_PumpPanel")
 	addPrompt(panel, "Otevřít panel čerpadla", "Čerpadlo CAS")
+	-- Vlastní klávesa: výzvy spojek těsně pod panelem (E) by jinak tu pro panel zakryly
+	local panelPrompt = panel:FindFirstChildOfClass("ProximityPrompt")
+	if panelPrompt then
+		panelPrompt.KeyboardKeyCode = Enum.KeyCode.F
+		panelPrompt.UIOffset = Vector2.new(0, -135)
+	end
 	local faceCf = CFrame.new(0, 0, 8.79) * CFrame.Angles(0, math.rad(90), 0)
 	for _, gx in ipairs({ -1.4, -0.7, 0.7, 1.4 }) do
 		k:cyl("GaugeRam", 0.1, 0.6, CFrame.new(gx, 4.75, 0) * faceCf, Color3.fromRGB(205, 210, 216), METAL, FLAT)

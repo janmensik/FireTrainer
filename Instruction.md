@@ -138,8 +138,11 @@ Aby nedošlo k chybám v1, je celý hadicový řetězec řešen **konektory ve s
    * Tlakové ztráty třením rostou se skutečnou délkou natažených hadic a celkovým průtokem obou proudů.
 
 ### 4.6 Čerpadlo CAS (`PumpPanel`)
-Ovládání u zadní rolety CAS (kompaktní 2D GUI s analogovým manometrem a reálnými prvky):
-* **PTO (Pomocný pohon):** Lze zapnout pouze při zajištěné parkovací brzdě / klínech.
+Ovládání u zadní rolety CAS klávesou `F`. Okno má podobu skutečného panelu (vzor THT CAS 30, čerpadlo PKA 3000): kola výtlaků po stranách, tři budíky (sání, výtlak NT, přívod z hydrantu), otočné ovladače, otáčkoměr, LED stav vody a páka plynu.
+* **Pořadí:** zajistit vozidlo → hlavní vypínač → pomocný pohon → sání z nádrže → vývěva (zavodnění) → výtlak → tlak 6–8 bar. Bez zavodnění čerpadlo nedá tlak, delší chod nasucho hlásí instruktor.
+* **Regulace tlaku:** ruční plyn, nebo předvolba 4 / 6 / 8 bar.
+* Vysoký tlak a přimíšení pěnidla hra nesimuluje, proto na panelu nejsou.
+* **PTO (Pomocný pohon):** Lze zapnout pouze se zapnutým hlavním vypínačem, při zajištěné parkovací brzdě / klínech a při volnoběhu (do 1000 ot/min).
 * **Ventil Sání z nádrže** a **Ventil Plnění z hydrantu**.
 * **Ventily Výtlak B1 / B2**.
 * **Páka ručního plynu (RPM 800–2800):** Plynulá regulace tlaku na výtlaku (0–16 bar).

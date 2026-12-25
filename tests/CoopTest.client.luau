@@ -93,7 +93,8 @@ xpcall(function()
 		goto(-10, -2) act(find("Distributor_%d+_L$"), "ToggleValve") act(find("Distributor_%d+_R$"), "ToggleValve")
 		goto(mx, mz) equip("Proudnice") if noz:GetAttribute("AttachedSocketId") == "" then act(find("HOSE_END", hrp.Position), "AttachNozzle") end
 		remotes.ToggleCasFeature:FireServer("Handbrake") task.wait(0.3)
-		for k, v in { PtoActive = true, TankValveOpen = true, DischargeB1Open = true, Rpm = 1700 } do remotes.UpdatePumpControl:FireServer(k, v) end
+		for _, c in { { "MainPower", true }, { "Rpm", 800 }, { "PtoActive", true }, { "VacuumAuto", true }, { "TankValveOpen", true }, { "DischargeB1Open", true }, { "Rpm", 1700 } } do remotes.UpdatePumpControl:FireServer(c[1], c[2]) end
+		for _ = 1, 80 do if (branches:GetAttribute("PumpPressureBar") or 0) > 6 then break end task.wait(0.1) end -- zavodnění chvíli trvá
 	end
 	sync(6)
 	remotes.UpdateNozzleControl:FireServer("Pattern", "Fog") remotes.UpdateNozzleControl:FireServer("Open", true)

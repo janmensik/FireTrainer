@@ -13,6 +13,7 @@ local Ground = require(Shared:WaitForChild("Ground"))
 
 local Core = script.Parent.Parent:WaitForChild("Core")
 local InstructorService = require(Core:WaitForChild("InstructorService"))
+local VictimBuilder = require(Core:WaitForChild("VictimBuilder"))
 
 local NozzleServerService = require(script.Parent:WaitForChild("NozzleServerService"))
 
@@ -111,6 +112,7 @@ function GarageService.PickUpVictim(player: Player, victim: BasePart): boolean
 	carriers[victim] = { Player = player, Char = char, Speed = hum.WalkSpeed, LastPos = hrp.Position }
 	victim.CanCollide = false
 	victim.Massless = true
+	VictimBuilder.SetPose(victim, "Carried")
 	victim.CFrame = hrp.CFrame * CFrame.new(0, 1.3, 1.1) * CFrame.Angles(0, math.rad(90), 0)
 	local weld = Instance.new("WeldConstraint")
 	weld.Name = "CarryWeld"
@@ -130,6 +132,7 @@ local function putDown(victim: BasePart, pos: Vector3)
 	end
 	victim.Anchored = true
 	victim.CFrame = CFrame.new(pos.X, Ground.Snap(pos).Y + 0.5, pos.Z)
+	VictimBuilder.SetPose(victim, "Lying")
 	local info = carriers[victim]
 	carriers[victim] = nil
 	local hum = info and info.Char:FindFirstChildOfClass("Humanoid")

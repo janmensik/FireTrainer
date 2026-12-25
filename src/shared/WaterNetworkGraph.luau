@@ -16,6 +16,9 @@ export type NozzleInput = {
 }
 
 export type PumpInput = {
+	MainPower: boolean, -- hlavní vypínač panelu
+	VacuumAuto: boolean, -- vývěva v poloze AUT
+	TargetBar: number, -- automatická regulace tlaku, 0 = ruční plyn
 	PtoActive: boolean,
 	Rpm: number,
 	TankValveOpen: boolean,
@@ -31,6 +34,9 @@ export type SolvedBranch = {
 }
 
 export type GraphResult = {
+	SuctionBar: number,
+	Primed: number,
+	DrySeconds: number,
 	PumpPressureBar: number,
 	TankLevelLiters: number,
 	TotalOutflowLpm: number,
@@ -44,7 +50,12 @@ export type WaterNetworkInstance = typeof(setmetatable({}, WaterNetworkGraph))
 function WaterNetworkGraph.new(initialTankLevel: number?)
 	local self = setmetatable({}, WaterNetworkGraph)
 	self.TankLevel = initialTankLevel or Config.Water.TANK_CAPACITY
+	self.Primed = 0.0 -- 0 = čerpadlo plné vzduchu, 1 = zavodněné
+	self.DrySeconds = 0.0
 	self.Pump = {
+		MainPower = false,
+		VacuumAuto = false,
+		TargetBar = 0,
 		PtoActive = false,
 		Rpm = Config.Water.RPM.MIN,
 		TankValveOpen = false,
@@ -94,9 +105,24 @@ function WaterNetworkGraph:Step(
 		end
 	end
 
-	-- 2. Základní tlak čerpadla
+	-- 2. Zavodnění čerpadla: samospádem z nádrže, s vývěvou rychleji
+	local limits = Config.Water.PUMP
+	local hasSupply = pump.TankValveOpen and self.TankLevel > 0
+	local vacuumRunning = pump.PtoActive and pump.VacuumAuto and self.Primed < 1
+	if hasSupply then
+		self.Primed = math.min(1, self.Primed + dt / (if vacuumRunning then limits.PRIME_VACUUM_SEC else limits.PRIME_SEC))
+	elseif pump.PtoActive then
+		self.Primed = math.max(0, self.Primed - dt / limits.DRAIN_SEC)
+	end
+	if pump.PtoActive and self.Primed <= 0 then
+		self.DrySeconds += dt
+	else
+		self.DrySeconds = math.max(0, self.DrySeconds - dt * 3)
+	end
+
+	-- Základní tlak čerpadla
 	local basePumpPressure = 0.0
-	if pump.PtoActive and pump.TankValveOpen and self.TankLevel > 0 then
+	if pump.PtoActive and hasSupply and self.Primed >= 1 then
 		local rpmNorm = math.clamp(
 			(pump.Rpm - Config.Water.RPM.MIN) / (Config.Water.RPM.MAX - Config.Water.RPM.MIN),
 			0.0,
@@ -265,7 +291,18 @@ function WaterNetworkGraph:Step(
 		effectivePumpPressure = math.max(1.0, basePumpPressure * math.clamp(1.0 - (tankOutflow - 500) / 1400, 0.35, 1.0))
 	end
 
+	-- Manovakuometr: podtlak vývěvy, za provozu mírný podtlak rostoucí s odběrem
+	local suction = 0.0
+	if vacuumRunning then
+		suction = -0.7
+	elseif basePumpPressure > 0 then
+		suction = -0.05 - math.min(0.35, tankOutflow / 6000)
+	end
+
 	return {
+		SuctionBar = suction,
+		Primed = self.Primed,
+		DrySeconds = self.DrySeconds,
 		PumpPressureBar = effectivePumpPressure,
 		TankLevelLiters = self.TankLevel,
 		TotalOutflowLpm = totalOutflow,

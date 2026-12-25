@@ -12,6 +12,7 @@ local Remotes = require(Shared:WaitForChild("Net"):WaitForChild("Remotes"))
 
 local InstructorService = require(script.Parent:WaitForChild("InstructorService"))
 local DistributorBuilder = require(script.Parent:WaitForChild("DistributorBuilder"))
+local HandToolBuilder = require(script.Parent:WaitForChild("HandToolBuilder"))
 
 local EquipmentService = {}
 
@@ -57,12 +58,7 @@ end
 local function decorateTool(toolName: string, handle: BasePart)
 	if toolName == "Proudnice" then
 		handle.Transparency = 1
-		-- Hlaveň, pistolová rukojeť, páka uzávěru a spojka Storz
-		addToolPart(handle, Vector3.new(1.5, 0.34, 0.34), CFrame.new(0, 0.1, -0.15) * CFrame.Angles(0, math.rad(90), 0), Color3.fromRGB(35, 38, 44), Enum.Material.Metal, Enum.PartType.Cylinder)
-		addToolPart(handle, Vector3.new(0.24, 0.6, 0.3), CFrame.new(0, -0.3, 0.1) * CFrame.Angles(math.rad(-15), 0, 0), Color3.fromRGB(28, 30, 34), Enum.Material.Rubber)
-		addToolPart(handle, Vector3.new(0.32, 0.44, 0.44), CFrame.new(0, 0.1, -0.82) * CFrame.Angles(0, math.rad(90), 0), Color3.fromRGB(215, 65, 25), Enum.Material.Rubber, Enum.PartType.Cylinder)
-		addToolPart(handle, Vector3.new(0.26, 0.42, 0.42), CFrame.new(0, 0.1, 0.72) * CFrame.Angles(0, math.rad(90), 0), Color3.fromRGB(190, 195, 205), Enum.Material.Metal, Enum.PartType.Cylinder)
-		addToolPart(handle, Vector3.new(0.36, 0.12, 0.42), CFrame.new(0, 0.35, -0.1), Color3.fromRGB(210, 35, 35), Enum.Material.Metal)
+		HandToolBuilder.Proudnice(handle)
 	elseif toolName == "HadiceB" or toolName == "HadiceC" then
 		handle.Shape = Enum.PartType.Cylinder
 		handle.Material = Enum.Material.Fabric
@@ -84,9 +80,8 @@ local function decorateTool(toolName: string, handle: BasePart)
 		addToolPart(handle, Vector3.new(0.33, 0.24, 0.24), CFrame.identity, Color3.fromRGB(40, 42, 46), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder)
 		addToolPart(handle, Vector3.new(0.28, 0.02, 0.6), CFrame.new(0, 0.34, -0.3), Color3.fromRGB(245, 245, 245), Enum.Material.SmoothPlastic)
 	elseif toolName == "Halligan" then
-		handle.Material = Enum.Material.Metal
-		addToolPart(handle, Vector3.new(0.75, 0.22, 0.22), CFrame.new(0, 0.1, -1.2), Color3.fromRGB(175, 180, 190), Enum.Material.Metal)
-		addToolPart(handle, Vector3.new(0.24, 0.55, 0.3), CFrame.new(0, -0.2, 1.2), Color3.fromRGB(175, 180, 190), Enum.Material.Metal)
+		handle.Transparency = 1
+		HandToolBuilder.Halligan(handle)
 	elseif toolName == "Zebrik" then
 		-- Složené díly žebříku nesené na boku ve směru chůze
 		handle.Transparency = 1
@@ -119,6 +114,7 @@ local function buildToolInstance(toolName: string): Tool
 	handle.Parent = tool
 
 	decorateTool(toolName, handle)
+	tool.Grip = HandToolBuilder.Grips[toolName] or tool.Grip
 
 	if toolName == "Proudnice" then
 		local tip = Instance.new("Attachment")
@@ -134,6 +130,10 @@ local function buildToolInstance(toolName: string): Tool
 		tool:SetAttribute("EffectiveFlow", 0)
 		tool:SetAttribute("RecoilForce", 0)
 		tool:SetAttribute("BracedByUserId", 0)
+		-- Třmen uzávěru se přestaví podle toho, jestli je proudnice otevřená
+		tool:GetAttributeChangedSignal("NozzleOpen"):Connect(function()
+			HandToolBuilder.SetBail(handle, tool:GetAttribute("NozzleOpen") == true)
+		end)
 	end
 
 	return tool

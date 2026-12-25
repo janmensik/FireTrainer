@@ -62,7 +62,8 @@ FireTrainer/
         │   ├── StagingController.luau    # Náhledové ustavení CAS (vzdálenost, úhel, směr větru)
         │   ├── HoseVisualController.luau # Klientem renderované lomené Beam segmenty hadic podle terénu
         │   ├── HoseCarryController.luau  # Náhled délky a napnutí při tažení hadice (Walk-and-Lay)
-        │   ├── PumpPanelController.luau  # 2D ovládací panel čerpadla s analogovým manometrem a ventily
+        │   ├── PumpPanelController.luau  # Okno panelu čerpadla: budíky, otočné ovladače, kola výtlaků, páka plynu
+        │   ├── DistributorPanelController.luau # Okno rozdělovače: páka každého výstupu, klávesy J / K / L
         │   ├── NozzleController.luau     # HUD proudnice, míření kamerou, částice proudu, kamerový ráz
         │   ├── ThermalCameraController.luau # Reálný FLIR náhled přes ViewportFrame + bodový teploměr
         │   ├── ScbaController.luau       # HUD tlaku a stavu IDP, maska (M), zorník, akustický varovný signál, efekt kouře
@@ -110,7 +111,7 @@ Všechny události jsou vytvářeny v `ReplicatedStorage.Remotes`:
 | `PlaceEquipment` | Client → Server | `equipKind: "Rozdelovac" \| "PPV" \| "Kuzel" \| "Paska" \| "Zebrik", cframe: CFrame` | Položení rozdělovače, PPV ventilátoru nebo kuželu na zem, ustavení žebříku pod okno. |
 | `SocketAction` | Client → Server | `socketId: string, action: "AttachHose" \| "ToggleValve" \| "AttachNozzle"` | Univerzální interakce s portem `WaterSocket`. |
 | `DropHoseEnd` | Client → Server | `worldPos: Vector3` | Položení volného konce nesené hadice C/B na zem. |
-| `UpdatePumpControl` | Client → Server | `control: string, value: any` | Ovládání PTO, ventilů a otáček RPM na panelu čerpadla. |
+| `UpdatePumpControl` | Client → Server | `control: string, value: any` | Ovládání panelu čerpadla: `MainPower`, `PtoActive`, `VacuumAuto`, ventily, `Rpm`, `TargetBar` (0 = ruční plyn). |
 | `UpdateNozzleControl`| Client → Server | `control: "Open" \| "Flow" \| "Pattern", value: any` | Změna nastavení aktivní proudnice v ruce hráče. |
 | `AimNozzle` | Client → Server | `origin: Vector3, dirUnit: Vector3` | Směr míření proudnice (15 Hz při otevřeném ventilu). |
 | `SetBraceTarget` | Client → Server | `targetUserId: number?` | Zapnutí/vypnutí fyzického jištění střelce spoluhráčem H2. |
@@ -146,7 +147,7 @@ Na rozdíl od jednoduchých proměnných v v1 řeší v2 vodní síť jako **ori
 
 * **Výpočet v každém kroku (`10 Hz` pro stabilní replikaci, spotřeba podle `dt`):**
   1. **Přívod do nádrže:** Pokud je připojen aktivní hydrant a otevřen ventil plnění, doplňuje nádrž (např. `600–800 l/min` podle tlaku sítě) až do kapacity `4000 l`.
-  2. **Výtlak čerpadla:** Pokud `PTO == true` a `TankValve == true` a `TankLevel > 0`:
+  2. **Výtlak čerpadla:** Pokud `PTO == true` a `TankValve == true` a `TankLevel > 0` a čerpadlo je zavodněné (`Primed`, zajistí vývěva):
      * Základní tlak $P_{pump}$ vychází z křivky otáček (`800–2800 RPM` → `1.5–14.0 bar`), dynamicky klesá při vysokém celkovém odběru (kavitace / pokles při otevření volného hrdla bez hadice).
   3. **Ztráty třením a rozdělení průtoku:**
      * Každý hadicový segment má skutečnou délku `L` (z pozic portů).
