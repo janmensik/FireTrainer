@@ -35,8 +35,8 @@ Před zahájením kódování v2 je nutné odstranit všechny příčiny, kvůli
   2. Implementovat `RoleService.luau` + `RoleMenuController.luau`:
      * Výběr z 6 pozic (`VZ`, `S`, `H1`, `H2`, `H3`, `H4`).
      * Logika dynamického přebírání: akce patřící neobsazené roli jsou odemčeny všem hráčům.
-  3. Implementovat `StagingService.luau` + `StagingController.luau`:
-     * Ptačí náhled CAS s hologramem, ukazatelem směru větru a živým měřičem vzdálenosti k požáru.
+  3. Implementovat `StagingService.luau` + `DriveService.luau` + `DriveController.luau`:
+     * Příjezd s CAS na místo zásahu, živý měřič vzdálenosti na desce řidiče, hodnocení místa po zařazení P.
      * Usazení CAS na serveru + interakce klínů (`ChocksPlaced`), ruční brzdy (`HandbrakeSet`) a výstražných majáků/aleje (`BeaconsOn`).
   4. Implementovat `EquipmentService.luau`:
      * Roletové skříně CAS vydávající standardizované `Tool` nástroje a šatní skříň OOP/IDP.

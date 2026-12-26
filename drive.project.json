@@ -99,7 +99,7 @@
       "TestPlan": {
         "$className": "StringValue",
         "$properties": {
-          "Value": "START JIZDA NARAZ SCENARE"
+          "Value": "START JIZDA NARAZ SCENARE AUTA"
         }
       }
     },

@@ -10,6 +10,7 @@ local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Arrival = require(Shared:WaitForChild("Arrival"))
 local Config = require(Shared:WaitForChild("Config"))
 
 local Core = script.Parent.Parent:WaitForChild("Core")
@@ -43,6 +44,7 @@ local PAINTS = {
 local cars: { Car } = {}
 local folder: Folder
 local nextSpawn: { [number]: number } = {}
+local untilFirst: { [number]: number? } = {} -- za jak dlouho smí první auto dojet k místu zásahu, nil = už vyjelo
 local closed: { [number]: boolean } = { [1] = false, [-1] = false }
 local scenario: Instance? = nil
 local carCounter = 0
@@ -305,13 +307,34 @@ local function knockMarkers(car: Car)
 	end
 end
 
+-- První auto vyjede tak, aby k místu zásahu (nebo k CAS stojící před ním) dojelo až po odkladu od zaparkování CAS
+local function holdFirstCar(dir: number, start: number, cas: Obstacle?, cruise: number): boolean
+	local left = untilFirst[dir]
+	if not left then
+		return false
+	end
+	if Arrival.EnRoute() then
+		return true
+	end
+	left -= STEP
+	untilFirst[dir] = left
+	local goal = if cas and cas.X0 < 15 and cas.X1 > -15 then math.min(start, cas.S) else start
+	if left > (goal - (roadSpan(dir))) / cruise then
+		return true
+	end
+	untilFirst[dir] = nil
+	nextSpawn[dir] = 0
+	return false
+end
+
 local function stepDirection(dir: number, cas: Obstacle?, beacons: boolean)
 	local cfg = Config.Traffic
 	local lane = laneX(dir)
 	if not lane then
 		return
 	end
-	local line = closureLine(dir, lane, sceneStart(dir, cas))
+	local start = sceneStart(dir, cas)
+	local line = closureLine(dir, lane, start)
 	if (line ~= nil) ~= closed[dir] then
 		closed[dir] = line ~= nil
 		folder:SetAttribute(if dir == 1 then "ClosedPlus" else "ClosedMinus", closed[dir])
@@ -397,6 +420,9 @@ local function stepDirection(dir: number, cas: Obstacle?, beacons: boolean)
 		end
 	end
 
+	if holdFirstCar(dir, start, cas, cruise) then
+		return
+	end
 	nextSpawn[dir] -= STEP
 	if nextSpawn[dir] <= 0 then
 		nextSpawn[dir] = cfg.INTERVAL_MIN + math.random() * (cfg.INTERVAL_MAX - cfg.INTERVAL_MIN)
@@ -412,7 +438,8 @@ local function clear()
 	end
 	for _, dir in ipairs({ 1, -1 }) do
 		closed[dir] = false
-		nextSpawn[dir] = Config.Traffic.START_DELAY + (if dir == 1 then 0 else 5)
+		nextSpawn[dir] = 0
+		untilFirst[dir] = Config.Traffic.FIRST_CAR_SEC + (if dir == 1 then 0 else 5)
 	end
 	folder:SetAttribute("ClosedPlus", false)
 	folder:SetAttribute("ClosedMinus", false)

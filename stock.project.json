@@ -99,7 +99,7 @@
       "TestPlan": {
         "$className": "StringValue",
         "$properties": {
-          "Value": "SKLAD NESENI VENTILATOR ZEM HADICE ZEBRIK"
+          "Value": "OVLADANI SKLAD NESENI VENTILATOR ZEM HADICE ZEBRIK"
         }
       }
     },

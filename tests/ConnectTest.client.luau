@@ -136,7 +136,7 @@ local DP = Vector3.new(12, 0, -14)
 local b1
 local function start()
 	load("House", "Standard")
-	remotes.ConfirmCasStaging:FireServer(CFrame.new(4, 0, 12) * CFrame.Angles(0, math.pi, 0)) task.wait(1)
+	srv:InvokeServer("stage", CFrame.new(4, 0, 12) * CFrame.Angles(0, math.pi, 0)) task.wait(1)
 	cas = workspace.CAS
 	b1 = cas.Outlet_B1
 	if cas:GetAttribute("HandbrakeSet") ~= true then remotes.ToggleCasFeature:FireServer("Handbrake") end

@@ -16,7 +16,6 @@ local Remotes = require(Shared:WaitForChild("Net"):WaitForChild("Remotes"))
 local UI = script.Parent.Parent:WaitForChild("UI")
 local Theme = require(UI:WaitForChild("Theme"))
 local Parts = require(UI:WaitForChild("PanelParts"))
-local StagingController = require(script.Parent:WaitForChild("StagingController"))
 local StartMenuController = require(script.Parent:WaitForChild("StartMenuController"))
 
 local DriveController = {}
@@ -95,9 +94,9 @@ local function togglePark()
 	end
 end
 
--- Otevřené menu, náhled ustavení nebo psaní do chatu: vůz nesmí dostávat povely
+-- Otevřené menu nebo psaní do chatu: vůz nesmí dostávat povely
 local function inputBlocked(): boolean
-	return StagingController.IsActive() or StartMenuController.IsOpen() or UserInputService:GetFocusedTextBox() ~= nil
+	return StartMenuController.IsOpen() or UserInputService:GetFocusedTextBox() ~= nil
 end
 
 -- Test ve Studiu si čtení kláves nahradí vlastním
@@ -197,7 +196,7 @@ local function updateCamera(dt: number)
 	local cas = currentCas()
 	local chassis = cas and cas.PrimaryPart
 	local cam = Workspace.CurrentCamera
-	if not riding or not chassis or not cam or StagingController.IsActive() then
+	if not riding or not chassis or not cam then
 		return
 	end
 	cam.CameraType = Enum.CameraType.Scriptable
@@ -261,7 +260,7 @@ local function onLeave()
 	UserInputService.MouseBehavior = Enum.MouseBehavior.Default
 	gui.Enabled = false
 	local cam = Workspace.CurrentCamera
-	if cam and not StagingController.IsActive() then
+	if cam then
 		cam.CameraType = Enum.CameraType.Custom
 		local char = player.Character
 		local hum = char and char:FindFirstChildOfClass("Humanoid")
@@ -397,8 +396,8 @@ local function buildHud()
 			elseif driver then "W plyn   S brzda a couvání   A/D řízení   mezerník brzda   P zaparkovat na místě"
 			else "Jedete jako posádka. Pravým tlačítkem myši se rozhlédnete."
 
-		local distance = ((chassis.Position - StagingController.GetFireOrigin()) * Vector3.new(1, 0, 1)).Magnitude / Config.STUDS_PER_METER
-		local least = StagingController.MinDistance()
+		local distance = ((chassis.Position - Arrival.Target()) * Vector3.new(1, 0, 1)).Magnitude / Config.STUDS_PER_METER
+		local least = Arrival.MinDistance()
 		target.Text = string.format("Místo zásahu: %.0f m   (CAS nejméně %d m)", distance, least)
 		target.TextColor3 = if distance >= least then WHITE else Color3.fromRGB(255, 120, 105)
 	end

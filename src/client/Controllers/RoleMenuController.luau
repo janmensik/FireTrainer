@@ -1,5 +1,5 @@
 --!strict
--- Hlavní lišta během zásahu: změna role 1+5, návrat do úvodního menu a vstup do taktického ustavení CAS
+-- Hlavní lišta během zásahu: změna role 1+5 a návrat do úvodního menu
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -11,7 +11,6 @@ local Remotes = require(Shared:WaitForChild("Net"):WaitForChild("Remotes"))
 local Theme = require(script.Parent.Parent:WaitForChild("UI"):WaitForChild("Theme"))
 
 local StartMenuController = require(script.Parent:WaitForChild("StartMenuController"))
-local StagingController = require(script.Parent:WaitForChild("StagingController"))
 
 local RoleMenuController = {}
 
@@ -25,7 +24,7 @@ function RoleMenuController.Init()
 	gui.Parent = playerGui
 
 	local topBar = Instance.new("Frame")
-	topBar.Size = UDim2.new(0, 560, 0, 40)
+	topBar.Size = UDim2.new(0, 368, 0, 40)
 	topBar.Position = UDim2.new(0, 14, 0, 14)
 	topBar.BackgroundColor3 = Theme.Colors.BgDark
 	topBar.BackgroundTransparency = 0.12
@@ -55,17 +54,6 @@ function RoleMenuController.Init()
 	scenBtn.TextTruncate = Enum.TextTruncate.AtEnd
 	scenBtn.Parent = topBar
 	Theme.Corner(scenBtn, 6)
-
-	local stageBtn = Instance.new("TextButton")
-	stageBtn.Size = UDim2.new(0, 185, 0, 30)
-	stageBtn.Position = UDim2.new(0, 368, 0, 5)
-	stageBtn.BackgroundColor3 = Theme.Colors.AccentAmber
-	stageBtn.Font = Enum.Font.SourceSansBold
-	stageBtn.TextSize = 14
-	stageBtn.TextColor3 = Theme.Colors.BgDark
-	stageBtn.Text = "Takticky ustavit CAS"
-	stageBtn.Parent = topBar
-	Theme.Corner(stageBtn, 6)
 
 	-- Rozbalovací panel rolí 1+5
 	local roleMenu = Instance.new("Frame")
@@ -116,11 +104,6 @@ function RoleMenuController.Init()
 	scenBtn.MouseButton1Click:Connect(function()
 		roleMenu.Visible = false
 		StartMenuController.Open()
-	end)
-
-	stageBtn.MouseButton1Click:Connect(function()
-		roleMenu.Visible = false
-		StagingController.EnterStagingMode()
 	end)
 
 	local function updateRoleLabel()

@@ -99,7 +99,7 @@
       "TestPlan": {
         "$className": "StringValue",
         "$properties": {
-          "Value": "PLAMENY TERMO_AUTO TERMO_GARAZ TERMO_EV"
+          "Value": "MASKA DRAHA UCINEK PLAMENY TERMO_AUTO TERMO_GARAZ TERMO_EV"
         }
       }
     },

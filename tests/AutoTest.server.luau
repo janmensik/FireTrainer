@@ -8,6 +8,10 @@ event.Name = "TestLog"
 event.Parent = RS
 local EquipmentService = require(game:GetService("ServerScriptService").Server.Core.EquipmentService)
 local EquipmentCatalog = require(RS.Shared.EquipmentCatalog)
+local Simulation = game:GetService("ServerScriptService").Server.Simulation
+local HoseService = require(Simulation.HoseService)
+local IncidentService = require(Simulation.IncidentService)
+local StagingService = require(Simulation.StagingService)
 local FULL = 1e6
 local last = FULL
 f.OnServerInvoke = function(player, cmd, a, b, c)
@@ -30,6 +34,13 @@ f.OnServerInvoke = function(player, cmd, a, b, c)
 		return d
 	elseif cmd == "set" then
 		a:SetAttribute(b, c)
+	elseif cmd == "stage" then
+		-- Postaví CAS na místo bez jízdy (a = střed vozu na vozovce) a vyhodnotí ji jako po zařazení P
+		if HoseService.IsCasConnected() then
+			return false
+		end
+		StagingService.FinishStaging(StagingService.PlaceCAS(a))
+		IncidentService.CheckCas()
 	end
 	if cmd == "hold" then
 		-- Vymění nesenou věc za jinou (a = nil: prázdné ruce) bez chůze k CAS

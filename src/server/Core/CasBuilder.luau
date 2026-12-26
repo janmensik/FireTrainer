@@ -39,7 +39,7 @@ local function v2(x: number, y: number): Vector2
 	return Vector2.new(x, y)
 end
 
-local function addPrompt(part: BasePart, action: string, object: string)
+local function addPrompt(part: BasePart, action: string, object: string): ProximityPrompt
 	local p = Instance.new("ProximityPrompt")
 	p.ActionText = action
 	p.ObjectText = object
@@ -47,6 +47,7 @@ local function addPrompt(part: BasePart, action: string, object: string)
 	p.MaxActivationDistance = 10
 	p.RequiresLineOfSight = false
 	p.Parent = part
+	return p
 end
 
 -- Výstražné světlo; bliká na klientu (VehicleLightsController)
@@ -180,10 +181,15 @@ local function buildBody(k: ModelKit.Kit)
 		buildShutter(k, "Roleta", s, 7.65, 2.0, 3.6, 7.45) -- pod ní je výtlak čerpadla (buildRear)
 		if s < 0 then
 			CollectionService:AddTag(first, "CAS_LockerPPE")
-			addPrompt(first, "Obléci výstroj a IDP / odložit IDP", "Výstrojní skříň CAS")
+			-- IDP, roleta a klíny jsou těsně vedle sebe, proto má každé svou klávesu (P, E, U).
+			-- Klient navíc nabízí jen to, před čím hasič stojí (CasPromptController)
+			local gear = addPrompt(first, "Obléci výstroj a IDP", "Výstrojní skříň CAS")
+			gear.KeyboardKeyCode = Enum.KeyCode.P
+			gear.HoldDuration = 0.4
+			gear.MaxActivationDistance = 7
 			CollectionService:AddTag(second, "CAS_Shutter")
 			second:SetAttribute("Side", "Left")
-			addPrompt(second, "Otevřít roletu", "Hadice, rozdělovač, proudnice")
+			addPrompt(second, "Otevřít roletu", "Hadice, rozdělovač, proudnice").MaxActivationDistance = 7
 		else
 			CollectionService:AddTag(second, "CAS_Shutter")
 			second:SetAttribute("Side", "Right")
@@ -447,12 +453,17 @@ function CasBuilder.Build(pivot: CFrame, addSocket: AddSocket): Model
 	-- Zakládací klíny k levému zadnímu kolu: vozí se v držácích za ním, po založení se objeví u pneumatiky
 	local spot = k:block("WheelChockSpot", Vector3.new(1.3, 0.12, 4.6), CFrame.new(-4.2, 0.27, REAR_AXLE.Z), YELLOW, nil, { Trans = 1, Shadow = false, Query = true })
 	CollectionService:AddTag(spot, "CAS_ChockSpot")
-	addPrompt(spot, "Založit klíny & zapnout majáky", "Zajištění CAS (ML O.5)")
-	-- Kratší dosah, aby výzva u zádi nepřebila připojení hadice k výtlaku B1
-	local spotPrompt = spot:FindFirstChildOfClass("ProximityPrompt")
-	if spotPrompt then
-		spotPrompt.MaxActivationDistance = 5.5
+	local spotPrompt = addPrompt(spot, "", "Zajištění CAS (ML O.5)")
+	spotPrompt.KeyboardKeyCode = Enum.KeyCode.U
+	spotPrompt.MaxActivationDistance = 5.5
+	-- Odebrat klíny trvá déle než založit, aby se to nestalo omylem
+	local function describeChocks()
+		local placed = cas:GetAttribute("ChocksPlaced") == true
+		spotPrompt.ActionText = if placed then "Odebrat klíny a vypnout majáky" else "Založit klíny a zapnout majáky"
+		spotPrompt.HoldDuration = if placed then 1.2 else 0.4
 	end
+	describeChocks()
+	cas:GetAttributeChangedSignal("ChocksPlaced"):Connect(describeChocks)
 	for i, dir in ipairs({ -1, 1 }) do
 		local turn = CFrame.Angles(0, if dir > 0 then 0 else math.pi, 0)
 		wheelChock(k, "ZakladaciKlin", CFrame.new(-2.95, 0, REAR_AXLE.Z) * turn, 1)

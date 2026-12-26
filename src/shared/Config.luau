@@ -79,18 +79,22 @@ Config.Fire = {
 	RADIANT_SHIELD_FACTOR = 0.15, -- vodní clona 120° propustí jen 15 % sálání
 
 	COOLING = {
+		-- Plný proud: průrazný, ohnisko hasí podobně rychle jako mlha, ale musí se do něj trefit.
+		-- Letí po balistické dráze (WaterJet), dostřik určuje tlak
 		Compact = {
-			HeatReduction = 18.0,
-			FuelReduction = 3.0,
+			HeatReduction = 30.0,
+			FuelReduction = 6.0,
 			GasCooling = 4.0,
-			Distance = 20.0,
-			HalfAngleDeg = 4.0,
+			Distance = 160.0, -- studs, nejdelší počítaná dráha
+			HalfAngleDeg = 2.5, -- tříštění proudu s délkou dráhy
 		},
 		Fog = {
 			HeatReduction = 42.0,
 			FuelReduction = 1.5,
 			GasCooling = 36.0,
-			Distance = 10.0,
+			Distance = 9.0 * 2.8, -- studs, tedy 9 m
+			FullDistance = 10.0, -- studs, do této vzdálenosti má plný účinek
+			FarEffect = 0.75, -- podíl účinku na konci dosahu: kapky se cestou rozptýlí a odpaří
 			HalfAngleDeg = 25.0,
 		},
 		Shield = {
@@ -169,7 +173,6 @@ Config.House = {
 Config.Incident = {
 	SITE_Z = -120.0, -- studs, blíž ke konci silnice, aby se CAS vešla do odstupu
 	CAS_DISTANCE = 100.0, -- m, odstup CAS, dokud látka není určená
-	STAGING_LIMIT_Z = 215.0, -- studs, kam až jde CAS ustavit
 	ZONE_RADIUS = 15.0, -- m, předběžná nebezpečná zóna, páska musí stát aspoň tak daleko
 	ZONE_BINS = 72, -- na kolik výsečí se obvod dělí při kontrole pásky
 	ZONE_GAP_BINS = 2, -- kolik výsečí smí zůstat bez pásky (mezera u posledního sloupku)
@@ -239,7 +242,7 @@ Config.Drive = {
 
 -- Provoz na silnici (BŘ ML O.14, N.10). Vzdálenosti ve studs, rychlosti ve studs/s
 Config.Traffic = {
-	START_DELAY = 25.0, -- s po načtení scénáře, než přijede první auto
+	FIRST_CAR_SEC = 40.0, -- s od zaparkování CAS, než k místu zásahu dojede první auto (z druhého směru o 5 s později)
 	INTERVAL_MIN = 7.0, -- s mezi auty v jednom směru
 	INTERVAL_MAX = 14.0,
 	MAX_PER_DIRECTION = 4,

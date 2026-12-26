@@ -55,7 +55,6 @@ RoleCatalog.Roles = {
 
 -- Mapování herních domén na primární roli (pokud je role neobsazená, může ji vykonat kdokoli)
 RoleCatalog.DomainOwner = {
-	StagingCAS = "S" :: Types.RoleId,
 	PumpPanel = "S" :: Types.RoleId,
 	AttackNozzle1 = "H1" :: Types.RoleId,
 	Distributor = "H2" :: Types.RoleId,

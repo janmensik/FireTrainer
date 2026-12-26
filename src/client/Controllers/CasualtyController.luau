@@ -10,7 +10,6 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Remotes = require(Shared:WaitForChild("Net"):WaitForChild("Remotes"))
 local Theme = require(script.Parent.Parent:WaitForChild("UI"):WaitForChild("Theme"))
-local StagingController = require(script.Parent:WaitForChild("StagingController"))
 
 local CasualtyController = {}
 
@@ -161,9 +160,7 @@ function CasualtyController.Init()
 				target = nil
 				-- Padlý nic neobsluhuje
 				ProximityPromptService.Enabled = not down
-				if down then
-					StagingController.ExitStagingMode()
-				else
+				if not down then
 					lookAt(player)
 				end
 			end

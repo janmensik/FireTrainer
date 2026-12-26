@@ -14,6 +14,8 @@ local Remotes = require(Shared:WaitForChild("Net"):WaitForChild("Remotes"))
 local Theme = require(script.Parent.Parent:WaitForChild("UI"):WaitForChild("Theme"))
 local HoseCarryController = require(script.Parent:WaitForChild("HoseCarryController"))
 
+local CasPromptController = require(script.Parent:WaitForChild("CasPromptController"))
+
 type Offer = HoseCarryController.Offer
 
 local ConnectController = {}
@@ -190,6 +192,15 @@ function ConnectController.Init()
 
 	local function update()
 		offers = HoseCarryController.GetOffers(if selected then RELEASE else REACH)
+		-- Před roletou platí E pro roletu: vzdálenější výtlak se nabídne, až od ní hasič odejde
+		local shutter = CasPromptController.ShutterDistance()
+		if shutter then
+			for i = #offers, 1, -1 do
+				if offers[i].Distance > shutter then
+					table.remove(offers, i)
+				end
+			end
+		end
 		choose()
 		silenceSockets(#offers > 0)
 		showPrompt(selected)

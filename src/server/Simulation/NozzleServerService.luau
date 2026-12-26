@@ -10,6 +10,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Types = require(Shared:WaitForChild("Types"))
+local WaterJet = require(Shared:WaitForChild("WaterJet"))
 local Remotes = require(Shared:WaitForChild("Net"):WaitForChild("Remotes"))
 
 local Core = script.Parent.Parent:WaitForChild("Core")
@@ -93,13 +94,95 @@ local function isBraceClose(char: Model?, userId: number): boolean
 	return a ~= nil and b ~= nil and (a.Position - b.Position).Magnitude <= 7.0
 end
 
--- Zásah jedním proudem: okluzní raycast a objemový kužel. Vrací, kam až voda dostříkne.
--- player je nil u proudnice ležící na zemi
-local function applyStream(
+-- Zásah plným proudem po balistické dráze. Vrací délku dráhy, kterou voda uletí k překážce
+local function applyJet(
+	origin: Vector3,
+	dir: Vector3,
+	flow: number,
+	bar: number,
+	stepDt: number,
+	player: Player?,
+	rcParams: RaycastParams
+): number
+	local pattern = Config.NozzlePatterns.COMPACT :: Types.NozzlePattern
+	local trace = WaterJet.Trace(WaterJet.Launch(origin, dir, bar, flow))
+	local hitDist = trace.Lengths[#trace.Lengths]
+	local stop = trace.Points[#trace.Points]
+	for i = 2, #trace.Points do
+		local a, b = trace.Points[i - 1], trace.Points[i]
+		local res = Workspace:Raycast(a, b - a, rcParams)
+		if res then
+			hitDist = trace.Lengths[i - 1] + (res.Position - a).Magnitude
+			stop = res.Position - (b - a).Unit * 0.3 -- těsně před překážkou
+			if res.Instance:IsA("BasePart") then
+				FireService.ApplyWaterToPart(res.Instance, pattern, flow, stepDt, player)
+			end
+			break
+		end
+	end
+
+	-- Ohnisko má objem a proud se s délkou tříští: stačí projít kolem jeho okraje.
+	-- Za překážkou se dráha prodlužuje jen o tloušťku karoserie, průchod ověří isPathClear
+	local spread = math.tan(math.rad(Config.Fire.COOLING.Compact.HalfAngleDeg))
+	local function touches(part: BasePart, radius: number): boolean
+		local miss, length, point = WaterJet.Closest(trace, part.Position, hitDist + CAR_SHELL_DEPTH)
+		if miss > radius + 0.4 + length * spread then
+			return false
+		end
+		return isPathClear(if length < hitDist - 0.3 then point else stop, part, rcParams)
+	end
+	for _, node in ipairs(CollectionService:GetTagged("FireNode")) do
+		if node:IsA("BasePart") and not isPartBlocked(node) and touches(node, (node.Size.X + node.Size.Y + node.Size.Z) / 6) then
+			FireService.ApplyWaterToPart(node, pattern, flow, stepDt, player)
+		end
+	end
+	for _, tank in ipairs(CollectionService:GetTagged("LpgValve")) do
+		if tank:IsA("BasePart") and touches(tank, 1.2) then
+			FireService.ApplyWaterToPart(tank, pattern, flow, stepDt, player)
+		end
+	end
+	for _, zone in ipairs(CollectionService:GetTagged("CompartmentZone")) do
+		if zone:IsA("BasePart") then
+			for i = 2, #trace.Points do
+				local a, b = trace.Points[i - 1], trace.Points[i]
+				local len = math.min(trace.Lengths[i], hitDist) - trace.Lengths[i - 1]
+				if len <= 0 then
+					break
+				end
+				if rayEntersPart(a, (b - a).Unit, len, zone) then
+					FireService.ApplyWaterToPart(zone, pattern, flow, stepDt, player)
+					break
+				end
+			end
+		end
+	end
+	return hitDist
+end
+
+-- Vzdálenost od ústí k nejbližšímu místu prostoru (uvnitř 0)
+local function zoneDistance(zone: BasePart, pos: Vector3): number
+	local p, h = zone.CFrame:PointToObjectSpace(pos), zone.Size / 2
+	return Vector3.new(math.max(math.abs(p.X) - h.X, 0), math.max(math.abs(p.Y) - h.Y, 0), math.max(math.abs(p.Z) - h.Z, 0)).Magnitude
+end
+
+-- Roztříštěný proud se vzdáleností slábne, ostatní tvary ne
+local function flowAt(pattern: Types.NozzlePattern, flow: number, dist: number): number
+	if pattern ~= Config.NozzlePatterns.FOG then
+		return flow
+	end
+	local fog = Config.Fire.COOLING.Fog
+	local far = math.clamp((dist - fog.FullDistance) / (fog.Distance - fog.FullDistance), 0, 1)
+	return flow * (1 - (1 - fog.FarEffect) * far)
+end
+
+-- Zásah jedním proudem: plný proud po dráze, ostatní okluzním raycastem a objemovým kuželem.
+-- Vrací, kam až voda dostříkne. player je nil u proudnice ležící na zemi
+function NozzleServerService.ApplyStream(
 	origin: Vector3,
 	dir: Vector3,
 	pattern: Types.NozzlePattern,
 	flow: number,
+	bar: number,
 	stepDt: number,
 	player: Player?,
 	holder: Model?
@@ -116,11 +199,15 @@ local function applyStream(
 	end
 	rcParams.FilterDescendantsInstances = ignored
 
+	if pattern == Config.NozzlePatterns.COMPACT then
+		return applyJet(origin, dir, flow, bar, stepDt, player, rcParams)
+	end
+
 	local result = Workspace:Raycast(origin, dir * maxDist, rcParams)
 	local hitDist = if result then (result.Position - origin).Magnitude else maxDist
 
 	if result and result.Instance and result.Instance:IsA("BasePart") then
-		FireService.ApplyWaterToPart(result.Instance, pattern, flow, stepDt, player)
+		FireService.ApplyWaterToPart(result.Instance, pattern, flowAt(pattern, flow, hitDist), stepDt, player)
 	end
 
 	-- Kuželový zásah neblokovaných FireNode a CompartmentZone uvnitř dosahu
@@ -133,7 +220,7 @@ local function applyStream(
 				-- Ohnisko má objem: stačí zasáhnout jeho okraj, ne přesný střed
 				local nodeRadius = (node.Size.X + node.Size.Y + node.Size.Z) / 6
 				if ang <= halfAngleRad + math.atan(nodeRadius / dist) and isPathClear(origin, node, rcParams) then
-					FireService.ApplyWaterToPart(node, pattern, flow, stepDt, player)
+					FireService.ApplyWaterToPart(node, pattern, flowAt(pattern, flow, dist), stepDt, player)
 				end
 			end
 		end
@@ -147,7 +234,7 @@ local function applyStream(
 			if dist <= maxDist and dist > 0.2 then
 				local ang = math.acos(math.clamp(toTank.Unit:Dot(dir), -1, 1))
 				if ang <= halfAngleRad + math.atan(1.2 / dist) and isPathClear(origin, tank, rcParams) then
-					FireService.ApplyWaterToPart(tank, pattern, flow, stepDt, player)
+					FireService.ApplyWaterToPart(tank, pattern, flowAt(pattern, flow, dist), stepDt, player)
 				end
 			end
 		end
@@ -156,7 +243,7 @@ local function applyStream(
 	-- Kouřovou vrstvu chladí jen voda, která se do prostoru opravdu dostane (ne přes zeď)
 	for _, zone in ipairs(CollectionService:GetTagged("CompartmentZone")) do
 		if zone:IsA("BasePart") and rayEntersPart(origin, dir, hitDist, zone) then
-			FireService.ApplyWaterToPart(zone, pattern, flow, stepDt, player)
+			FireService.ApplyWaterToPart(zone, pattern, flowAt(pattern, flow, zoneDistance(zone, origin)), stepDt, player)
 		end
 	end
 	return hitDist
@@ -287,7 +374,8 @@ function NozzleServerService.Init()
 			local flow = (nozzle:GetAttribute("EffectiveFlow") or 0) :: number
 			if handle and handle:IsA("BasePart") and nozzle:GetAttribute("NozzleOpen") == true and flow > 0 then
 				local pattern = (nozzle:GetAttribute("Pattern") or Config.NozzlePatterns.COMPACT) :: Types.NozzlePattern
-				local dist = applyStream(handle.Position, handle.CFrame.LookVector, pattern, flow, stepDt, nil, nil)
+				local bar = (nozzle:GetAttribute("EffectivePressure") or 0) :: number
+				local dist = NozzleServerService.ApplyStream(handle.Position, handle.CFrame.LookVector, pattern, flow, bar, stepDt, nil, nil)
 				nozzle:SetAttribute("HitDist", math.round(dist * 2) / 2)
 			end
 		end
@@ -320,7 +408,7 @@ function NozzleServerService.Init()
 			local aim = latestAim[player]
 			local char = player.Character
 			if aim and char and (os.clock() - aim.Time) < 1.0 then
-				local hitDist = applyStream(aim.Origin, aim.Dir, pattern, flow, stepDt, player, char)
+				local hitDist = NozzleServerService.ApplyStream(aim.Origin, aim.Dir, pattern, flow, pressure, stepDt, player, char)
 				Remotes.Get("WaterBeamFeedback"):FireAllClients(player.UserId, hitDist, aim.Dir)
 			end
 

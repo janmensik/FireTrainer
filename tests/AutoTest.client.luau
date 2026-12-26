@@ -461,7 +461,7 @@ local function testGarage()
 	check("backdraft mimo osu nezrani", zone:GetAttribute("BackdraftHappened") == true and aside < 2, `poskozeni {aside}`)
 	-- 3. nejdřív odvětrat oknem
 	load("Garage", "Standard") g = active.ScenarioGarage zone, door, win = g.CompartmentZone, g.MainDoor, g.BackWindow
-	remotes.ConfirmCasStaging:FireServer(CFrame.new(4, 0, 12) * CFrame.Angles(0, math.pi, 0)) task.wait(1)
+	srv:InvokeServer("stage", CFrame.new(4, 0, 12) * CFrame.Angles(0, math.pi, 0)) task.wait(1)
 	cas = workspace.CAS
 	goto(Vector3.new(24, 0, -41)) press(win)
 	check("okno bez Halliganu nejde", win:GetAttribute("IsOpen") ~= true)
@@ -500,7 +500,7 @@ end
 local function testDoorWater()
 	load("Garage", "Standard")
 	local g = active.ScenarioGarage
-	remotes.ConfirmCasStaging:FireServer(CFrame.new(4, 0, 12) * CFrame.Angles(0, math.pi, 0)) task.wait(1)
+	srv:InvokeServer("stage", CFrame.new(4, 0, 12) * CFrame.Angles(0, math.pi, 0)) task.wait(1)
 	cas = workspace.CAS
 	mask(true)
 	water(Vector3.new(12, 0, -6), { Vector3.new(22, 0, -10) })
@@ -510,7 +510,7 @@ local function testDoorWater()
 	load("House", "Standard")
 	local h = active.ScenarioHouse
 	local function at(x, z) local p = h.FloorGround.CFrame:PointToWorldSpace(Vector3.new(x, 0, z)) return Vector3.new(p.X, 0, p.Z) end
-	remotes.ConfirmCasStaging:FireServer(CFrame.new(4, 0, 12) * CFrame.Angles(0, math.pi, 0)) task.wait(1)
+	srv:InvokeServer("stage", CFrame.new(4, 0, 12) * CFrame.Angles(0, math.pi, 0)) task.wait(1)
 	cas = workspace.CAS
 	water(Vector3.new(12, 0, -10), { at(-1, 18) })
 	goto(at(-1, 13.5)) equip("Halligan") press(h.HouseDoor)
@@ -674,8 +674,8 @@ local function testMenu()
 	check("role doplnena pri startu", player:GetAttribute("Role") ~= nil, player:GetAttribute("Role"))
 	check("nastup do kabiny CAS na zacatku silnice", waitFor(4, function() return hum.SeatPart ~= nil and hum.SeatPart.Name == "SedadloRidic" end), tostring(hrp.Position))
 	check("CAS je teprve na ceste", state:GetAttribute("CasStaged") == false and workspace.CAS:GetPivot().Position.Z > 400)
-	remotes.ConfirmCasStaging:FireServer(CFrame.new(-4, 0, 10)) task.wait(1.5)
-	check("ustaveni z nahledu jizdu preskoci", state:GetAttribute("CasStaged") == true and hum.SeatPart == nil and (hrp.Position - workspace.CAS:GetPivot().Position).Magnitude < 14, tostring(hrp.Position))
+	srv:InvokeServer("stage", CFrame.new(-4, 0, 10)) task.wait(1.5)
+	check("postaveni CAS testem jizdu preskoci", state:GetAttribute("CasStaged") == true and hum.SeatPart == nil and (hrp.Position - workspace.CAS:GetPivot().Position).Magnitude < 14, tostring(hrp.Position))
 end
 
 local function testHouse()
@@ -736,7 +736,7 @@ local function testHouse()
 	check("osoba predana zachrance", waitFor(2, function() return h:GetAttribute("RescueDone") == true end), tostring(h.Victim.Position))
 
 	-- Hašení: přízemí ode dveří, pak patro
-	remotes.ConfirmCasStaging:FireServer(CFrame.new(4, 0, 12) * CFrame.Angles(0, math.pi, 0)) task.wait(1)
+	srv:InvokeServer("stage", CFrame.new(4, 0, 12) * CFrame.Angles(0, math.pi, 0)) task.wait(1)
 	cas = workspace.CAS
 	water(Vector3.new(12, 0, -10), { at(-1, 16), at(-1, 8, GROUND) })
 	local spots = {
@@ -780,7 +780,7 @@ local function testIncident()
 	end
 	cam.CameraType = Enum.CameraType.Custom
 	-- Přední část CAS (-Z) od nehody, záď k ní
-	remotes.ConfirmCasStaging:FireServer(CFrame.new(-4, 0, 175) * CFrame.Angles(0, math.pi, 0)) task.wait(1)
+	srv:InvokeServer("stage", CFrame.new(-4, 0, 175) * CFrame.Angles(0, math.pi, 0)) task.wait(1)
 	cas = workspace.CAS
 	check("CAS v odstupu, na navetrne strane, zadi k uniku", site:GetAttribute("DistanceDone") and site:GetAttribute("UpwindDone") and site:GetAttribute("RearDone"), `{site:GetAttribute("CasDistance")} m`)
 	local function ring(radius, last)

@@ -79,7 +79,9 @@ Vlevo klikněte na svou funkci v družstvu, vpravo se volí scénář. Zásah sp
 
 | Klávesa | Co dělá |
 | --- | --- |
-| `E` | hlavní akce podle bubliny: otevřít roletu, obléct IDP, založit klíny, připojit hadici, otevřít dveře, vzít osobu do náruče |
+| `E` | hlavní akce podle bubliny: otevřít roletu, nastoupit do kabiny, připojit hadici, otevřít dveře, vzít osobu do náruče |
+| `P` | u skříně na levém boku CAS obléct IDP, delším podržením ho odložit |
+| `U` | u levého zadního kola CAS založit klíny a zapnout majáky, delším podržením klíny odebrat |
 | `F` | sebrat věc ze země, otevřít panel čerpadla, vyměnit láhev, odnést žebřík |
 | `G` | odložit to, co nesete |
 | levé tlačítko myši | položit na zem rozdělovač, kužel, pásku, ventilátor nebo žebřík |
@@ -101,13 +103,13 @@ Hasič nese vždy jen jednu věc. Když hra hlásí plné ruce, odložte věc kl
 | `X` | odpojit od hadice |
 | `B` (držet) | jistit kolegu s proudnicí, stůjte těsně u něj a proudnici sami nedržte |
 
-Voda míří na střed obrazovky. Směr měníte otáčením pohledu.
+Voda míří na střed obrazovky. Směr měníte otáčením pohledu. Kompaktní proud letí obloukem a klesá, na větší dálku proto miřte trochu výš. Roztříštěný proud dosáhne asi 9 m.
 
 ### Čerpadlo a rozdělovač
 
 Panel čerpadla je vzadu na CAS (`F`) a ovládá se myší. Pořadí:
 
-1. založit klíny
+1. založit klíny (`U`)
 2. hlavní vypínač
 3. pomocný pohon při volnoběhu
 4. sání z nádrže
@@ -123,8 +125,8 @@ Pro začátek zvolte **Požár auta: benzin**.
 
 1. V menu klikněte na funkci **Strojník**, vyberte scénář a dejte **ZAHÁJIT ZÁSAH**.
 2. Dojeďte k místu zásahu a zastavte aspoň 10 m před hořícím autem, ne po větru. Stiskněte `P` a pak `E`.
-3. U CAS založte klíny a zapněte majáky. Z pravé rolety vezměte kužely a postavte je na silnici v obou směrech.
-4. Ze skříně na levé straně si oblečte IDP a klávesou `M` nasaďte masku.
+3. U levého zadního kola CAS založte klíny (`U`), majáky se zapnou s nimi. Z pravé rolety (`E`) vezměte kužely a postavte je na silnici v obou směrech. První auto přijede asi za 40 sekund.
+4. U skříně na levém boku si oblečte IDP (`P`) a klávesou `M` nasaďte masku.
 5. Z levé rolety vezměte rozdělovač a položte ho mezi CAS a auto.
 6. Vezměte hadici B, připojte ji na výtlak CAS a druhý konec doneste ke vstupu rozdělovače.
 7. Vezměte hadici C, připojte ji na výstup rozdělovače a na její konec nasaďte proudnici.
@@ -138,7 +140,7 @@ Pro začátek zvolte **Požár auta: benzin**.
 | Potíž | Řešení |
 | --- | --- |
 | Postava nereaguje na klávesy | Klikněte myší do okna hry. Zavřete otevřené menu nebo chat. |
-| Bublina s klávesou se neukáže | Pojďte blíž a stůjte čelem k věci. Zkontrolujte, že nemáte plné ruce. |
+| Bublina s klávesou se neukáže | Pojďte blíž a stůjte čelem k věci. U boku CAS se ukazuje jen to, před čím stojíte. Do kabiny nastoupíte jen s prázdnýma rukama. |
 | Klávesa v bublině nic nedělá | Držte ji, dokud se kroužek nedoplní. |
 | Neteče voda | Zkontrolujte klíny, zavodnění, výtlak na CAS, výstup rozdělovače a nakonec proudnici. |
 | CAS nejde rozjet | Odpojte hadice, odeberte klíny a vypněte pomocný pohon. |

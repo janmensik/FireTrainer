@@ -4,7 +4,6 @@
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
-local Workspace = game:GetService("Workspace")
 local CollectionService = game:GetService("CollectionService")
 
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
@@ -65,15 +64,21 @@ function ScbaController.Init()
 		end
 	end)
 
-	-- Okraj zorníku masky při pohledu z první osoby
+	-- Okraj zorníku nasazené masky, z první i třetí osoby. Vlastní vrstva pod všemi panely a hláškami
+	local maskGui = Instance.new("ScreenGui")
+	maskGui.Name = "MaskGui"
+	maskGui.ResetOnSpawn = false
+	maskGui.IgnoreGuiInset = true
+	maskGui.DisplayOrder = -9
+	maskGui.Parent = playerGui
 	local visor = Instance.new("Frame")
+	visor.Name = "Zornik"
 	visor.AnchorPoint = Vector2.new(0.5, 0.5)
 	visor.Position = UDim2.fromScale(0.5, 0.48)
 	visor.Size = UDim2.fromScale(0.94, 0.9)
 	visor.BackgroundTransparency = 1
-	visor.ZIndex = -2
 	visor.Visible = false
-	visor.Parent = sg
+	visor.Parent = maskGui
 	Theme.Corner(visor, 220)
 	Theme.Stroke(visor, Color3.fromRGB(10, 10, 12), 400)
 
@@ -120,21 +125,7 @@ function ScbaController.Init()
 			label.TextColor3 = Theme.Colors.TextMuted
 		end
 
-		-- Výměnu lahve nabízí skříň jen tomu, kdo má IDP na sobě
-		local cas = Workspace:FindFirstChild("CAS")
-		local locker = cas and cas:FindFirstChild("Locker_PPE")
-		local bottle = locker and locker:FindFirstChild("VymenaLahve")
-		if bottle and bottle:IsA("ProximityPrompt") and bottle.Enabled ~= hasScba then
-			bottle.Enabled = hasScba
-		end
-
-		local head = player.Character and player.Character:FindFirstChild("Head")
-		local cam = Workspace.CurrentCamera
-		visor.Visible = maskOn
-			and head ~= nil
-			and head:IsA("BasePart")
-			and cam ~= nil
-			and (cam.CFrame.Position - head.Position).Magnitude < 1.5
+		visor.Visible = maskOn and player:GetAttribute("Down") ~= true
 
 		-- Výdechy všech hasičů, kteří právě dýchají z IDP
 		if os.clock() >= nextBreath then

@@ -29,8 +29,8 @@ local SHUTTER_REACH = 14 -- studs od rolety, odkud lze brát a vracet vybavení
 local ROOF_HEIGHT = 9.5 -- studs nad vozovkou, výš než tohle je tělo hasiče jen na střeše CAS
 
 local TOOL_DEFS: { [string]: { Color: Color3, Size: Vector3, Desc: string } } = {
-	HadiceB = { Color = Color3.fromRGB(235, 235, 235), Size = Vector3.new(1.2, 1.2, 0.6), Desc = "Požární hadice B75, 20 m" },
-	HadiceC = { Color = Color3.fromRGB(245, 215, 70), Size = Vector3.new(1.0, 1.0, 0.5), Desc = "Požární hadice C52, 20 m" },
+	HadiceB = { Color = Color3.fromRGB(235, 235, 235), Size = Vector3.new(0.38, 1.3, 1.3), Desc = "Požární hadice B75, 20 m" },
+	HadiceC = { Color = Color3.fromRGB(245, 215, 70), Size = Vector3.new(0.29, 1.12, 1.12), Desc = "Požární hadice C52, 20 m" },
 	Rozdelovac = { Color = Color3.fromRGB(190, 35, 35), Size = Vector3.new(0.4, 0.4, 0.4), Desc = "Rozdělovač B-CBC (klikněte na zem a položte)" },
 	Proudnice = { Color = Color3.fromRGB(45, 48, 55), Size = Vector3.new(0.45, 0.45, 2.0), Desc = "Kombinovaná proudnice C52" },
 	Prechod = { Color = Color3.fromRGB(196, 200, 205), Size = Vector3.new(0.6, 0.6, 0.8), Desc = "Přechod B-C (připojte na konec hadice B)" },
@@ -75,9 +75,7 @@ local function decorateTool(toolName: string, handle: BasePart)
 		handle.Transparency = 1
 		HandToolBuilder.Proudnice(handle)
 	elseif toolName == "HadiceB" or toolName == "HadiceC" then
-		handle.Shape = Enum.PartType.Cylinder
-		handle.Material = Enum.Material.Fabric
-		addToolPart(handle, Vector3.new(0.62, 0.4, 0.4), CFrame.new(0, 0, 0), Color3.fromRGB(185, 190, 200), Enum.Material.Metal, Enum.PartType.Cylinder)
+		HandToolBuilder.HadiceVKotouci(handle, if toolName == "HadiceB" then 0.27 else 0.2)
 	elseif toolName == "Kuzel" then
 		handle.Transparency = 1
 		addToolPart(handle, Vector3.new(1.0, 0.12, 1.0), CFrame.new(0, -0.68, 0), Color3.fromRGB(26, 26, 28), Enum.Material.Rubber)
@@ -526,6 +524,7 @@ function EquipmentService.BindCasShutters(casModel: Model)
 		if CollectionService:HasTag(desc, "CAS_LockerPPE") then
 			local prompt = desc:FindFirstChildOfClass("ProximityPrompt")
 			if prompt then
+				prompt.Name = "VystrojIDP"
 				prompt.Triggered:Connect(function(player)
 					player:SetAttribute("HasPPE", true)
 					player:SetAttribute("HasVest", true)
@@ -541,14 +540,14 @@ function EquipmentService.BindCasShutters(casModel: Model)
 				end)
 			end
 
-			-- Klient výzvu skryje tomu, kdo IDP nemá na sobě (ScbaController)
+			-- Klient výzvu skryje tomu, kdo IDP nemá na sobě (CasPromptController)
 			local bottle = Instance.new("ProximityPrompt")
 			bottle.Name = "VymenaLahve"
 			bottle.ActionText = "Vyměnit tlakovou láhev za plnou"
 			bottle.ObjectText = "IDP"
 			bottle.KeyboardKeyCode = Enum.KeyCode.F
 			bottle.HoldDuration = 1.5
-			bottle.MaxActivationDistance = 10
+			bottle.MaxActivationDistance = 7
 			bottle.RequiresLineOfSight = false
 			bottle.UIOffset = Vector2.new(0, 80)
 			bottle.Parent = desc

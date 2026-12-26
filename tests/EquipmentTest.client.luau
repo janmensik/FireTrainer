@@ -206,8 +206,10 @@ local function testLay()
 	equip("Rozdelovac") remotes.PlaceEquipment:FireServer("Rozdelovac", CFrame.new(dp)) task.wait(0.5)
 	check("polozeny konec B se spoji s rozdelovacem", find("_IN$"):GetAttribute("ConnectedHoseId") ~= "" and find("HOSE_END") == nil)
 	send("DischargeB1Open", true) noLeak("zavreny rozdelovac") send("DischargeB1Open", false)
-	remotes.ConfirmCasStaging:FireServer(CFrame.new(10, 0, 30)) task.wait(0.5)
-	check("CAS s pripojenou hadici nejde prestavit", b1.Parent ~= nil)
+	goto(ground(cas.DvereRidic.Position) + (ground(cas.DvereRidic.Position) - ground(cas:GetPivot().Position)) * Vector3.new(0.5, 0, 0))
+	press(cas.DvereRidic) remotes.DriveAction:FireServer("Release") task.wait(0.5)
+	check("s CAS s pripojenou hadici nejde odjet", hum.SeatPart ~= nil and cas:GetAttribute("Gear") == "P" and cas.PrimaryPart.Anchored)
+	remotes.DriveAction:FireServer("Exit") task.wait(1)
 	local l = find("Distributor_%d+_L$")
 	goto(ground(l.Position) + Vector3.new(-2, 0, -2)) equip("HadiceC") act(l, "AttachHose") act(l, "ToggleValve")
 	goto(Vector3.new(-12, 0, -16)) remotes.DropHoseEnd:FireServer(hrp.Position) task.wait(0.5)
@@ -393,29 +395,6 @@ local function testCas()
 		local side = back.RightVector * math.sign(back:PointToObjectSpace(o.Position).X)
 		goto(ground(o.Position) + side * 12)
 		shot(o.Name, o.Position + side * 7 - back.LookVector * 5 + Vector3.new(0, 2.5, 0), o.Position + Vector3.new(0, 0.8, 0))
-	end
-end
-
--- Náhled ustavení: podoba skutečného vozu, šipka u předku a shoda s ustaveným vozem. Klik dělá člověk u Studia
-local function testStaging()
-	local staging = require(player.PlayerScripts:FindFirstChild("StagingController", true))
-	for _, sc in { { "Car", "ICE" }, { "Incident", "Standard" } } do
-		load(sc[1], sc[2])
-		local tagged = #CS:GetTagged("WaterSocket")
-		staging.EnterStagingMode() task.wait(0.5)
-		local ghost = workspace:WaitForChild("CasStagingGhost", 3)
-		check("nahled ma podobu vozu", ghost ~= nil and #ghost.Vuz:GetChildren() > 100, ghost and #ghost.Vuz:GetChildren())
-		check("nahled nepridal hrdla ani vyzvy", #CS:GetTagged("WaterSocket") == tagged and ghost:FindFirstChildWhichIsA("ProximityPrompt", true) == nil)
-		local tip = ghost:GetPivot():PointToObjectSpace(ghost.Popisek.Position)
-		check("sipka je pred kabinou", tip.Z < -15 and ghost:GetPivot():ToObjectSpace(ghost.Vuz:GetPivot()).Z < 0)
-		log("KLIK ustavte CAS")
-		local last
-		while ghost.Parent do last = ghost.Vuz.PrimaryPart.CFrame task.wait() end
-		waitFor(3, function() local c = workspace:FindFirstChild("CAS") return c ~= nil and c ~= cas end)
-		cas = workspace:WaitForChild("CAS")
-		local real = cas.PrimaryPart.CFrame
-		check("vuz stoji presne podle nahledu", (real.Position - last.Position).Magnitude < 0.6 and real.LookVector:Dot(last.LookVector) > 0.999, `{(real.Position - last.Position).Magnitude}, {real.LookVector:Dot(last.LookVector)}`)
-		task.wait(3)
 	end
 end
 
@@ -637,7 +616,7 @@ local function testStream()
 	shot("odpojena proudnice u hadice", e.Position + Vector3.new(-3, 3, 3), e.Position)
 end
 
-local ALL = { PRIPOJENI = testConnect, PROUD = testStream, PRECHOD = testAdapter, POLOZIT = testLay, USTAVENI = testStaging, DOSAH = testReach, VYTOK = testSpill, CAS = testCas, NOSENI = testCarry, RUCNE = manual, PANEL = testPump, ROZDELOVAC = testDistributor, MODELY = testModels }
+local ALL = { PRIPOJENI = testConnect, PROUD = testStream, PRECHOD = testAdapter, POLOZIT = testLay, DOSAH = testReach, VYTOK = testSpill, CAS = testCas, NOSENI = testCarry, RUCNE = manual, PANEL = testPump, ROZDELOVAC = testDistributor, MODELY = testModels }
 for _, name in string.split(RS:WaitForChild("TestPlan").Value, " ") do
 	log("== " .. name)
 	local ok, err = xpcall(ALL[name], debug.traceback)

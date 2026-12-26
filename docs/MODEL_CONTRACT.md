@@ -28,9 +28,9 @@ Aby se už nikdy neopakovala situace z verze 1 (kdy skripty hádaly rozměry ná
 | `Intake_TankFill` (s Attachmentem `SocketAttach`) | `WaterSocket` | Plnicí hrdlo nádrže B z hydrantu. Atributy: `SocketId="CAS_FILL"`, `SocketKind="B_In"`, `ParentEquipmentId="CAS"`, `ValveOpen=false`, `ConnectedHoseId=""`, `HasNozzle=false`. |
 | `Shutter_Hoses` | `CAS_Shutter` | Levá roleta: hadice B a C, rozdělovač, proudnice. Atribut `Side="Left"`. |
 | `Shutter_Tech` | `CAS_Shutter` | Pravá roleta: technické vybavení podle `EquipmentCatalog.luau`. Atribut `Side="Right"`. |
-| `Locker_PPE` | `CAS_LockerPPE` | Výstrojní prostor pro oblečení OOP (zásahový oblek, helma, vesta) a nasazení IDP (SCBA); výzva `VymenaLahve` (F) dá plnou tlakovou láhev. |
+| `Locker_PPE` | `CAS_LockerPPE` | Výstrojní prostor pro oblečení OOP (zásahový oblek, helma, vesta) a nasazení IDP (SCBA), výzva `VystrojIDP` (P); výzva `VymenaLahve` (F) dá plnou tlakovou láhev. |
 | `ZebrikStrecha`, `ZebrikZadSplh` | – | Výzva u žebříku na střeše (`RoofLadder` a `Pricka` zmizí, když je žebřík vzatý) a neviditelná šplhací část na zádi. |
-| `WheelChockSpot` | `CAS_ChockSpot` | Místo u kola pro založení klínů (`ProximityPrompt`). |
+| `WheelChockSpot` | `CAS_ChockSpot` | Místo u kola pro založení klínů (`ProximityPrompt`, klávesa `U`). Texty a dobu podržení mění `ChocksPlaced`. |
 | `ZakladaciKlin` | – | Klíny u levého zadního kola; ukážou se až při `ChocksPlaced=true`. |
 | `KlinVDrzaku` | – | Tytéž klíny v držácích za kolem; vidět jsou, dokud `ChocksPlaced=false`. |
 | lampy majáků / boční osvětlení | `CAS_Beacon` / `CAS_Alley` | Bliká a rozsvěcí je klient (`VehicleLightsController`) podle `BeaconsOn`, sváděcí rampu podle `AlleyMode`. |
@@ -52,6 +52,7 @@ Každý spuštěný scénář je zabalen do jednoho kontejneru `Workspace.Active
 * **Měřítko:** `Config.STUDS_PER_METER = 2.8` (postava 1,8 m, auto 4,6 m). Jedna hadice B i C má 20 m = 56 studs.
 * **Provoz (`TrafficService`, `ReplicatedStorage.Traffic`):**
   * Každé auto je `Configuration` s atributy `Dir`, `X`, `Z`, `V`, `Braking`, `Horn`, `Skid`, `Model`; modely posouvá klient (`TrafficController`) z předloh v `ReplicatedStorage.TrafficCars`.
+  * První auto vyjede tak, aby k místu zásahu dojelo `Config.Traffic.FIRST_CAR_SEC` po zaparkování CAS (`CasStaged`).
   * Jezdí se vpravo: pruh +X vede k -Z. U elektromobilu zabírá pravý pruh nabíjecí stání, jezdí jen protisměr.
   * Atributy složky: `Enabled` (vypne provoz), `ClosedPlus` / `ClosedMinus` (směr uzavřen).
 * **Uzavření místa (`PerimeterService`):**

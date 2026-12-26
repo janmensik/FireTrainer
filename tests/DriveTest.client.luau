@@ -40,6 +40,33 @@ local function park()
 	return waitFor(8, function() return cas:GetAttribute("Gear") == "P" end)
 end
 
+-- Kdy po zařazení P dojede první auto z každého směru k místu zásahu nebo k CAS (s)
+local function firstCars()
+	local T, t0, came = RS.Traffic, os.clock(), {}
+	local early = #T:GetChildren()
+	local halfway = cas.PrimaryPart.Position.Z
+	waitFor(80, function()
+		for _, c in T:GetChildren() do
+			local dir, z = c:GetAttribute("Dir"), c:GetAttribute("Z")
+			local near = if dir == 1 then z > -45 else z < halfway + 35
+			if near and not came[dir] then came[dir] = os.clock() - t0 end
+		end
+		return came[1] and came[-1]
+	end)
+	return early, came[1] or 0, came[-1] or 0
+end
+
+local function testCars()
+	start("Car", "ICE")
+	check("cestou auta nejezdi", #RS.Traffic:GetChildren() == 0)
+	press(K.W)
+	waitFor(40, function() return pivot().Z < 45 end)
+	check("za jizdy zadne auto nevyjelo", #RS.Traffic:GetChildren() == 0)
+	check("zaparkovano", park())
+	local early, a, b = firstCars()
+	check("prvni auta az 30 az 50 s po zaparkovani", early == 0 and a >= 30 and a <= 50 and b >= 30 and b <= 50, string.format("od -Z za %.0f s, od +Z za %.0f s", a, b))
+end
+
 local function heatSum()
 	local s = 0
 	for _, n in game:GetService("CollectionService"):GetTagged("FireNode") do s += n:GetAttribute("Heat") or 0 end
@@ -49,6 +76,9 @@ end
 local function testStart()
 	check("hrac sedi za volantem", start("House", "Standard"), seat())
 	check("CAS na zacatku silnice, majaky sviti", pivot().Z > 400 and cas:GetAttribute("BeaconsOn") == true and state:GetAttribute("CasStaged") == false, tostring(pivot().Position))
+	local stageBtn = false
+	for _, d in player.PlayerGui.MainMenuGui:GetDescendants() do if d:IsA("TextButton") and string.find(d.Text, "ustavit") then stageBtn = true end end
+	check("tlacitko pro ustaveni z nahledu neni", not stageBtn)
 	check("deska ridice je videt", player.PlayerGui.DriveHud.Enabled and not player.PlayerGui.StartMenuGui.Enabled)
 	local h, y = heatSum(), pivot().Y
 	task.wait(3)
@@ -107,8 +137,17 @@ local function testCrash()
 	start("House", "Standard")
 	local front = workspace.ActiveScenario.ScenarioHouse.FireFront
 	press(K.W)
-	waitFor(40, function() return pivot().Z < front.Position.Z + 26 end)
-	press(K.W, K.D) task.wait(5) press()
+	waitFor(40, function() return pivot().Z < front.Position.Z + 70 end)
+	-- V plné rychlosti by vůz zatočil širokým obloukem a dům minul
+	press(K.S) waitFor(6, function() return kmh() < 14 end)
+	press(K.W) waitFor(10, function() if kmh() > 14 then press() else press(K.W) end return pivot().Z < front.Position.Z + 26 end)
+	local t0 = os.clock()
+	while os.clock() - t0 < 8 do
+		if kmh() > 14 then press(K.D) else press(K.W, K.D) end
+		task.wait(0.1)
+	end
+	press()
+	check("vuz dojel k domu", (pivot().Position - front.Position).Magnitude < 30, tostring(pivot().Position))
 	check("dum vuz zastavi", pivot().X < front.Position.X + 4 and pivot().UpVector.Y > 0.98 and pivot().Y < 3, `{pivot().Position} dum {front.Position}`)
 	log("FOTO naraz") task.wait(5)
 	press(K.S) task.wait(2.5) press()
@@ -126,13 +165,17 @@ local function testScenarios()
 		if s[1] == "Incident" then
 			local site = workspace.ActiveScenario.ScenarioIncident
 			check("odstup se hodnoti az po zastaveni", site:GetAttribute("DistanceDone") == true and site:GetAttribute("RearDone") == false, site:GetAttribute("CasDistance"))
+			drive.TogglePark()
+			check("pri dalsim prejeti se odstup nehodnoti", waitFor(3, function() return cas:GetAttribute("Gear") == "D" and site:GetAttribute("DistanceDone") == false end))
+			task.wait(0.5)
+			check("po dalsim P se hodnoti znovu", park() and waitFor(2, function() return site:GetAttribute("DistanceDone") == true end), site:GetAttribute("CasDistance"))
 		end
 		log("FOTO prijezd " .. s[1]) task.wait(4)
 	end
 end
 
 task.wait(4)
-local ALL = { START = testStart, JIZDA = testDrive, NARAZ = testCrash, SCENARE = testScenarios }
+local ALL = { START = testStart, JIZDA = testDrive, NARAZ = testCrash, SCENARE = testScenarios, AUTA = testCars }
 for _, name in string.split(RS:WaitForChild("TestPlan").Value, " ") do
 	log("== " .. name)
 	local ok, err = xpcall(ALL[name], debug.traceback)

@@ -10,6 +10,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
+local WaterJet = require(Shared:WaitForChild("WaterJet"))
 local Remotes = require(Shared:WaitForChild("Net"):WaitForChild("Remotes"))
 local Theme = require(script.Parent.Parent:WaitForChild("UI"):WaitForChild("Theme"))
 
@@ -68,7 +69,7 @@ local function patternCzech(p: string): string
 	return "Kompaktní (0°)"
 end
 
--- Směr k bodu, na který míří střed kamery; proudnice se do něj natočí a voda z ní jde rovně
+-- Směr k bodu, na který míří střed kamery; proudnice se do něj natočí. Plný proud cestou klesá, na dálku se míří výš
 local function getAimDirection(origin: Vector3): Vector3?
 	local cam = Workspace.CurrentCamera
 	if not cam then
@@ -155,6 +156,48 @@ local function faceAim(dir: Vector3?, dt: number)
 end
 
 local MUZZLE = CFrame.new(0, 0, -1) -- ústí hlavice v modelu proudnice
+local MUZZLE_AHEAD = 1.4 -- studs, o kolik je ústí před rukou, od které měří server
+
+local function setSplash(jet: Beam, on: boolean)
+	local finish = jet.Attachment1
+	local splash = finish and finish:FindFirstChild("Tristeni")
+	if splash and splash:IsA("ParticleEmitter") then
+		splash.Enabled = on
+	end
+end
+
+-- Plný proud: ohnutý Beam a částice po stejné dráze, jakou počítá server
+local function drawJet(handle: BasePart, jet: Beam, pe: ParticleEmitter, flow: number, bar: number, hitDist: number?)
+	local muzzle = handle.CFrame * MUZZLE
+	local launch = WaterJet.Launch(muzzle.Position, muzzle.LookVector, bar, flow)
+	local trace = WaterJet.Trace(launch)
+	local full = trace.Lengths[#trace.Lengths]
+	local length = math.clamp((hitDist or full) - MUZZLE_AHEAD, 0.5, full)
+	local t = WaterJet.TimeAt(trace, length)
+	local v0, v1 = launch.Velocity, WaterJet.VelocityAt(launch, t)
+	local stop = WaterJet.Position(launch, t)
+	-- Beam vychází z osy X úchytů; dráha je skoro parabola, té odpovídají délky v·t/3
+	local a, b = jet.Attachment0, jet.Attachment1
+	if a and b then
+		local right = muzzle.RightVector
+		a.WorldCFrame = CFrame.fromMatrix(muzzle.Position, v0.Unit, right:Cross(v0.Unit))
+		b.WorldCFrame = CFrame.fromMatrix(stop, v1.Unit, right:Cross(v1.Unit))
+		local splash = b:FindFirstChild("Tristeni")
+		if splash and splash:IsA("ParticleEmitter") then
+			splash.Enabled = length < full - 1
+			splash.Rate = math.clamp(flow / 3, 20, 80)
+		end
+	end
+	jet.CurveSize0 = v0.Magnitude * t / 3
+	jet.CurveSize1 = v1.Magnitude * t / 3
+	jet.Width1 = math.clamp(0.16 + length * 0.018, 0.2, 1.3)
+	pe.Acceleration = Vector3.new(0, -9.81 * Config.STUDS_PER_METER, 0)
+	pe.Drag = launch.Drag / math.log(2) -- Roblox udává, kolikrát za sekundu se rychlost zmenší na polovinu
+	pe.Speed = NumberRange.new(v0.Magnitude * 0.97, v0.Magnitude)
+	pe.Lifetime = NumberRange.new(math.max(t * 0.95, 0.05), math.max(t, 0.06))
+	pe.SpreadAngle = Vector2.new(1.2, 1.2)
+	pe.Size = NumberSequence.new(0.18, math.clamp(0.3 + length * 0.02, 0.35, 1.5))
+end
 
 -- Proud vody z ústí proudnice v její ose, zkrácený podle překážky zjištěné serverem
 local function drawWater(tool: Instance, handle: BasePart, hitDist: number?)
@@ -171,15 +214,30 @@ local function drawWater(tool: Instance, handle: BasePart, hitDist: number?)
 	local jet = handle:FindFirstChild("WaterJet") :: Beam?
 	if not jet then
 		-- Souvislé jádro plného proudu
-		local finish = Instance.new("Attachment")
-		finish.Name = "WaterEnd"
-		finish.Parent = handle
+		local start, finish = Instance.new("Attachment"), Instance.new("Attachment")
+		start.Name, finish.Name = "WaterStart", "WaterEnd"
+		start.Parent, finish.Parent = handle, handle
+		-- Tříštění vody v místě dopadu
+		local splash = Instance.new("ParticleEmitter")
+		splash.Name = "Tristeni"
+		splash.Texture = "rbxasset://textures/particles/smoke_main.dds"
+		splash.Color = ColorSequence.new(Color3.fromRGB(214, 236, 255))
+		splash.Transparency = NumberSequence.new(0.35, 1)
+		splash.LightInfluence = 0.6
+		splash.Size = NumberSequence.new(0.4, 1.6)
+		splash.EmissionDirection = Enum.NormalId.Left -- proti směru letu
+		splash.SpreadAngle = Vector2.new(70, 70)
+		splash.Speed = NumberRange.new(4, 9)
+		splash.Acceleration = Vector3.new(0, -20, 0)
+		splash.Lifetime = NumberRange.new(0.25, 0.5)
+		splash.Enabled = false
+		splash.Parent = finish
 		jet = Instance.new("Beam")
 		jet.Name = "WaterJet"
-		jet.Attachment0 = tip
+		jet.Attachment0 = start
 		jet.Attachment1 = finish
 		jet.FaceCamera = true
-		jet.Segments = 1
+		jet.Segments = 24
 		jet.Width0 = 0.16
 		jet.Width1 = 0.5
 		jet.Color = ColorSequence.new(Color3.fromRGB(214, 236, 255))
@@ -202,25 +260,28 @@ local function drawWater(tool: Instance, handle: BasePart, hitDist: number?)
 	if not isOpen or flow <= 0 then
 		pe.Enabled = false
 		jet.Enabled = false
+		setSplash(jet, false)
 		return
 	end
 	pe.Enabled = true
 	pe.Rate = math.clamp(flow, 30, 220)
-	local dist = math.max(0.5, (hitDist or Config.Fire.COOLING[pat :: any].Distance) - 1.4) -- měřeno od ruky, kreslí se od ústí
 	jet.Enabled = pat == Config.NozzlePatterns.COMPACT
-	local finish = jet.Attachment1
-	if finish then
-		finish.CFrame = MUZZLE * CFrame.new(0, 0, -dist)
+	if jet.Enabled then
+		drawJet(handle, jet, pe, flow, (tool:GetAttribute("EffectivePressure") or 0) :: number, hitDist)
+		return
 	end
+	setSplash(jet, false)
+	pe.Acceleration = Vector3.zero
+	pe.Drag = 0
+	-- Po přepnutí tvaru může být poslední změřená délka ještě od plného proudu
+	local reach = Config.Fire.COOLING[pat :: any].Distance
+	local dist = math.max(0.5, math.min(hitDist or reach, reach) - MUZZLE_AHEAD)
 	local speed = math.clamp(dist * 2.2, 8, 42)
 	pe.Speed = NumberRange.new(speed * 0.85, speed * 1.1)
 	pe.Lifetime = NumberRange.new(math.clamp(dist / speed, 0.15, 0.9))
-	if pat == Config.NozzlePatterns.COMPACT then
-		pe.SpreadAngle = Vector2.new(2, 2)
-		pe.Size = NumberSequence.new(0.18, 0.45)
-	elseif pat == Config.NozzlePatterns.FOG then
+	if pat == Config.NozzlePatterns.FOG then
 		pe.SpreadAngle = Vector2.new(25, 25)
-		pe.Size = NumberSequence.new(0.3, 1.4)
+		pe.Size = NumberSequence.new(0.3, math.clamp(dist * 0.13, 1.4, 3.2))
 	else
 		pe.SpreadAngle = Vector2.new(60, 60)
 		pe.Size = NumberSequence.new(0.6, 2.8)

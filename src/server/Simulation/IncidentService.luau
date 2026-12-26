@@ -301,8 +301,9 @@ end
 local function step(model: Model, center: Vector3)
 	local dist, upwind, rear = judgeCas(center)
 	model:SetAttribute("CasDistance", math.floor(dist))
-	-- Ustavení se hodnotí, až CAS stojí; za jízdy se mění jen vzdálenost
-	local placed = not Arrival.EnRoute()
+	-- Místo CAS se hodnotí, až vůz stojí se zařazeným P (i po dalším přejetí); za jízdy se mění jen vzdálenost
+	local cas = Workspace:FindFirstChild("CAS")
+	local placed = not Arrival.EnRoute() and cas ~= nil and cas:GetAttribute("Gear") == "P"
 	setStep(model, "DistanceDone", placed and dist >= Config.Incident.CAS_DISTANCE)
 	setStep(model, "UpwindDone", placed and upwind)
 	setStep(model, "RearDone", placed and rear)
@@ -325,7 +326,7 @@ local function step(model: Model, center: Vector3)
 	end
 end
 
--- Upozornění hned po ustavení CAS velitelem nebo strojníkem (volá StagingService)
+-- Upozornění hned po zaparkování CAS (volá DriveService)
 function IncidentService.CheckCas()
 	local model, center = site()
 	if not model then

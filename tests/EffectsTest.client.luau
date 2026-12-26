@@ -112,6 +112,80 @@ function tests.TERMO_EV()
 	hum:UnequipTools()
 end
 
+function tests.MASKA()
+	load("Car", "ICE")
+	if player:GetAttribute("HasSCBA") ~= true then remotes.EquipGear:FireServer("SCBA") task.wait(0.6) end
+	local visor = player.PlayerGui.MaskGui.Zornik
+	check("bez masky plny vyhled", not visor.Visible)
+	remotes.ToggleScbaMask:FireServer() task.wait(0.8)
+	cam.CameraType = Enum.CameraType.Custom
+	player.CameraMinZoomDistance = 12 player.CameraMaxZoomDistance = 12 task.wait(0.8)
+	check("maska zuzi vyhled i z 3. osoby", visor.Visible)
+	local above = true
+	for _, g in player.PlayerGui:GetChildren() do
+		if g:IsA("ScreenGui") and g.Name ~= "SmokeGui" and g ~= player.PlayerGui.MaskGui and g.DisplayOrder <= player.PlayerGui.MaskGui.DisplayOrder then above = false log("INFO pod maskou:", g.Name) end
+	end
+	check("vsechny panely jsou nad maskou", above)
+	log("FOTO maska 3. osoba") task.wait(PHOTO)
+	player.CameraMinZoomDistance = 0.5 player.CameraMaxZoomDistance = 0.5 task.wait(0.8)
+	check("maska z 1. osoby", visor.Visible)
+	log("FOTO maska 1. osoba") task.wait(PHOTO)
+	player.CameraMaxZoomDistance = 128
+	remotes.ToggleScbaMask:FireServer() task.wait(0.8)
+	check("po sejmuti plny vyhled", not visor.Visible)
+end
+
+local jet = RS:WaitForChild("JetTestServer")
+-- Hašení stejného ohniska stejnou vzdáleností a průtokem
+local function timeToOut(pattern, dist, limit)
+	local node = load("Car", "ICE").ScenarioCar.CabinFire
+	local origin = node.Position + Vector3.new(-dist, 1, 0)
+	local dir = (node.Position - origin).Unit
+	if pattern == "Compact" then dir = (dir + Vector3.new(0, dist / 900, 0)).Unit end -- malé nadmíření
+	task.spawn(function() jet:InvokeServer(origin, dir, pattern, 150, 6, limit, node) end)
+	local t0 = os.clock()
+	while node:GetAttribute("Active") and os.clock() - t0 < limit do task.wait(0.05) end
+	return if node:GetAttribute("Active") then nil else os.clock() - t0
+end
+function tests.DRAHA()
+	load("Car", "ICE")
+	local WaterJet = require(RS.Shared.WaterJet)
+	local from = Vector3.new(60, 3.6, 90)
+	local function land(deg, bar) -- dostřik v metrech na rovině y = 0
+		local l = WaterJet.Launch(from, Vector3.new(0, math.sin(math.rad(deg)), -math.cos(math.rad(deg))), bar, 150)
+		local t = 0
+		while WaterJet.Position(l, t).Y > 0 do t += 0.01 end
+		return (from.Z - WaterJet.Position(l, t).Z) / 2.8
+	end
+	local flat, up, weak = land(0, 6), land(20, 6), land(20, 3)
+	check("vodorovny proud dopadne za 12 az 17 m", flat > 12 and flat < 17, string.format("%.1f m", flat))
+	check("nejvetsi dostrik je 21 az 27 m", up > 21 and up < 27, string.format("%.1f m", up))
+	check("slabsi tlak dostrikne min", weak < up - 4, string.format("%.1f m", weak))
+	local d = jet:InvokeServer(from, Vector3.new(0, 0, -1), "Compact", 150, 6, 0.1)
+	check("server necha proud dopadnout na zem", d < 60, string.format("draha %.1f studs", d))
+end
+-- Zeslábnutí tepla na ohnisku za 3 s: mlha na 8 m musí dosáhnout, za 10 m už ne
+local function heatDrop(dist)
+	local node = load("Car", "ICE").ScenarioCar.CabinFire
+	local h0 = node:GetAttribute("Heat")
+	local origin = node.Position + Vector3.new(-dist, 1, 0)
+	jet:InvokeServer(origin, (node.Position - origin).Unit, "Fog", 150, 6, 3)
+	return h0 - node:GetAttribute("Heat")
+end
+function tests.UCINEK()
+	local reach, beyond = heatDrop(22), heatDrop(30)
+	check("mlha dosahne na 8 m, na 11 m ne", reach > 15 and beyond < 5, string.format("%.0f / %.0f C", reach, beyond))
+	local fog = timeToOut("Fog", 8, 60)
+	local near = timeToOut("Compact", 8, 60)
+	local far = timeToOut("Compact", 28, 60)
+	local fogFar = timeToOut("Fog", 22, 60)
+	local compactFar = timeToOut("Compact", 22, 60)
+	log("INFO haseni kabiny: mlha 3 m / plny 3 m / plny 10 m / mlha 8 m / plny 8 m", fog, near, far, fogFar or "nad 60 s", compactFar)
+	check("na 8 m hasi lepe plny proud nez mlha", compactFar ~= nil and (fogFar == nil or fogFar > compactFar * 1.3))
+	check("plny proud hasi podobne rychle jako mlha", fog and near and near < fog * 1.35)
+	check("plny proud hasi i z 10 m", far ~= nil and far < 30)
+end
+
 task.wait(4)
 for _, name in string.split(RS:WaitForChild("TestPlan").Value, " ") do
 	local ok, err = pcall(tests[name])

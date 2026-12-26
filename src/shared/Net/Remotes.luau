@@ -10,7 +10,6 @@ local REMOTE_NAMES = {
 	"SelectRole",
 	"SelectScenario",
 	"LobbyAction",
-	"ConfirmCasStaging",
 	"ToggleCasFeature",
 	"DriveAction",
 	"EquipGear",

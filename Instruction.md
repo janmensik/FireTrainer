@@ -96,7 +96,7 @@ Dvoupodlažní dům u silnice. V přízemí hoří kuchyň s unikajícím plynem
 Nehoda valníku na vzdáleném konci silnice, ze kterého vypadl IBC kontejner a vytéká z něj látka. Hotové je zajištění místa, záchrana řidiče, ochrana okolí a předání.
 
 * **Kroky zásahu (lze plnit v libovolném pořadí):**
-  1. **Ustavení CAS:** aspoň 100 m od místa úniku, na návětrné straně, zádí k úniku. Náhled se posouvá klávesami W/S.
+  1. **Ustavení CAS:** aspoň 100 m od místa úniku, na návětrné straně, zádí k úniku. Hodnotí se po zařazení P, při dalším přejetí znovu.
   2. **Uzavření silnice** v obou směrech: v každém aspoň 2 kužely nebo sloupky kdekoli před zónou.
   3. **Vytyčení zóny:** páska kolem dokola, aspoň 15 m od místa úniku.
   4. **Řidič:** vynést mimo zónu a odnést až na nosítka k přistavenému vozu záchranné služby.
@@ -124,13 +124,11 @@ Po připojení se otevře společné menu. Hráči si v něm sestaví družstvo 
 * **VRZ a sváděcí rampa:** majáky (V), siréna (N), rampa `<<` (Z), `||` (X), `>>` (C). Ovládá je kdokoli z posádky, stejný stav ukazuje panel čerpadla.
 * **Parkování (P):** vůz dobrzdí, zařadí P a zatáhne parkovací brzdu. Teprve potom jde vystoupit (E) a hodnotí se odstup a směr větru. Požár se vyvíjí až od této chvíle.
 * **Další přejetí:** výzvou u dveří kabiny jde znovu nastoupit a dalším stisknutím P vyjet. Nejde to s připojenou hadicí, založenými klíny nebo zapnutým pomocným pohonem.
-* Místo jízdy lze CAS ustavit také z náhledu shora (tlačítko „Takticky ustavit CAS“):
-* Hráč vidí režim **Taktického umístění CAS** (průsvitný náhled skutečného vozu na mapě s měřičem vzdálenosti k objektu požáru). Předek ukazuje žlutá šipka a popisek `PŘEDEK`, zadní stranu s čerpadlem popisek `ZADEK`; obrys je zelený v bezpečné vzdálenosti, jinak červený.
-* Hráč vybere polohu a natočení CAS (např. před ohniskem jako krytí proti provozu, s odstupem **min. 10 m** pro běžný požár / **min. 15–30 m** při riziku výbuchu/LPG, ideálně na **návětrné straně**).
+* Řidič vybírá místo a natočení CAS sám (např. před ohniskem jako krytí proti provozu, s odstupem **min. 10 m** pro běžný požár / **min. 15–30 m** při riziku výbuchu/LPG, ideálně na **návětrné straně**). Vzdálenost od místa zásahu ukazuje deska řidiče, červeně při malém odstupu.
 * Jakmile CAS stojí, Strojník musí u vozidla provést základní zajištění (`ML O.5`):
-  * **Zakládací klíny / parkovací brzda** (bez zajištění nelze aktivovat PTO nebo vozidlo popojede).
+  * **Zakládací klíny** (`U` u levého zadního kola) / **parkovací brzda** (bez zajištění nelze aktivovat PTO nebo vozidlo popojede).
   * **Výstražná světla a sváděcí rampa** na zádi (snižují riziko kolize AI provozu s technikou). Rampa se ovládá na panelu čerpadla vedle majáků: `<<` navádí vlevo, `||` na obě strany, `>>` vpravo, druhé stisknutí ji zhasne.
-* *Následky chyb:* Ustavení blíže než 10 m nebo po větru způsobí zaplavování okolí čerpadla kouřem a postupné přehřívání/poškození CAS + instruktorské upozornění dle `ML O.5`.
+* *Následky chyb:* Zaparkování blíže než 10 m nebo po větru způsobí zaplavování okolí čerpadla kouřem a postupné přehřívání/poškození CAS + instruktorské upozornění dle `ML O.5`.
 
 ### 4.2 Ochranné prostředky (OOP) a dýchací technika (IDP / SCBA)
 * Všichni zasahující si u CAS (nebo volbou výstroje) oblékají **třívrstvý zásahový oblek + přilbu + rukavice** (a případně výstražnou vestu pro řízení provozu dle `ML O.14`).
@@ -142,16 +140,18 @@ Po připojení se otevře společné menu. Hráči si v něm sestaví družstvo 
   * Zásah bez IDP v kouři způsobuje zhoršení vidění (kašel, tmavnutí obrazu) a rychlý úbytek zdraví (`ML N.3`, `ML N.13`).
 
 ### 4.3 Zajištění místa zásahu a silniční provoz (`ML O.14`)
-* Po vozovce projíždí v pravidelných intervalech AI civilní vozidla.
+* Po vozovce projíždí v pravidelných intervalech AI civilní vozidla. První dojede k místu zásahu až asi 40 s po zaparkování CAS, z druhého směru o 5 s později. Do té doby je čas rozmístit kužely. Během jízdy CAS je silnice prázdná.
 * Hasiči mohou z CAS vyjmout **výstražné kužely** a **vytyčovací pásku** a rozestavit je na vozovku před/za CAS.
 * Kužely vytvoří dynamickou zónu zpomalení/zastavení nebo odklonu AI dopravy. Auta zastaví před každým kuželem, sloupkem i páskou ve svém pruhu a počet kusů není omezený. Bez kuželů (a bez zapnuté výstražné aleje na CAS) hrozí nebezpečné míjení či srážka AI vozidla s hasiči v jízdním pruhu (`ML N.10`, `ML O.14`).
 
 ### 4.4 Roletové skříně CAS a vybavení
+Na boku CAS se nabízí vždy jen to, před čím hasič stojí, a každá věc má svou klávesu: **roleta `E`**, **IDP `P`**, **klíny `U`**, výměna láhve `F`. Odložit IDP a odebrat klíny chce delší podržení. Dveře kabiny (`E`) se nabízejí jen s prázdnýma rukama.
+
 Na každé straně CAS je roleta s výzvou `E`. Otevře se přehled vybavení na této straně a hráč si bere **jednotlivé kusy**. Po vzatém kusu zůstane v roletě prázdné místo a nikdo jiný ho nemůže použít, dokud ho někdo nevrátí. Vrátit ho může kdokoli.
 * **Levá strana:** 6× hadice B75, 6× hadice C52, 2× proudnice C52, 1× rozdělovač, přechody B-C neomezeně.
 * **Pravá strana:** 1× Halligan, 1× termokamera, 1× přetlakový ventilátor, výstražné kužely a vytyčovací páska neomezeně, u úniku látky navíc rychloucpávka a dekontaminační souprava.
 * **Střecha CAS:** nastavovací žebřík. Hasič musí nejdřív vylézt po žebříku na zádi vozu, teprve nahoře ho může vzít nebo vrátit.
-* **Výstrojní skříň vlevo:** IDP pro každého a neomezené tlakové láhve.
+* **Výstrojní skříň vlevo:** IDP pro každého (`P`) a neomezené tlakové láhve.
 * **Po vybrání kusu** se přehled sám zavře a kus má hasič v ruce.
 * **Hasič nese vždy jen jednu věc:** jeden kus vybavení, konec hadice, nebo zraněnou osobu. Kus drží viditelně v ruce, dokud ho nepoužije, neodloží na zem nebo nevrátí do CAS. S plnýma rukama další kus nevezme.
 * **Odložení na zem:** klávesa `G`, sebrání `F`. Proudnice připojená na hadici se klávesou `G` položí i s hadicí, zůstane připojená a otevřená nebo zavřená, jak ji hasič nechal; zvedá se výzvou `E` na konci hadice. Vybavení padlého hasiče zůstane ležet na zemi.
@@ -197,10 +197,10 @@ Ovládání u zadní rolety CAS klávesou `F`. Okno má podobu skutečného pane
   * `LMB` / tlačítko: Otevřít / zavřít pákový ventil.
   * `Q` / `E` nebo tlačítka: Nastavení průtoku (**50, 100, 150, 200, 250 l/min**).
   * `R` nebo kolečko myši: Plynulé/stupňovité přepínání tvaru proudu:
-    1. **Kompaktní proud (0°):** Dosah 18–20 m, maximální průraznost na pevné žhnoucí jádro (`Fuel`), nízké plošné chlazení kouře. Nebezpečné na horké kapalné palivo (>250 °C) a do horkého kouře ve stropě (rozvíří páru).
-    2. **Roztříštěný / mlhový proud (45°):** Dosah 8–10 m, nejvyšší chlazení plynů a povrchových ploch (`Heat` + `CeilingGasTemp`), minimální riziko výšlehu kapalných paliv.
+    1. **Kompaktní proud (0°):** Letí obloukem a cestou klesá. Při 6 barech dostříkne vodorovně asi 14 m, při sklonu 15 až 30° vzhůru asi 24 m, s nižším tlakem méně. Má maximální průraznost na pevné žhnoucí jádro (`Fuel`), ohnisko hasí podobně rychle jako mlha, ale musí se do něj trefit, nízké plošné chlazení kouře. Nebezpečné na horké kapalné palivo (>250 °C) a do horkého kouře ve stropě (rozvíří páru).
+    2. **Roztříštěný / mlhový proud (45°):** Dosah 9 m, plný účinek má asi do 3,5 m a dál slábne (na konci má tři čtvrtiny), na větší vzdálenost proto lépe hasí kompaktní proud. Má nejvyšší chlazení plynů a povrchových ploch (`Heat` + `CeilingGasTemp`), minimální riziko výšlehu kapalných paliv.
     3. **Ochranná vodní clona (120°):** Dosah 3 m, vytváří před hasičem (a těsně vedle něj) tepelný štít blokující 80–90 % sálavého tepla – umožňuje bezpečný přístup k LPG ventilu nebo ústup.
-* **Míření a okluze:** Při stříkání se hasič i proudnice natočí ke středu kamery a voda jde vždy rovně z ústí proudnice. Proud vody směřuje přesně ke kurzoru/středu kamery pomocí serverem ověřeného raycastu a objemového kužele. **Zavřená kapota, dveře auta, zeď nebo zavřená vrata garáže proud zastaví** – voda se odrazí od povrchu a neuhasí vnitřní ohnisko, dokud se překážka neotevře!
+* **Míření a okluze:** Při stříkání se hasič i proudnice natočí ke středu kamery a voda vychází vždy v ose proudnice. Plný proud pak balisticky klesá, na větší dálku se proto míří výš. Proud vody směřuje přesně ke kurzoru/středu kamery pomocí serverem ověřeného raycastu a objemového kužele. **Zavřená kapota, dveře auta, zeď nebo zavřená vrata garáže proud zastaví** – voda se odrazí od povrchu a neuhasí vnitřní ohnisko, dokud se překážka neotevře!
 * **Zpětný ráz a fyzické jištění (H2):**
   * Při průtoku `> 150 l/min` a tlaku `> 8 bar` na proudnici vzniká silný zpětný ráz (tlačí postavu vzad, rozostřuje/rozkymácí míření).
   * Pokud za hasičem stojí spoluhráč a drží interakci **"Jistit proudnici"**, zpětný ráz se plně kompenzuje.

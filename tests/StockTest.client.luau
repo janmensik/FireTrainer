@@ -333,7 +333,80 @@ local function testLadder()
 	check("dolu se zebrikem", have("Zebrik") == 1 and hrp.Position.Y < 5, string.format("%.1f", hrp.Position.Y))
 end
 
-local ALL = { SKLAD = testStock, ZEM = testGround, HADICE = testHoses, IDP = testScba, SANITKA = testAmbulance, ZEBRIK = testLadder, VENTILATOR = testFan, NESENI = testCarry, KLIN = testChocks }
+-- Levý bok CAS: IDP (P), roleta (E) a klíny (U) se nesmí plést; dveře kabiny jen s prázdnýma rukama
+local function testControls()
+	load("House", "Standard")
+	local K = Enum.KeyCode
+	local function side(name, dz)
+		local at = cas[name].CFrame.Position + cas:GetPivot().LookVector * -(dz or 0)
+		goto(ground(at) - cas:GetPivot().RightVector * 3)
+		task.wait(0.3)
+	end
+	-- Klávesy výzev, které hasič právě vidí na levém boku
+	local shown = {}
+	local PPS = game:GetService("ProximityPromptService")
+	local c1 = PPS.PromptShown:Connect(function(p) shown[p] = true end)
+	local c2 = PPS.PromptHidden:Connect(function(p) shown[p] = nil end)
+	local function seen()
+		cam.CameraType = Enum.CameraType.Scriptable
+		cam.CFrame = CFrame.lookAt(hrp.Position - cas:GetPivot().RightVector * 7 + Vector3.new(0, 4, 0), hrp.Position + cas:GetPivot().RightVector * 3)
+		task.wait(0.8)
+		local list = {}
+		for p in shown do if p:IsDescendantOf(cas) and not CS:HasTag(p.Parent, "WaterSocket") then table.insert(list, p.Parent.Name .. ":" .. p.KeyboardKeyCode.Name) end end
+		table.sort(list)
+		return table.concat(list, " ")
+	end
+	local function expect(label, want)
+		local got = seen()
+		check(label, got == want, got)
+	end
+	srv:InvokeServer("tp", Vector3.new(-40, 3.2, 40)) task.wait(1)
+	side("Locker_PPE") expect("u skrine jen IDP", "Locker_PPE:P")
+	log("FOTO u skrine IDP") task.wait(PHOTO)
+	side("Shutter_Hoses") expect("u rolety jen roleta", "Shutter_Hoses:E")
+	log("FOTO u rolety") task.wait(PHOTO)
+	side("WheelChockSpot") expect("u kola jen kliny", "WheelChockSpot:U")
+	log("FOTO u kola") task.wait(PHOTO)
+	side("DvereRidic") expect("u dveri jen kabina", "DvereRidic:E")
+	equip("HadiceB") task.wait(0.4)
+	expect("s hadici v ruce se kabina nenabizi", "")
+	side("Shutter_Hoses") expect("s hadici u rolety jen roleta", "Shutter_Hoses:E")
+	press(cas.Shutter_Hoses)
+	check("s hadici v ruce otevre E roletu a nepripoji ji", lockerGui() ~= nil and have("HadiceB") == 1 and cas.Outlet_B1:GetAttribute("ConnectedHoseId") == "")
+	log("FOTO roleta s kotouci") task.wait(PHOTO)
+	press(cas.Shutter_Hoses)
+	for _, kind in { "HadiceB", "HadiceC" } do
+		equip(kind) goto(Vector3.new(-30, 0, 40))
+		portrait("kotouc v ruce " .. kind, { 0, 90, 200 })
+		remotes.DropTool:FireServer() task.wait(0.8)
+		check("kotouc lezi na zemi", #lying(kind) >= 1)
+		local m = lying(kind)[1]
+		if m then
+			cam.CameraType = Enum.CameraType.Scriptable
+			cam.CFrame = CFrame.lookAt(m:GetPivot().Position + Vector3.new(-2.5, 2.5, 2.5), m:GetPivot().Position)
+			log("FOTO kotouc na zemi " .. kind) task.wait(PHOTO)
+		end
+	end
+	equip(nil)
+	local gear = cas.Locker_PPE.VystrojIDP
+	side("Locker_PPE") press(cas.Locker_PPE, "VystrojIDP")
+	check("P oblece IDP", player:GetAttribute("HasSCBA") == true)
+	check("odlozeni IDP chce delsi podrzeni", gear.ActionText == "Odložit IDP" and gear.HoldDuration > 1, gear.ActionText)
+	gear:InputHoldBegin() task.wait(0.5) gear:InputHoldEnd() task.wait(0.4)
+	check("kratky stisk IDP nesunda", player:GetAttribute("HasSCBA") == true)
+	press(cas.Locker_PPE, "VystrojIDP")
+	check("dlouhy stisk IDP odlozi", player:GetAttribute("HasSCBA") ~= true)
+	side("WheelChockSpot") press(cas.WheelChockSpot)
+	local chock = cas.WheelChockSpot:FindFirstChildOfClass("ProximityPrompt")
+	check("U zalozi kliny", cas:GetAttribute("ChocksPlaced") == true and chock.KeyboardKeyCode == K.U and chock.ActionText == "Odebrat klíny a vypnout majáky", chock.ActionText)
+	chock:InputHoldBegin() task.wait(0.5) chock:InputHoldEnd() task.wait(0.4)
+	check("kratky stisk kliny neodebere", cas:GetAttribute("ChocksPlaced") == true)
+	press(cas.WheelChockSpot)
+	check("dlouhy stisk je odebere", cas:GetAttribute("ChocksPlaced") == false)
+	c1:Disconnect() c2:Disconnect()
+end
+
+local ALL = { OVLADANI = testControls, SKLAD = testStock, ZEM = testGround, HADICE = testHoses, IDP = testScba, SANITKA = testAmbulance, ZEBRIK = testLadder, VENTILATOR = testFan, NESENI = testCarry, KLIN = testChocks }
 for _, name in string.split(RS:WaitForChild("TestPlan").Value, " ") do
 	log("== " .. name)
 	local ok, err = xpcall(ALL[name], debug.traceback)

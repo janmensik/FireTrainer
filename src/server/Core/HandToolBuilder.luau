@@ -23,6 +23,9 @@ local FLAT: ModelKit.Opts = { Shadow = false }
 HandToolBuilder.Grips = {
 	Halligan = CFrame.new(0, 0, 0.3) * CFrame.Angles(math.rad(-38), 0, 0),
 	Proudnice = CFrame.new(0, -0.48, 0.42),
+	-- Kotouč visí z ruky za horní okraj
+	HadiceB = CFrame.new(0, 0.62, 0),
+	HadiceC = CFrame.new(0, 0.53, 0),
 } :: { [string]: CFrame }
 
 local function axial(k: ModelKit.Kit, name: string, z0: number, z1: number, dia: number, color: Color3, material: Enum.Material?, opts: ModelKit.Opts?)
@@ -72,6 +75,53 @@ function HandToolBuilder.Halligan(handle: BasePart)
 		k:poly("Vidlice", { v2(s * 0.063, 0), v2(s * 0.185, 0), v2(s * 0.18, 0.24), v2(s * 0.095, 0.24) }, 0.075, tip, FORGED, METAL)
 		k:poly("VidliceOstri", { v2(s * 0.095, 0.235), v2(s * 0.18, 0.235), v2(s * 0.17, 0.33), v2(s * 0.12, 0.33) }, 0.035, tip, EDGE, METAL, FLAT)
 	end
+end
+
+-- Plochá hadice smotaná dvojitě do kotouče: osa X, obě půlspojky na obvodu vedle sebe, stažená řemínkem.
+-- Handle je vnější závit, jeho velikost určuje šířku a průměr kotouče
+function HandToolBuilder.HadiceVKotouci(handle: BasePart, coupling: number)
+	local k = ModelKit.new(handle, nil, handle)
+	local width, dia = handle.Size.X, handle.Size.Y
+	local cloth = handle.Color
+	local gap = cloth:Lerp(BLACK, 0.68)
+	local fabric = Enum.Material.Fabric
+	if handle:IsA("Part") then
+		handle.Shape = Enum.PartType.Cylinder
+	end
+	handle.Material = fabric
+
+	-- Závity: světlá hrana hadice a tmavá mezera, směrem ke středu o vlásek silnější, aby se neprekrývaly
+	local turns = 6
+	local pitch = (dia - 0.22) / 2 / turns
+	local thick = width
+	for i = 1, turns do
+		local outer = dia - 2 * pitch * i
+		thick += 0.01
+		k:cyl("ZavitMezera", thick, outer + 0.045, CFrame.identity, gap, fabric, FLAT)
+		if i < turns then
+			thick += 0.01
+			k:cyl("Zavit", thick, outer, CFrame.identity, if i % 2 == 0 then cloth else cloth:Lerp(BLACK, 0.1), fabric, FLAT)
+		end
+	end
+	-- Přehyb hadice uprostřed kotouče
+	k:block("Prehyb", Vector3.new(thick + 0.01, 0.05, 0.17), CFrame.Angles(math.rad(35), 0, 0), cloth, fabric, FLAT)
+
+	-- Dva volné konce s půlspojkami Storz na přední straně kotouče
+	for _, angle in ipairs({ 8, -48 }) do
+		local out = CFrame.Angles(math.rad(angle), 0, 0) * CFrame.new(0, 0, -dia / 2)
+		k:block("KonecHadice", Vector3.new(width * 0.94, 0.34, 0.07), out * CFrame.new(0, -0.06, -0.02), cloth, fabric)
+		local mouth = out * CFrame.new(0, -0.38, -coupling * 0.45) * CFrame.Angles(math.rad(-90), 0, 0)
+		-- Vázání hadice na hrdle půlspojky
+		k:cyl("Vazani", 0.16, coupling * 1.04, mouth * CFrame.new(0, 0, 0.2) * CFrame.Angles(0, math.rad(90), 0), BLACK, SMOOTH, FLAT)
+		DistributorBuilder.Storz(k, mouth, coupling, ALU)
+	end
+
+	-- Stahovací řemínek přes kotouč
+	local strap = CFrame.Angles(math.rad(120), 0, 0)
+	for _, s in ipairs({ -1, 1 }) do
+		k:block("Reminek", Vector3.new(0.02, 0.1, dia / 2), strap * CFrame.new(s * (thick / 2 + 0.01), 0, -dia / 4), BLACK, fabric, FLAT)
+	end
+	k:block("Reminek", Vector3.new(thick + 0.04, 0.1, 0.03), strap * CFrame.new(0, 0, -dia / 2 - 0.005), BLACK, fabric, FLAT)
 end
 
 -- Třmen uzávěru: dopředu = zavřeno, dozadu k hasiči = otevřeno

@@ -14,6 +14,7 @@ local Config = require(Shared:WaitForChild("Config"))
 local Remotes = require(Shared:WaitForChild("Net"):WaitForChild("Remotes"))
 
 local Core = script.Parent.Parent:WaitForChild("Core")
+local EquipmentService = require(Core:WaitForChild("EquipmentService"))
 local InstructorService = require(Core:WaitForChild("InstructorService"))
 local RoleService = require(Core:WaitForChild("RoleService"))
 
@@ -355,10 +356,13 @@ local function addDoor(model: Model, name: string, x: number, wantsWheel: boolea
 	prompt.RequiresLineOfSight = false
 	prompt.Parent = door
 	prompt.Triggered:Connect(function(player)
+		local full = EquipmentService.HandsFull(player)
 		if HoseService.IsCarrying(player) then
 			InstructorService.Notify(player, "Kabina CAS", "S nataženou hadicí nastoupit nejde. Nejdřív ji položte (G).")
 		elseif player.Character and player.Character:GetAttribute("CarryMode") then
 			InstructorService.Notify(player, "Kabina CAS", "S nesenou osobou do kabiny nenastoupíte. Odneste ji k vozu záchranné služby.")
+		elseif full then
+			InstructorService.Notify(player, "Kabina CAS", full .. ": do kabiny jen s prázdnýma rukama. Nejdřív ji odložte na zem (G) nebo vraťte do CAS.")
 		elseif not DriveService.Board(player, wantsWheel) then
 			InstructorService.Notify(player, "Kabina CAS", "V kabině už není volné místo.")
 		end

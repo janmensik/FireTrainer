@@ -27,6 +27,7 @@ FireTrainer/
     │   ├── Arrival.luau          # Zda je družstvo ještě na cestě
     │   ├── Cordon.luau           # Jak velkou část obvodu kolem místa uzavírá páska
     │   ├── FireLook.luau         # Velikost plamene a síla zásahu vodou (herní obraz i termokamera)
+    │   ├── WaterJet.luau         # Balistická dráha plného proudu (server i klient)
     │   ├── Zones.luau            # Hráč v zakouřeném prostoru, přiváděcí a odváděcí otvory budovy
     │   ├── InstructorRules.luau  # Katalog pravidel BŘ (ML kódy, texty toastů, cooldowny)
     │   └── Net/
@@ -56,7 +57,7 @@ FireTrainer/
     │   │   ├── IncidentService.luau      # Únik látky: CAS, zóna, řidič, okolí, vítr, předání
     │   │   ├── LadderService.luau        # Ustavení a odnesení nastavovacího žebříku
     │   │   ├── DriveService.luau         # Posádka v kabině CAS, jízda na místo zásahu, zařazení P
-    │   │   ├── StagingService.luau       # Taktické ustavení CAS (bez VehicleSeat fyziky), klíny, majáky
+    │   │   ├── StagingService.luau       # Postavení CAS na scénu, hodnocení místa po dojezdu, klíny, majáky
     │   │   ├── HoseService.luau          # Správa portů (Socketů), rozdělovačů, Walk-and-Lay napojení
     │   │   ├── PumpService.luau          # Serverová smyčka WaterNetworkGraph, tlak, prasknutí hadic, hydrant
     │   │   ├── FireService.luau          # Multi-uzlový oheň, šíření, tepelná vrstva garáže, zpětné vzplanutí
@@ -70,12 +71,12 @@ FireTrainer/
         │   ├── ObjectiveController.luau  # Přehled kroků zásahu u rodinného domu
         │   ├── RoleMenuController.luau   # Horní lišta: role 1+5, tlačítko menu
         │   ├── DriveController.luau      # Řízení CAS, deska řidiče, VRZ, sváděcí rampa, kamera
-        │   ├── StagingController.luau    # Náhledové ustavení CAS (vzdálenost, úhel, směr větru)
         │   ├── HoseVisualController.luau # Klientem renderované lomené Beam segmenty hadic podle terénu
         │   ├── HoseCarryController.luau  # Náhled délky a napnutí při tažení hadice (Walk-and-Lay)
         │   ├── PumpPanelController.luau  # Okno panelu čerpadla: budíky, otočné ovladače, kola výtlaků, páka plynu
         │   ├── WaterSpillController.luau # Voda tekoucí na zem z otevřeného hrdla bez hadice (atribut `SpillLpm`)
         │   ├── DistributorPanelController.luau # Okno rozdělovače: páka každého výstupu, klávesy J / K / L
+        │   ├── CasPromptController.luau  # Bok CAS: nabízí jen výzvu, před kterou hasič stojí; dveře jen s prázdnýma rukama
         │   ├── ConnectController.luau    # Nabídka připojení (E, výběr místa V) pro vše, co má hadicovou spojku
         │   ├── NozzleController.luau     # HUD proudnice, míření kamerou, částice proudu, kamerový ráz
         │   ├── FireEffectsController.luau # Plamen, pára a kouř při zásahu vodou (podle WaterLpm)
@@ -125,7 +126,6 @@ Všechny události jsou vytvářeny v `ReplicatedStorage.Remotes`:
 | `SelectRole` | Client → Server | `roleId: string` | Volba/změna role (`VZ`, `S`, `H1`..`H4`). |
 | `SelectScenario` | Client → Server | `scenarioId: string, variant: string` | Přímé spuštění nebo reset scénáře podle `ScenarioCatalog`. Přijme se jen od velitele (nebo od kohokoli, dokud je `VZ` volný). |
 | `LobbyAction` | Client → Server | `action: "LeaveRole" \| "Join" \| "Pick" \| "Start" \| "Continue" \| "ToLobby", scenarioId: string?, variant: string?` | Úvodní menu. `Pick` a `Start` přijme server jen od velitele; `Start` doplní volné role, postaví scénu a celé družstvo nastoupí znovu. |
-| `ConfirmCasStaging` | Client → Server | `pivotCFrame: CFrame` | Potvrzení taktického ustavení CAS. |
 | `ToggleCasFeature` | Client → Server | `feature: "Handbrake" \| "Chocks" \| "Beacons" \| "Alley", value: string?` | Zajištění CAS klíny, brzdou nebo zapnutí majáků. `Alley` nastaví sváděcí rampu, `value` je `"Off" \| "Left" \| "Both" \| "Right"`. |
 | `DriveAction` | Client → Server | `action: "Park" \| "Release" \| "TakeWheel" \| "Exit" \| "Siren"` | Kabina CAS: zařazení P, vyjetí, převzetí volantu, vystoupení a siréna. Přijme se jen od posádky. |
 | `EquipGear` | Client → Server | `gearType: "PPE" \| "SCBA" \| "Vest" \| string` | Oblečení OOP/IDP nebo vzetí kusu ze skladu CAS bez kontroly vzdálenosti (používají testy). |
@@ -213,6 +213,9 @@ Na rozdíl od jednoduchých proměnných v v1 řeší v2 vodní síť jako **ori
 * `ThermalScene` zrcadlí do `ViewportFrame` viditelné díly do 110 studs (nejvýš 1200, podle úhlové velikosti) a barví je podle teploty: odstíny šedi, od 150 °C žlutá, od 320 °C oranžová, od 430 °C červená. Díly bez teplotního atributu mají odhad z materiálu, blízkosti ohniska a horké vrstvy pod stropem. Kouř se nekreslí, sklo je neprůhledné.
 * Bodový teploměr měří raycastem od hlavy hasiče do středu displeje. Nádrž LPG a trakční baterii pozná i těsně za plechem.
 
+* `WaterJet` počítá dráhu plného proudu z tlaku a průtoku (výtoková rychlost, tíže, odpor vzduchu). Server po ní hledá překážku a zasažená ohniska, klient po ní kreslí `WaterJet` a částice. `HitDist` a `WaterBeamFeedback` u plného proudu znamenají délku dráhy, ne vzdušnou čáru.
+* Zorník masky (`MaskGui`) má `DisplayOrder` -9: nad kouřem, pod všemi panely a hláškami.
+
 ### 3.5 `DriveService` + `DriveController` (příjezd s CAS)
 * Stojící CAS má všechny díly ukotvené. Pro jízdu je `DriveService` přivaří k podvozku (`JizdniSvar`) a odkotví; po zařazení P vůz vyrovná, ukotví a svary odstraní. Ostatní moduly tak pracují s CAS stejně jako dřív.
 * Síťovým vlastníkem vozu je řidič. `DriveController` mu každý krok nastaví rychlost podvozku podle jednoduchého modelu dvou náprav, tíži vyrovnává `VectorForce`. Bez řidiče je podvozek ukotvený.
@@ -220,8 +223,8 @@ Na rozdíl od jednoduchých proměnných v v1 řeší v2 vodní síť jako **ori
 * `SimulationState.CasStaged == false` znamená, že družstvo je na cestě (`Shared/Arrival`). Oheň, nádrž LPG a čas u úniku látky do té doby stojí.
 * Přímé spuštění přes `SelectScenario` jízdu vynechá, CAS stojí na (-4, 0, 10). Používají ho testy.
 
-### 3.6 `StagingService` (ustavení CAS z náhledu)
-* Místo jízdy nebo při přestavění vybere hráč pozici a orientaci CAS z ptačí/izometrické kamery v okolí zásahu:
-  * Zelený/červený průhledný hologram CAS kontroluje pouze kolize se stavbami a silnicí (zda je prostor průjezdný).
-  * Zobrazuje **live vzdálenost k místu události** a **ukazatel směru větru**, ale **nebrání hráči umístit CAS špatně** (např. 5 m od auta nebo po větru) – v duchu Free Sandboxu se pak projeví fyzikální následek a instruktorské upozornění.
-  * Po potvrzení (`Klik` / `Enter`) server usadí model CAS na vybrané místo a přepne hráče do standardní 3D postavy u kabiny.
+### 3.6 `StagingService` (postavení a zajištění CAS)
+* `PlaceCAS` postaví vůz na danou polohu při načtení scénáře. Hráči ho přemisťují jen jízdou.
+* Po zařazení P zavolá `DriveService` `FinishStaging` (odstup a směr větru, `CasStaged = true`) a `IncidentService.CheckCas`. Špatné místo hra nezakáže, jen na něj upozorní a projeví se následky.
+* Místo zásahu a nejmenší odstup vrací `Shared/Arrival` (`Target`, `MinDistance`) pro server i desku řidiče.
+* Testy staví CAS bez jízdy příkazem `stage` v `tests/AutoTest.server.luau`.
