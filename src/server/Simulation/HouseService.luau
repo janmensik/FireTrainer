@@ -15,6 +15,7 @@ local Core = script.Parent.Parent:WaitForChild("Core")
 local InstructorService = require(Core:WaitForChild("InstructorService"))
 
 local LadderService = require(script.Parent:WaitForChild("LadderService"))
+local NozzleServerService = require(script.Parent:WaitForChild("NozzleServerService"))
 
 local HouseService = {}
 
@@ -66,9 +67,10 @@ local function bindDoor(door: BasePart)
 			return
 		end
 		if not player.Character or not player.Character:FindFirstChild("Halligan") then
-			InstructorService.Notify(player, "Vybavení", "Dveře jsou zamčené. Vezměte do ruky Halligan (technická roleta CAS).")
+			InstructorService.Notify(player, "Vybavení", "Dveře jsou zamčené. Vezměte do ruky Halligan (pravá roleta CAS).")
 			return
 		end
+		NozzleServerService.CheckOpening(player, door)
 		door:SetAttribute("IsOpen", true)
 		-- Dveře se otočí v levém závěsu dovnitř chodby
 		local hinge = CFrame.new(-door.Size.X / 2, 0, 0)
@@ -273,8 +275,9 @@ local function stepFires(house: Model)
 	end
 	house:SetAttribute("FiresLeft", left)
 	local victim = house:FindFirstChild("Victim")
+	house:SetAttribute("VictimOut", victim ~= nil and victim:GetAttribute("OutOfDanger") == true)
 	if victim and victim:GetAttribute("Rescued") == true then
-		complete(house, "RescueDone", "Osoba z patra je v bezpečí.")
+		complete(house, "RescueDone", "Osobu z patra převzala záchranná služba.")
 	end
 	-- Dokud uniká plyn, není uhašeno: směs se může znovu vznítit
 	if left == 0 and house:GetAttribute("GasOn") ~= true then
@@ -284,7 +287,7 @@ local function stepFires(house: Model)
 		complete(house, "EnergyDone", "Elektřina i plyn jsou vypnuté.")
 	end
 	if house:GetAttribute("AllDone") ~= true then
-		for _, step in ipairs({ "LadderDone", "EnergyDone", "SurveyDone", "EntryDone", "FiresDone", "RescueDone" }) do
+		for _, step in ipairs({ "SurveyDone", "EnergyDone", "LadderDone", "EntryDone", "RescueDone", "FiresDone" }) do
 			if house:GetAttribute(step) ~= true then
 				return
 			end

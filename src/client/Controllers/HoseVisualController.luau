@@ -24,6 +24,7 @@ type Visual = {
 	Pool: { Part },
 	Used: number,
 	Signature: string,
+	HeldAdapter: { Part }, -- přechod B-C na neseném konci
 	Tail: Part?, -- úsek od země k ruce hasiče, posouvá se každý snímek
 	TailFrom: Vector3?,
 	Hose: Types.HoseRecord,
@@ -69,6 +70,23 @@ local function coupling(v: Visual, pos: Vector3, dir: Vector3, dia: number, join
 	if joint then
 		cylinderBetween(takePart(v, Enum.PartType.Cylinder, RUBBER, Enum.Material.Rubber), pos - dir * 0.03, pos + dir * 0.03, dia * 1.8)
 	end
+end
+
+-- Přechod B-C: širší spojka B, kužel a menší spojka C ve směru dir
+local ADAPTER_RINGS = { { 0, 0.22, 0.62 }, { 0.22, 0.4, 0.46 }, { 0.4, 0.62, 0.44 } }
+
+local function placeAdapter(parts: { Part }, pos: Vector3, dir: Vector3)
+	for i, r in ipairs(ADAPTER_RINGS) do
+		cylinderBetween(parts[i], pos + dir * r[1], pos + dir * r[2], r[3])
+	end
+end
+
+local function adapterParts(v: Visual): { Part }
+	local parts = {}
+	for i in ipairs(ADAPTER_RINGS) do
+		parts[i] = takePart(v, Enum.PartType.Cylinder, if i == 2 then ALU else ALU:Lerp(RUBBER, 0.25), Enum.Material.Metal)
+	end
+	return parts
 end
 
 -- Hasič, který drží konec hadice nebo proudnici na něm
@@ -175,6 +193,9 @@ local function draw(v: Visual)
 		local tip = line[#line] - line[#line - 1]
 		if not held and tip.Magnitude > 0.01 then
 			coupling(v, line[#line], tip.Unit, dia, false)
+			if hose.Adapter then
+				placeAdapter(adapterParts(v), line[#line] + tip.Unit * 0.2, tip.Unit)
+			end
 		end
 	end
 	for _, joint in ipairs(hose.Joints) do
@@ -189,7 +210,9 @@ local function draw(v: Visual)
 	if held then
 		v.TailFrom = line[#line]
 		v.Tail = takePart(v, Enum.PartType.Cylinder, color, Enum.Material.Fabric)
+		v.HeldAdapter = if hose.Adapter then adapterParts(v) else {}
 	else
+		v.HeldAdapter = {}
 		v.Tail = nil
 	end
 
@@ -224,16 +247,16 @@ local function sync(list: { Types.HoseRecord })
 			local model = Instance.new("Model")
 			model.Name = hose.Id
 			model.Parent = visualFolder
-			v = { Model = model, Pool = {}, Used = 0, Signature = "", Tail = nil, TailFrom = nil, Hose = hose, Diameter = 0 }
+			v = { Model = model, Pool = {}, Used = 0, Signature = "", HeldAdapter = {}, Tail = nil, TailFrom = nil, Hose = hose, Diameter = 0 }
 			visuals[hose.Id] = v
 		end
 		v.Hose = hose
 		v.Diameter = (if hose.HoseType == "B" then 0.36 else 0.25) * (if hose.Pressure > 1 then 1.25 else 1)
 		local pts = hose.ControlPoints
 		local signature = string.format(
-			"%d|%s|%s|%d|%.2f|%s|%s|%s",
+			"%d|%s|%s|%d|%.2f|%s|%s|%s|%s",
 			#pts, tostring(pts[2]), tostring(pts[#pts]), hose.Sections, v.Diameter,
-			tostring(hose.Burst), tostring(hose.EndSocketId), tostring(holderPoint(hose) ~= nil)
+			tostring(hose.Burst), tostring(hose.EndSocketId), tostring(holderPoint(hose) ~= nil), tostring(hose.Adapter)
 		)
 		if signature ~= v.Signature then
 			v.Signature = signature
@@ -264,6 +287,10 @@ function HoseVisualController.Init()
 			local held = holderPoint(v.Hose)
 			if v.Tail and v.TailFrom and held then
 				cylinderBetween(v.Tail, v.TailFrom, held, v.Diameter)
+				local along = held - v.TailFrom
+				if #v.HeldAdapter > 0 and along.Magnitude > 0.05 then
+					placeAdapter(v.HeldAdapter, held - along.Unit * 0.62, along.Unit)
+				end
 			elseif (held ~= nil) ~= (v.Tail ~= nil) then
 				-- Proudnici někdo zvedl nebo schoval, aniž by se trasa změnila
 				draw(v)

@@ -13,7 +13,6 @@ local Remotes = require(Shared:WaitForChild("Net"):WaitForChild("Remotes"))
 
 local Core = script.Parent.Parent:WaitForChild("Core")
 local ModelKit = require(Core:WaitForChild("ModelKit"))
-local InstructorService = require(Core:WaitForChild("InstructorService"))
 
 local PerimeterService = {}
 
@@ -23,8 +22,6 @@ local RED = Color3.fromRGB(214, 34, 34)
 local RUBBER = Color3.fromRGB(26, 26, 28)
 local PLASTIC = Enum.Material.SmoothPlastic
 local FLAT: ModelKit.Opts = { Shadow = false }
-
-local MAX_ITEMS = 40 -- na scénu, aby šlo místo zásahu pohodlně uzavřít a hra zůstala plynulá
 
 local lastPost: { [Player]: Model } = setmetatable({}, { __mode = "k" }) :: any
 
@@ -79,6 +76,9 @@ local function stretchTape(from: Model, to: Model)
 		local p0, p1 = at(i), at(i + 1)
 		k:block("Paska", Vector3.new(0.025, 0.24, (p1 - p0).Magnitude + 0.01), CFrame.lookAt((p0 + p1) / 2, p1), if i % 2 == 0 then RED else WHITE, PLASTIC, FLAT)
 	end
+	-- Konce pásky pro kontrolu, jestli uzavírá nebezpečnou zónu (IncidentService)
+	tape:SetAttribute("From", a)
+	tape:SetAttribute("To", b)
 	tape.Parent = container()
 	-- Bez sloupku páska spadne
 	for _, post in ipairs({ from, to }) do
@@ -88,22 +88,7 @@ local function stretchTape(from: Model, to: Model)
 	end
 end
 
-local function placePost(player: Player, ground: Vector3)
-	local previous = lastPost[player]
-	if previous and not previous.Parent then
-		previous = nil :: any
-	end
-	if previous then
-		local span = ((previous.PrimaryPart :: BasePart).Position - ground).Magnitude
-		if span < 1.5 then
-			return
-		end
-		if span > Config.Tactics.TAPE_MAX_SPAN then
-			InstructorService.Notify(player, "Páska", "Sloupky jsou moc daleko od sebe, začínáte novou pásku. Mezi sloupky může být nejvýš 8 m.")
-			previous = nil :: any
-		end
-	end
-
+local function buildPost(ground: Vector3): Model
 	local model = Instance.new("Model")
 	model.Name = "TapePost"
 	local k = ModelKit.new(model, CFrame.new(ground))
@@ -118,6 +103,30 @@ local function placePost(player: Player, ground: Vector3)
 	end)
 	model.Parent = container()
 	CollectionService:AddTag(model, "SafetyPerimeter")
+	return model
+end
+
+local function placePost(player: Player, ground: Vector3)
+	local previous = lastPost[player]
+	if previous and not previous.Parent then
+		previous = nil :: any
+	end
+	if previous then
+		local span = ((previous.PrimaryPart :: BasePart).Position - ground).Magnitude
+		if span < 1.5 then
+			return
+		end
+		-- Na delší vzdálenost se sloupky mezi nimi doplní samy, páska není délkou omezená
+		local start = (previous.PrimaryPart :: BasePart).Position
+		local pieces = math.ceil(span / Config.Tactics.TAPE_MAX_SPAN)
+		for i = 1, pieces - 1 do
+			local mid = buildPost(Ground.Snap(start:Lerp(ground, i / pieces)))
+			stretchTape(previous :: Model, mid)
+			previous = mid
+		end
+	end
+
+	local model = buildPost(ground)
 	if previous then
 		stretchTape(previous, model)
 	end
@@ -135,10 +144,6 @@ function PerimeterService.Init()
 			return
 		end
 		if (char.PrimaryPart.Position - cf.Position).Magnitude > 18 then
-			return
-		end
-		if #CollectionService:GetTagged("SafetyPerimeter") >= MAX_ITEMS then
-			InstructorService.Notify(player, "Vybavení", "Kužely a sloupky z CAS už došly. Některé seberte (F).")
 			return
 		end
 		local ground = Ground.Snap(cf.Position)

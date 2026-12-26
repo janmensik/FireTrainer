@@ -80,6 +80,18 @@ local function calcFrictionLoss(hoseType: Types.HoseType, lengthMeters: number, 
 	end
 end
 
+-- Průtok proudnicí; zavřená drží statický tlak
+local function solveNozzle(noz: NozzleInput, pressure: number, loss: number): SolvedBranch
+	if not noz.Open then
+		return { PressureBar = pressure, FlowLpm = 0, FreeDischarge = false }
+	end
+	local working = math.max(0.0, pressure - loss)
+	local scale = if working < Config.Water.PRESSURE.MIN_WORKING
+		then (working / Config.Water.PRESSURE.MIN_WORKING) * 0.35
+		else math.sqrt(working / 6.0)
+	return { PressureBar = working, FlowLpm = math.min(noz.FlowSetting * scale, noz.FlowSetting * 1.45), FreeDischarge = false }
+end
+
 -- Hlavní výpočetní krok vodní sítě
 function WaterNetworkGraph:Step(
 	dt: number,
@@ -131,139 +143,133 @@ function WaterNetworkGraph:Step(
 		basePumpPressure = 1.5 + (rpmNorm * 12.5) -- 1.5 až 14.0 bar
 	end
 
-	-- Pomocná funkce pro sledování jedné výtlačné větve (CAS B1/B2 nebo přímý hydrant)
-	local function solveDischargeOutlet(socketId: string, valveOpen: boolean, sourcePressure: number): number
-		local branchOutflow = 0.0
-		local outlet = sockets[socketId]
-		if not outlet or sourcePressure <= 0 or not valveOpen then
-			if outlet then
-				bySocket[socketId] = { PressureBar = 0, FlowLpm = 0, FreeDischarge = false }
-			end
-			return 0.0
+	-- Kudy voda pokračuje za koncem hadice: výstupy rozdělovače, nebo hadice C za přechodem B-C; nil, když nikam
+	local function outletsBehind(finish: Types.SocketState): { Types.SocketState }?
+		local nextHose = finish.NextHoseId
+		if nextHose and nextHose ~= "" then
+			local through = table.clone(finish)
+			through.ConnectedHoseId = nextHose
+			through.NextHoseId = nil
+			through.HasNozzle = false
+			through.ValveOpen = true
+			return { through }
 		end
-
-		-- Případ A: Výtlak otevřen bez připojené hadice -> voda stříká volně z hrdla
-		if outlet.ConnectedHoseId == "" then
-			local freeFlow = 550.0 * math.sqrt(sourcePressure / 6.0)
-			branchOutflow += freeFlow
-			bySocket[socketId] = { PressureBar = sourcePressure, FlowLpm = freeFlow, FreeDischarge = true }
-			return branchOutflow
+		if finish.SocketKind ~= "B_In" or finish.SocketId == "CAS_FILL" then
+			return nil
 		end
-
-		local hoseB = hoses[outlet.ConnectedHoseId]
-		if not hoseB then
-			return 0.0
-		end
-
-		-- Případ B: Hadice B je prasklá nebo nemá připojený druhý konec
-		if hoseB.Burst or not hoseB.EndSocketId then
-			local leakFlow = 480.0 * math.sqrt(sourcePressure / 6.0)
-			branchOutflow += leakFlow
-			byHose[hoseB.Id] = { PressureBar = sourcePressure * 0.4, FlowLpm = leakFlow }
-			return branchOutflow
-		end
-
-		local endSocket = sockets[hoseB.EndSocketId]
-		if not endSocket then
-			return 0.0
-		end
-
-		-- Najdeme rozdělovač připojený k tomuto konci (pokud jde o DIST_IN)
-		local distId = endSocket.ParentEquipmentId
-		local childOutlets: { Types.SocketState } = {}
+		local list: { Types.SocketState } = {}
 		for _, s in pairs(sockets) do
-			if s.ParentEquipmentId == distId and (s.SocketKind == "C_Out" or s.SocketKind == "B_Out") then
-				table.insert(childOutlets, s)
+			if s.ParentEquipmentId == finish.ParentEquipmentId and s.SocketKind ~= "B_In" then
+				table.insert(list, s)
 			end
 		end
+		return list
+	end
 
-		-- Odhadneme celkový průtok do rozdělovače pro výpočet tlakové ztráty v hadici B
-		local distFlowEstimate = 0.0
-		for _, child in ipairs(childOutlets) do
-			if child.ValveOpen then
-				if child.ConnectedHoseId == "" then
-					distFlowEstimate += 380.0
-				else
-					local hc = hoses[child.ConnectedHoseId]
-					if hc then
-						if hc.Burst or not hc.EndSocketId then
-							distFlowEstimate += 320.0
-						else
-							local noz = nozzlesBySocket[hc.EndSocketId]
-							if noz and noz.Open then
-								distFlowEstimate += noz.FlowSetting
-							elseif not child.HasNozzle and not hc.EndSocketId then
-								distFlowEstimate += 300.0
-							end
-						end
-					end
-				end
-			end
+	-- Odhad odběru za výstupem, ze kterého se počítá tlaková ztráta v hadici
+	local function estimateFlow(outlet: Types.SocketState, visited: { [string]: boolean }): number
+		if not outlet.ValveOpen then
+			return 0
 		end
+		local hose = hoses[outlet.ConnectedHoseId]
+		local finish = if hose and hose.EndSocketId then sockets[hose.EndSocketId] else nil
+		local at = if outlet.ConnectedHoseId == "" then outlet else finish
+		local noz = if at and at.HasNozzle then nozzlesBySocket[at.SocketId] else nil
+		if noz then
+			return if noz.Open then noz.FlowSetting else 0
+		elseif outlet.ConnectedHoseId == "" then
+			return 380
+		elseif not hose or visited[hose.Id] then
+			return 0
+		elseif hose.Burst or not hose.EndSocketId then
+			return 320
+		elseif not finish then
+			return 0
+		elseif string.sub(finish.SocketId, 1, 8) == "HOSE_END" and (finish.NextHoseId or "") == "" then
+			return 280
+		end
+		visited[hose.Id] = true
+		local total = 0.0
+		for _, child in ipairs(outletsBehind(finish) or {}) do
+			total += estimateFlow(child, visited)
+		end
+		return total
+	end
 
-		local bLoss = calcFrictionLoss("B", hoseB.Sections * Config.Water.HOSE.SECTION_METERS, distFlowEstimate)
-		local distPressure = math.max(0.0, sourcePressure - bLoss)
-		byHose[hoseB.Id] = { PressureBar = distPressure, FlowLpm = distFlowEstimate }
-		bySocket[endSocket.SocketId] = { PressureBar = distPressure, FlowLpm = distFlowEstimate, FreeDischarge = false }
+	-- Voda za jedním výstupem (výtlak CAS, hydrant, výstup rozdělovače). Ven teče jen z otevřeného hrdla bez hadice,
+	-- z volného konce hadice, z prasklé hadice a z otevřené proudnice; zavřený konec jen drží tlak
+	local visitedHoses: { [string]: boolean } = {}
+	local function solveOutlet(outlet: Types.SocketState, valveOpen: boolean, pressure: number, freeRate: number): number
+		local id = outlet.SocketId
+		if not valveOpen or pressure <= 0 then
+			bySocket[id] = { PressureBar = 0, FlowLpm = 0, FreeDischarge = false }
+			return 0.0
+		end
+		local push = math.sqrt(pressure / 6.0)
 
-		-- Vyřešíme každý výtok rozdělovače
-		for _, child in ipairs(childOutlets) do
-			if not child.ValveOpen or distPressure <= 0 then
-				bySocket[child.SocketId] = { PressureBar = 0, FlowLpm = 0, FreeDischarge = false }
-				continue
-			end
-
-			if child.ConnectedHoseId == "" then
-				-- Otevřený ventil na rozdělovači bez hadice
-				local freeFlow = 360.0 * math.sqrt(distPressure / 6.0)
-				branchOutflow += freeFlow
-				bySocket[child.SocketId] = { PressureBar = distPressure, FlowLpm = freeFlow, FreeDischarge = true }
-				continue
-			end
-
-			local hc = hoses[child.ConnectedHoseId]
-			if not hc then
-				continue
-			end
-
-			if hc.Burst or not hc.EndSocketId then
-				local leakFlow = 320.0 * math.sqrt(distPressure / 6.0)
-				branchOutflow += leakFlow
-				byHose[hc.Id] = { PressureBar = distPressure * 0.5, FlowLpm = leakFlow }
-				continue
-			end
-
-			local endC = sockets[hc.EndSocketId]
-			local noz = nozzlesBySocket[hc.EndSocketId]
-
-			-- Pokud na konci není proudnice (jen položená otevřená koncovka na zemi)
-			if not endC or not endC.HasNozzle or not noz then
-				local openEndFlow = 280.0 * math.sqrt(distPressure / 6.0)
-				branchOutflow += openEndFlow
-				byHose[hc.Id] = { PressureBar = distPressure * 0.6, FlowLpm = openEndFlow }
-				bySocket[hc.EndSocketId] = { PressureBar = distPressure * 0.6, FlowLpm = openEndFlow, FreeDischarge = true }
-				continue
-			end
-
-			if not noz.Open then
-				-- Proudnice je zavřená: statický tlak v hadici
-				byHose[hc.Id] = { PressureBar = distPressure, FlowLpm = 0 }
-				bySocket[hc.EndSocketId] = { PressureBar = distPressure, FlowLpm = 0, FreeDischarge = false }
+		if outlet.ConnectedHoseId == "" then
+			local direct = if outlet.HasNozzle then nozzlesBySocket[id] else nil
+			if direct then
+				bySocket[id] = solveNozzle(direct, pressure, 0) -- proudnice nasazená přímo na výstupu
 			else
-				local cLoss = calcFrictionLoss(hc.HoseType, hc.Sections * Config.Water.HOSE.SECTION_METERS, noz.FlowSetting)
-				local nozzlePressure = math.max(0.0, distPressure - cLoss)
-				local pressureScale = if nozzlePressure < Config.Water.PRESSURE.MIN_WORKING
-					then (nozzlePressure / Config.Water.PRESSURE.MIN_WORKING) * 0.35
-					else math.sqrt(nozzlePressure / 6.0)
-				local actualFlow = math.min(noz.FlowSetting * pressureScale, noz.FlowSetting * 1.45)
-
-				branchOutflow += actualFlow
-				byHose[hc.Id] = { PressureBar = nozzlePressure, FlowLpm = actualFlow }
-				bySocket[hc.EndSocketId] = { PressureBar = nozzlePressure, FlowLpm = actualFlow, FreeDischarge = false }
+				bySocket[id] = { PressureBar = pressure, FlowLpm = freeRate * push, FreeDischarge = true }
 			end
+			return bySocket[id].FlowLpm
 		end
 
-		return branchOutflow
+		local hose = hoses[outlet.ConnectedHoseId]
+		if not hose or visitedHoses[hose.Id] then
+			return 0.0
+		end
+		visitedHoses[hose.Id] = true
+		local isB = hose.HoseType == "B"
+
+		-- Prasklá hadice, nebo hadice, jejíž konec hasič nese
+		if hose.Burst or not hose.EndSocketId then
+			local leak = (if isB then 480.0 else 320.0) * push
+			byHose[hose.Id] = { PressureBar = pressure * (if isB then 0.4 else 0.5), FlowLpm = leak }
+			return leak
+		end
+		local finish = sockets[hose.EndSocketId]
+		if not finish then
+			return 0.0
+		end
+
+		if string.sub(finish.SocketId, 1, 8) == "HOSE_END" and (finish.NextHoseId or "") == "" then
+			local noz = if finish.HasNozzle then nozzlesBySocket[finish.SocketId] else nil
+			local branch: SolvedBranch
+			if noz then
+				branch = solveNozzle(noz, pressure, calcFrictionLoss(hose.HoseType, hose.Sections * Config.Water.HOSE.SECTION_METERS, noz.FlowSetting))
+			else
+				branch = {
+					PressureBar = pressure * (if isB then 0.5 else 0.6),
+					FlowLpm = (if isB then 480.0 else 280.0) * push,
+					FreeDischarge = true,
+				}
+			end
+			byHose[hose.Id] = { PressureBar = branch.PressureBar, FlowLpm = branch.FlowLpm }
+			bySocket[finish.SocketId] = branch
+			return branch.FlowLpm
+		end
+
+		local children = outletsBehind(finish) or {}
+		local estimate = 0.0
+		for _, child in ipairs(children) do
+			estimate += estimateFlow(child, { [hose.Id] = true })
+		end
+		local inside = math.max(0.0, pressure - calcFrictionLoss(hose.HoseType, hose.Sections * Config.Water.HOSE.SECTION_METERS, estimate))
+		local total = 0.0
+		for _, child in ipairs(children) do
+			total += solveOutlet(child, child.ValveOpen, inside, 360.0)
+		end
+		byHose[hose.Id] = { PressureBar = inside, FlowLpm = estimate }
+		bySocket[finish.SocketId] = { PressureBar = inside, FlowLpm = estimate, FreeDischarge = false }
+		return total
+	end
+
+	local function solveDischargeOutlet(socketId: string, valveOpen: boolean, sourcePressure: number): number
+		local outlet = sockets[socketId]
+		return if outlet then solveOutlet(outlet, valveOpen, sourcePressure, 550.0) else 0.0
 	end
 
 	local tankOutflow = solveDischargeOutlet("CAS_B1", pump.DischargeB1Open, basePumpPressure)
@@ -272,9 +278,11 @@ function WaterNetworkGraph:Step(
 	-- Přímé zásobování rozdělovače z hydrantu (pokud hydrant není připojen do CAS_FILL)
 	local hydrantDirectOutflow = 0.0
 	local hydSocket = sockets["HYDRANT_1"]
-	if hydSocket and hydSocket.ValveOpen and hydSocket.ConnectedHoseId ~= "" then
+	if hydSocket and hydSocket.ValveOpen and hydSocket.ConnectedHoseId == "" and not hydSocket.HasNozzle then
+		bySocket["HYDRANT_1"] = { PressureBar = 4.5, FlowLpm = Config.Water.HYDRANT_REFILL_RATE, FreeDischarge = true }
+	elseif hydSocket and hydSocket.ValveOpen then
 		local hydHose = hoses[hydSocket.ConnectedHoseId]
-		if hydHose and hydHose.EndSocketId and hydHose.EndSocketId ~= "CAS_FILL" then
+		if hydSocket.HasNozzle or (hydHose and hydHose.EndSocketId ~= "CAS_FILL") then
 			hydrantDirectOutflow = solveDischargeOutlet("HYDRANT_1", true, 4.5)
 		end
 	end

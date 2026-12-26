@@ -119,9 +119,12 @@ local function build(house: Instance, win: BasePart)
 			InstructorService.TriggerRule("LADDER_IN_USE", player)
 			return
 		end
+		if not EquipmentService.GiveTool(player, "Zebrik") then
+			InstructorService.Notify(player, "Žebřík", "Máte plné ruce. Nejdřív odložte, co nesete (G).")
+			return
+		end
 		ladder:Destroy()
 		win:SetAttribute("Ladder", false)
-		EquipmentService.GiveTool(player, "Zebrik")
 	end)
 	ladder.Parent = house
 end

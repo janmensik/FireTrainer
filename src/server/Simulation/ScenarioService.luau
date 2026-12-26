@@ -5,6 +5,7 @@ local Workspace = game:GetService("Workspace")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("Config"))
 local Types = require(Shared:WaitForChild("Types"))
 local ScenarioCatalog = require(Shared:WaitForChild("ScenarioCatalog"))
 local Remotes = require(Shared:WaitForChild("Net"):WaitForChild("Remotes"))
@@ -12,16 +13,20 @@ local Remotes = require(Shared:WaitForChild("Net"):WaitForChild("Remotes"))
 local Core = script.Parent.Parent:WaitForChild("Core")
 local ProceduralBuilder = require(Core:WaitForChild("ProceduralBuilder"))
 local InstructorService = require(Core:WaitForChild("InstructorService"))
+local EquipmentService = require(Core:WaitForChild("EquipmentService"))
 local RoleService = require(Core:WaitForChild("RoleService"))
 
 local StagingService = require(script.Parent:WaitForChild("StagingService"))
 local HoseService = require(script.Parent:WaitForChild("HoseService"))
 local PumpService = require(script.Parent:WaitForChild("PumpService"))
 local HouseService = require(script.Parent:WaitForChild("HouseService"))
+local IncidentService = require(script.Parent:WaitForChild("IncidentService"))
+local CasualtyService = require(script.Parent:WaitForChild("CasualtyService"))
 
 local ScenarioService = {}
 
-function ScenarioService.LoadScenario(scenarioId: Types.ScenarioId, variant: string?)
+-- enRoute: družstvo teprve přijíždí, CAS čeká na začátku silnice připravená k jízdě
+function ScenarioService.LoadScenario(scenarioId: Types.ScenarioId, variant: string?, enRoute: boolean?)
 	local old = Workspace:FindFirstChild("ActiveScenario")
 	if old then
 		old:Destroy()
@@ -30,7 +35,9 @@ function ScenarioService.LoadScenario(scenarioId: Types.ScenarioId, variant: str
 	local container = Instance.new("Folder")
 	container.Name = "ActiveScenario"
 	local windAngle = math.rad(math.random(20, 70))
-	local windDir = Vector3.new(math.cos(windAngle), 0, math.sin(windAngle)).Unit
+	-- U úniku látky fouká od místa příjezdu (+Z) k nehodě, družstvo tak může přijet s větrem v zádech
+	local along = if scenarioId == "Incident" then -1 else 1
+	local windDir = Vector3.new(math.cos(windAngle), 0, along * math.sin(windAngle)).Unit
 	container:SetAttribute("WindDirection", windDir)
 	container:SetAttribute("WindSpeed", 4.5)
 	container.Parent = Workspace
@@ -39,6 +46,8 @@ function ScenarioService.LoadScenario(scenarioId: Types.ScenarioId, variant: str
 		ProceduralBuilder.BuildGarageScenario(container)
 	elseif scenarioId == "House" then
 		HouseService.Bind(ProceduralBuilder.BuildHouseScenario(container))
+	elseif scenarioId == "Incident" then
+		IncidentService.Bind(ProceduralBuilder.BuildIncidentScenario(container))
 	else
 		local driveType: Types.CarDriveType = "ICE"
 		if variant == "LPG" or variant == "EV" then
@@ -47,8 +56,11 @@ function ScenarioService.LoadScenario(scenarioId: Types.ScenarioId, variant: str
 		ProceduralBuilder.BuildCarScenario(container, driveType)
 	end
 
-	-- Výchozí počáteční ustavení CAS (přepíše se po potvrzení v StagingControlleru)
-	StagingService.PlaceCAS(CFrame.new(-4, 0, 10))
+	local cas = StagingService.PlaceCAS(if enRoute then CFrame.new(Config.Drive.START) else CFrame.new(-4, 0, 10))
+	if not enRoute then
+		StagingService.CheckCasTactics(cas)
+	end
+	EquipmentService.ResetStock()
 	HoseService.Reset()
 	PumpService.Reset()
 	InstructorService.ResetLog()
@@ -57,8 +69,15 @@ function ScenarioService.LoadScenario(scenarioId: Types.ScenarioId, variant: str
 	if simState then
 		simState:SetAttribute("ScenarioId", scenarioId)
 		simState:SetAttribute("Variant", variant or "ICE")
-		simState:SetAttribute("CasStaged", false)
+		simState:SetAttribute("CasStaged", not enRoute)
 		simState:SetAttribute("WindDirection", windDir)
+	end
+
+	if enRoute then
+		StagingService.ApplyCasFeatures(cas, nil, nil, true)
+		if StagingService.Depart then
+			StagingService.Depart()
+		end
 	end
 
 	local info = ScenarioCatalog.Find(scenarioId, variant)
@@ -66,8 +85,8 @@ function ScenarioService.LoadScenario(scenarioId: Types.ScenarioId, variant: str
 end
 
 -- Zahájí zásah pro celé družstvo; klienti podle RunId zavřou úvodní menu
-function ScenarioService.Begin(info: ScenarioCatalog.ScenarioInfo)
-	ScenarioService.LoadScenario(info.Id, info.Variant)
+function ScenarioService.Begin(info: ScenarioCatalog.ScenarioInfo, enRoute: boolean?)
+	ScenarioService.LoadScenario(info.Id, info.Variant, enRoute)
 	local simState = ReplicatedStorage:FindFirstChild("SimulationState")
 	if simState then
 		simState:SetAttribute("PickedId", info.Id)
@@ -75,6 +94,15 @@ function ScenarioService.Begin(info: ScenarioCatalog.ScenarioInfo)
 		simState:SetAttribute("Phase", "Running")
 		simState:SetAttribute("RunId", ((simState:GetAttribute("RunId") or 0) :: number) + 1)
 	end
+end
+
+-- Ukončí zásah a vrátí celé družstvo do úvodního menu (klienti ho otevřou podle Phase)
+function ScenarioService.ReturnToLobby()
+	local simState = ReplicatedStorage:FindFirstChild("SimulationState")
+	if simState then
+		simState:SetAttribute("Phase", "Lobby")
+	end
+	ScenarioService.LoadScenario("Car", "ICE")
 end
 
 function ScenarioService.Init()
@@ -89,10 +117,12 @@ function ScenarioService.Init()
 		simState.Parent = ReplicatedStorage
 	end
 
+	-- Přímé spuštění bez příjezdu, CAS už stojí na místě (používají ho automatické testy)
 	Remotes.Get("SelectScenario").OnServerEvent:Connect(function(player, scenarioId, variant)
 		local info = ScenarioCatalog.Find(scenarioId, variant)
 		if info and RoleService.CanCommand(player) then
 			ScenarioService.Begin(info)
+			CasualtyService.ReviveFallen()
 		end
 	end)
 

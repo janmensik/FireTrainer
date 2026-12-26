@@ -18,6 +18,7 @@ local PLACEABLE: { [string]: boolean } = {
 	Paska = true,
 	PPV = true,
 	Zebrik = true,
+	Dekontaminace = true,
 }
 
 function HandToolController.Init()

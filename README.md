@@ -1,0 +1,179 @@
+# FireTrainer
+
+Výcviková hra pro hasičské družstvo 1+5 v prostředí Roblox. Jeden až šest hráčů dojede s CAS k zásahu, zajistí místo, natáhne vedení, obsluhuje čerpadlo, hasí a zachraňuje osoby. Postupy vycházejí z Bojového řádu jednotek PO. Chyby mají ve hře následky a hra k nim ukáže upozornění s odkazem na metodický list.
+
+Hra je ve vývoji. Slouží jako doplněk výcviku, nenahrazuje praktický výcvik ani platné předpisy.
+
+**Scénáře:** požár rodinného domu, požár auta (benzin, LPG, elektromobil), požár v garáži a únik nebezpečné látky (rozpracovaný).
+
+- [Jak hru spustit](#jak-hru-spustit)
+- [Jak se Roblox ovládá](#jak-se-roblox-ovládá)
+- [Ovládání hry](#ovládání-hry)
+- [První zásah krok za krokem](#první-zásah-krok-za-krokem)
+- [Když něco nejde](#když-něco-nejde)
+- [Pro vývojáře](#pro-vývojáře)
+- [Licence](#licence)
+
+## Jak hru spustit
+
+Potřebujete počítač s Windows nebo macOS, klávesnici a myš s kolečkem. Hra je připravená pro klávesnici a myš, na telefonu a tabletu ji nezkoušejte.
+
+Hra zatím není zveřejněná na webu Robloxu, proto se spouští v programu Roblox Studio, který je zdarma.
+
+1. Založte si účet na [roblox.com](https://www.roblox.com/).
+2. Nainstalujte Roblox Studio podle [oficiálního návodu](https://create.roblox.com/docs/studio/setup) a přihlaste se v něm svým účtem.
+3. Stáhněte hru: otevřete soubor [FireTrainer_v2.rbxlx](FireTrainer_v2.rbxlx) a vpravo nahoře nad ním klikněte na ikonu stažení („Download raw file“).
+4. Ve Studiu otevřete stažený soubor přes nabídku **File** (otevření souboru z počítače). Většinou stačí i dvojklik na soubor.
+5. Stiskněte **F5** nebo tlačítko **Play** nahoře. Po chvíli se objeví úvodní menu hry.
+6. Hru ukončíte klávesami **Shift + F5** nebo tlačítkem **Stop**. Když se Studio při zavírání zeptá na uložení, nic neukládejte.
+
+**Více hráčů na jednom počítači (na vyzkoušení):** v nabídce vedle tlačítka Play zvolte **Server & Clients**, nastavte počet hráčů a stiskněte **F7**. Pro každého hráče se otevře vlastní okno. Všechna zavřete tlačítkem **End Session**.
+
+## Jak se Roblox ovládá
+
+Tohle platí skoro ve všech hrách na Robloxu.
+
+| Co chcete udělat | Jak |
+| --- | --- |
+| Jít dopředu, dozadu, doleva, doprava | `W`, `S`, `A`, `D` |
+| Skočit | mezerník |
+| Rozhlédnout se | držte **pravé** tlačítko myši a pohybujte myší |
+| Otočit pohled bez myši | šipky vlevo a vpravo |
+| Přiblížit nebo oddálit pohled | kolečko myši, nebo `I` a `O` |
+| Použít věc v ruce, kliknout na tlačítko | **levé** tlačítko myši |
+| Nabídka Robloxu (nastavení, odchod) | `Esc` |
+| Celá obrazovka | `F11` |
+
+**Pohled z vlastních očí a zezadu:** točte kolečkem myši k sobě a od sebe. Když pohled přiblížíte úplně, díváte se očima hasiče a rozhlížíte se pouhým pohybem myši. Oddálením se vrátíte za postavu. Venku je přehlednější pohled zezadu, v domě a v kouři pohled z očí.
+
+**Žebřík:** jděte přímo proti němu a držte `W`. Postava po něm začne lézt sama.
+
+**Zkuste si to nejdřív nanečisto:** projděte se, rozhlédněte se pravým tlačítkem a přepněte si oba pohledy. Zabere to dvě minuty a zásah pak půjde lépe.
+
+## Ovládání hry
+
+**Nejdůležitější pravidlo:** když přijdete k něčemu, co jde použít, objeví se nad tím bublina s písmenem a popisem, například `E` Otevřít roletu. Stiskněte tu klávesu a **chvilku ji držte**, dokud se kroužek nedoplní. Klávesy si tedy nemusíte pamatovat, vždy platí ta v bublině.
+
+### Úvodní menu
+
+Vlevo klikněte na svou funkci v družstvu, vpravo se volí scénář. Zásah spouští velitel tlačítkem **ZAHÁJIT ZÁSAH**. Dokud velitel není obsazený, může scénář vybrat a zahájit kdokoli. Do menu se vrátíte tlačítkem **Menu** v horní liště.
+
+### Jízda s CAS
+
+Řídí strojník. Když není obsazený, řídí první hráč. Kabinové klávesy platí jen ve voze.
+
+| Klávesa | Co dělá |
+| --- | --- |
+| `W` | plyn |
+| `S` | brzda, po zastavení couvání |
+| `A`, `D` | zatáčení |
+| mezerník | brzda |
+| `T` | přepnout pohled: za vozem, z kabiny, couvací |
+| `V` | majáky |
+| `N` | siréna |
+| `Z`, `X`, `C` | sváděcí rampa vlevo, na obě strany, vpravo |
+| `P` | zaparkovat a zabrzdit, dalším stisknutím znovu vyjet |
+| `E` | vystoupit (až po zaparkování), nebo převzít řízení |
+
+### Hasič u zásahu
+
+| Klávesa | Co dělá |
+| --- | --- |
+| `E` | hlavní akce podle bubliny: otevřít roletu, obléct IDP, založit klíny, připojit hadici, otevřít dveře, vzít osobu do náruče |
+| `F` | sebrat věc ze země, otevřít panel čerpadla, vyměnit láhev, odnést žebřík |
+| `G` | odložit to, co nesete |
+| levé tlačítko myši | položit na zem rozdělovač, kužel, pásku, ventilátor nebo žebřík |
+| `M` | nasadit nebo sundat masku IDP |
+| `V` | vybrat jiné místo připojení, když je jich v dosahu víc |
+| `H` | smotat hadici bez tlaku |
+| `T` | táhnout osobu po zemi |
+| `Tab` | deník zásahu |
+
+Hasič nese vždy jen jednu věc. Když hra hlásí plné ruce, odložte věc klávesou `G` nebo ji vraťte do rolety.
+
+### Proudnice
+
+| Klávesa | Co dělá |
+| --- | --- |
+| levé tlačítko myši | otevřít nebo zavřít |
+| `Q` | změnit průtok |
+| `R` | změnit tvar proudu: kompaktní, roztříštěný, ochranná clona |
+| `X` | odpojit od hadice |
+| `B` (držet) | jistit kolegu s proudnicí, stůjte těsně u něj a proudnici sami nedržte |
+
+Voda míří na střed obrazovky. Směr měníte otáčením pohledu.
+
+### Čerpadlo a rozdělovač
+
+Panel čerpadla je vzadu na CAS (`F`) a ovládá se myší. Pořadí:
+
+1. založit klíny
+2. hlavní vypínač
+3. pomocný pohon při volnoběhu
+4. sání z nádrže
+5. vývěva (zavodnění)
+6. otevřít výtlak, ke kterému vede hadice
+7. nastavit tlak 6 až 8 bar
+
+U rozdělovače otevírají levý, střední a pravý výstup klávesy `J`, `K` a `L`, nebo páky v okně myší.
+
+## První zásah krok za krokem
+
+Pro začátek zvolte **Požár auta: benzin**.
+
+1. V menu klikněte na funkci **Strojník**, vyberte scénář a dejte **ZAHÁJIT ZÁSAH**.
+2. Dojeďte k místu zásahu a zastavte aspoň 10 m před hořícím autem, ne po větru. Stiskněte `P` a pak `E`.
+3. U CAS založte klíny a zapněte majáky. Z pravé rolety vezměte kužely a postavte je na silnici v obou směrech.
+4. Ze skříně na levé straně si oblečte IDP a klávesou `M` nasaďte masku.
+5. Z levé rolety vezměte rozdělovač a položte ho mezi CAS a auto.
+6. Vezměte hadici B, připojte ji na výtlak CAS a druhý konec doneste ke vstupu rozdělovače.
+7. Vezměte hadici C, připojte ji na výstup rozdělovače a na její konec nasaďte proudnici.
+8. Zapněte čerpadlo a otevřete výstup rozdělovače.
+9. S proudnicí v ruce zamiřte na oheň a klikněte levým tlačítkem. Motor hasí proud až po otevření kapoty Halliganem z pravé rolety.
+
+Úkoly ukazuje přehled na obrazovce. Ve více lidech si práci rozdělte podle funkcí.
+
+## Když něco nejde
+
+| Potíž | Řešení |
+| --- | --- |
+| Postava nereaguje na klávesy | Klikněte myší do okna hry. Zavřete otevřené menu nebo chat. |
+| Bublina s klávesou se neukáže | Pojďte blíž a stůjte čelem k věci. Zkontrolujte, že nemáte plné ruce. |
+| Klávesa v bublině nic nedělá | Držte ji, dokud se kroužek nedoplní. |
+| Neteče voda | Zkontrolujte klíny, zavodnění, výtlak na CAS, výstup rozdělovače a nakonec proudnici. |
+| CAS nejde rozjet | Odpojte hadice, odeberte klíny a vypněte pomocný pohon. |
+| Ubývá zdraví | Nasaďte masku (`M`) a odejděte z kouře nebo od ohně. |
+
+## Pro vývojáře
+
+Veškerý kód je ve složce `src/` v jazyce Luau a do souboru hry ho skládá [Rojo](https://rojo.space/) 7:
+
+```sh
+rojo build default.project.json -o FireTrainer_v2.rbxlx
+```
+
+| Cesta | Obsah |
+| --- | --- |
+| `src/server`, `src/client`, `src/shared` | kód serveru, hráče a společný |
+| `tests/` a ostatní `*.project.json` | automatické testy a jejich sestavení |
+| [Instruction.md](Instruction.md) | podrobné zadání hry |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | technický popis |
+| [znalostni_baze.md](znalostni_baze.md) | přehled použitých předpisů |
+
+Složka `zdroje/` s metodickými listy, na kterou přehled předpisů odkazuje, v repozitáři není. Původní dokumenty najdete na webech uvedených v přehledu.
+
+## Licence
+
+Vlastní kód a dokumentace jsou pod [licencí MIT](LICENSE): smíte je používat, upravovat i šířit, když zachováte text licence.
+
+Licence MIT se **nevztahuje** na obsah, který autorovi nepatří:
+
+- **Zvuky.** Hra je přehrává z knihovny Robloxu podle čísla, zvukové soubory v repozitáři nejsou. Hudba a zvuky, které Roblox tvůrcům licencuje, se smějí používat jen na Robloxu a Roblox může povolení odvolat.
+- **Textury kouře a ohně, postavy a Roblox Studio.** Patří společnosti Roblox a řídí se jejími podmínkami.
+- **Předpisy a metodické listy.** Práva mají jejich vydavatelé.
+
+Modely techniky a vybavení skládá kód hry ze základních tvarů, cizí modely z knihovny Robloxu v repozitáři nejsou.
+
+Podle [podmínek Robloxu](https://en.help.roblox.com/hc/en-us/articles/115004647846-Roblox-Terms-of-Use) zůstávají tvůrci autorská práva k tomu, co vytvořil, a Roblox od něj dostává nevýhradní licenci (Creator Terms, část o User-Generated Content). Vlastní kód proto může být zároveň pod MIT. Pravidla pro zvuky jsou tamtéž v části Music on Roblox. Vycházíme ze znění účinného od 19. května 2026, které je [přílohou zprávy pro stát New York](https://ag.ny.gov/sites/default/files/social-media-policy-report/2026-q1q2-roblox-corporation-policy-1.pdf). Nejde o právní radu.
+
+FireTrainer není produktem společnosti Roblox a není s ní nijak spojený.

@@ -204,17 +204,38 @@ local function throttle(root: Frame): Update
 	end
 end
 
--- Parkovací brzda a výstražná alej na pravé straně panelu
+-- Parkovací brzda a postup obsluhy na pravé straně panelu
 local function vehicleSide(root: Frame): Update
 	local x = 825
 	Parts.Text(root, x, 276, 160, 20, "PARKOVACÍ BRZDA", 15, WHITE)
-	Parts.Frame(root, x - 46, 294, 92, 92, INK, 10)
-	local knob = Parts.Disc(root, x, 340, 68, Color3.fromRGB(245, 200, 30))
+	-- Páka vzduchové brzdy jako v kabině: nahoře jízda, dole zataženo; vedle kontrolka (P)
+	Parts.Chrome(Parts.Frame(root, x - 56, 290, 112, 100, WHITE, 10))
+	Parts.Frame(root, x - 53, 293, 106, 94, Color3.fromRGB(34, 36, 41), 8)
+	local px, py = x - 24, 340
+	Parts.Frame(root, px - 11, py - 38, 22, 76, Color3.fromRGB(12, 13, 15), 11)
+	for i, t in ipairs({ "JÍZDA", "PARK" }) do
+		Parts.Text(root, x + 24, if i == 1 then 304 else 377, 52, 14, t, 13, WHITE)
+	end
+	for i, dia in ipairs({ 34, 26, 18 }) do -- pryžová manžeta u čepu páky
+		Parts.Disc(root, px, py, dia, Color3.fromRGB(22 + i * 12, 23 + i * 12, 26 + i * 12))
+	end
+	local shaft = Parts.Chrome(Parts.Frame(root, px, py, 9, 26, WHITE, 3))
+	shaft.AnchorPoint = Vector2.new(0.5, 0.5)
+	local knob = Parts.Disc(root, px, py, 30, Color3.fromRGB(190, 24, 26))
 	local rim = Instance.new("UIStroke")
-	rim.Thickness = 4
-	rim.Color = Color3.fromRGB(150, 118, 10)
+	rim.Thickness = 2
+	rim.Color = Color3.fromRGB(96, 10, 12)
 	rim.Parent = knob
-	Parts.Text(knob, 34, 34, 60, 30, "P", 34, INK)
+	Parts.Disc(knob, 11, 10, 9, Color3.fromRGB(236, 120, 118)) -- odlesk
+	local lamp: { TextLabel } = {}
+	local ring = Parts.Disc(root, x + 24, py, 24, Color3.fromRGB(34, 36, 41))
+	local ringLine = Instance.new("UIStroke")
+	ringLine.Thickness = 2.5
+	ringLine.Parent = ring
+	lamp[1] = Parts.Text(root, x + 24, py, 24, 22, "P", 20, WHITE)
+	lamp[2] = Parts.Text(root, x + 6, py - 1, 10, 34, "(", 32, WHITE)
+	lamp[3] = Parts.Text(root, x + 42, py - 1, 10, 34, ")", 32, WHITE)
+	local lever = if casAttr("HandbrakeSet") then 1 else -1
 	local state = Parts.Text(root, x, 400, 160, 18, "", 14, WHITE)
 	Parts.Hit(root, "Brzda", x - 60, 270, 120, 140, function()
 		Remotes.Get("ToggleCasFeature"):FireServer("Handbrake")
@@ -233,7 +254,14 @@ local function vehicleSide(root: Frame): Update
 	end
 	return function()
 		local secured = casAttr("HandbrakeSet")
-		knob.Size = UDim2.fromOffset(if secured then 60 else 70, if secured then 60 else 70) -- zatažená = zamáčknutá
+		lever += ((if secured then 1 else -1) - lever) * 0.35
+		knob.Position = UDim2.fromOffset(px, py + lever * 24)
+		shaft.Position = UDim2.fromOffset(px, py + lever * 12)
+		local red = if secured then Color3.fromRGB(255, 62, 54) else Color3.fromRGB(92, 48, 48)
+		ringLine.Color = red
+		for _, l in ipairs(lamp) do
+			l.TextColor3 = red
+		end
 		state.Text = if secured then "ZATAŽENA" elseif casAttr("ChocksPlaced") then "klíny založeny" else "UVOLNĚNA"
 		local p = num("PumpPressureBar")
 		local done = {
@@ -247,6 +275,53 @@ local function vehicleSide(root: Frame): Update
 		}
 		for i, dot in ipairs(rows) do
 			dot.BackgroundColor3 = if done[i] then Color3.fromRGB(40, 175, 80) else Color3.fromRGB(190, 194, 200)
+		end
+	end
+end
+
+-- Sváděcí rampa na zádi vozu: tři tlačítka směru, druhé stisknutí rampu zhasne. Nad nimi běží náhled šesti lamp
+local function alleyButtons(plate: Frame, cx: number, cy: number): Update
+	local title = Parts.Frame(plate, cx - 68, cy - 45, 136, 20, KNOB_ORANGE, 4)
+	Parts.Text(title, 68, 10, 134, 18, "SVÁDĚCÍ RAMPA", 13, INK)
+	local buttons: { [string]: TextButton } = {}
+	for i, stop in ipairs({ { "Left", "<<" }, { "Both", "||" }, { "Right", ">>" } }) do
+		local mode, label = stop[1], stop[2]
+		local b = Instance.new("TextButton")
+		b.Name = "Rampa_" .. mode
+		b.Position = UDim2.fromOffset(cx - 68 + (i - 1) * 47, cy - 20)
+		b.Size = UDim2.fromOffset(42, 34)
+		b.Font = Enum.Font.SourceSansBold
+		b.TextSize = 22
+		b.Text = label
+		b.Parent = plate
+		Theme.Corner(b, 6)
+		b.MouseButton1Click:Connect(function()
+			local cas = Workspace:FindFirstChild("CAS")
+			local current = cas and cas:GetAttribute("AlleyMode")
+			Remotes.Get("ToggleCasFeature"):FireServer("Alley", if current == mode then "Off" else mode)
+		end)
+		buttons[mode] = b
+	end
+	Parts.Frame(plate, cx - 68, cy + 19, 136, 14, INK, 4)
+	local dots = {}
+	for i = 1, 6 do
+		dots[i] = Parts.Disc(plate, cx - 55 + (i - 1) * 22, cy + 26, 8, LAMP_OFF)
+	end
+	return function()
+		local cas = Workspace:FindFirstChild("CAS")
+		local mode = cas and cas:GetAttribute("AlleyMode")
+		for name, b in pairs(buttons) do
+			b.BackgroundColor3 = if name == mode then KNOB_ORANGE else INK
+			b.TextColor3 = if name == mode then INK else WHITE
+		end
+		-- Náhled opisuje skutečné lampy na voze
+		if cas then
+			for _, lamp in ipairs(CollectionService:GetTagged("CAS_Alley")) do
+				local dot = lamp:IsDescendantOf(cas) and dots[lamp:GetAttribute("Index") :: number]
+				if dot then
+					dot.BackgroundColor3 = if lamp:GetAttribute("Lit") == true then KNOB_YELLOW else LAMP_OFF
+				end
+			end
 		end
 	end
 end
@@ -290,13 +365,14 @@ local function switchPlate(root: Frame): Update
 			sendControl("PtoActive", true)
 		end
 	end)
-	local beacons = Parts.Knob(plate, "Alej", 358, 184, KNOB_ORANGE, "VÝSTRAŽNÁ SVĚTLA", two, function()
+	local beacons = Parts.Knob(plate, "Majaky", 358, 184, KNOB_ORANGE, "VÝSTRAŽNÁ SVĚTLA", two, function()
 		Remotes.Get("ToggleCasFeature"):FireServer("Beacons")
 	end)
-	local tacho = Parts.Gauge(plate, 486, 92, 138, {
+	local tacho = Parts.Gauge(plate, 486, 66, 118, {
 		Min = 0, Max = 3000, Major = 500, Minor = 100, Unit = "x100", Title = "OTÁČKY\nmin⁻¹", Dark = true, Scale = 0.01,
 	})
-	local running = Parts.Text(plate, 486, 188, 140, 40, "", 14, INK)
+	local running = Parts.Text(plate, 486, 135, 140, 16, "", 14, INK)
+	local alley = alleyButtons(plate, 486, 192)
 
 	local shown = 0.0
 	return function(dt)
@@ -315,6 +391,7 @@ local function switchPlate(root: Frame): Update
 		starting = math.max(0, starting - dt)
 		pto(if starting > 0 then 3 elseif on("PtoActive") then 2 else 1)
 		beacons(if casAttr("BeaconsOn") then 2 else 1)
+		alley(dt)
 		shown += (num("Rpm") - shown) * math.min(1, dt * 7)
 		tacho(shown)
 		running.Text = if on("PtoActive") then "ČERPADLO V CHODU" else "ČERPADLO STOJÍ"
@@ -457,7 +534,7 @@ local function openPanel(anchor: BasePart?)
 		local view = sg.AbsoluteSize
 		scale.Scale = math.clamp(math.min(view.X / (WIDTH + 24), view.Y / (HEIGHT + 24)), 0.4, 1.25)
 		local hrp = player.Character and player.Character.PrimaryPart
-		if anchor and (not anchor.Parent or not hrp or (hrp.Position - anchor.Position).Magnitude > MAX_DISTANCE) then
+		if anchor and (not anchor.Parent or not hrp or player:GetAttribute("Down") == true or (hrp.Position - anchor.Position).Magnitude > MAX_DISTANCE) then
 			closePanel()
 			return
 		end

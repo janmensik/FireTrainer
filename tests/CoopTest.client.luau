@@ -64,8 +64,15 @@ xpcall(function()
 	check("ruzne role", me:GetAttribute("Role") ~= other:GetAttribute("Role"), `{me:GetAttribute("Role")} / {other:GetAttribute("Role")}`)
 	if A then remotes.SelectScenario:FireServer("Car", "ICE") end
 	task.wait(2.5)
-	for _, t in { "HadiceB", "HadiceC", "Rozdelovac", "Proudnice" } do remotes.EquipGear:FireServer(t) end
+	for _, t in { "HadiceB", "HadiceC", "Proudnice" } do remotes.EquipGear:FireServer(t) end
+	if not A then remotes.EquipGear:FireServer("Rozdelovac") end
 	task.wait(1) sync(2)
+	if A then
+		remotes.EquipGear:FireServer("Rozdelovac") task.wait(0.4)
+		check("rozdelovac ma kolega, z CAS ho vzit nejde", me.Backpack:FindFirstChild("Rozdelovac") == nil)
+	end
+	check("z CAS chybi dve hadice B a obe proudnice", RS.CasStock:GetAttribute("HadiceB") == 4 and RS.CasStock:GetAttribute("Proudnice") == 0)
+	sync(2.5)
 	local cas = workspace.CAS
 	-- Jeden táhne B, druhý mezitím položí rozdělovač
 	if A then
@@ -153,10 +160,14 @@ xpcall(function()
 		local free = true
 		for _, s in CS:GetTagged("WaterSocket") do if s:GetAttribute("HasNozzle") then free = false end end
 		check("jeho proudnice uvolnila hadici", free)
+		local body = other.Character
+		check("padly kolega zustal lezet", other:GetAttribute("Down") == true and body ~= nil and body.PrimaryPart.Anchored and math.abs(body.PrimaryPart.CFrame.UpVector.Y) < 0.1, body and tostring(body.PrimaryPart.Position))
+		check("Game Over jeste neni", RS.SimulationState:GetAttribute("GameOver") ~= true)
+		log("FOTO padly kolega") task.wait(5)
 	end
 	if not A then
-		char = me.CharacterAdded:Wait() hum, hrp = char:WaitForChild("Humanoid"), char:WaitForChild("HumanoidRootPart")
-		task.wait(2) srv:InvokeServer("heal")
+		check("padly vidi, ze ceka", me.PlayerGui.CasualtyGui.Padly.Visible and not me.PlayerGui.CasualtyGui.GameOver.Visible)
+		log("FOTO obrazovka padleho") task.wait(5)
 	end
 	sync(17)
 	-- LPG: kolega kryje vodní clonou toho, kdo zavírá ventil
@@ -165,8 +176,14 @@ xpcall(function()
 		check("scenar meni jen velitel", workspace.ActiveScenario:FindFirstChild("ScenarioGarage") == nil)
 	end
 	sync(17.5)
+	local fallen = me.Character
 	if A then remotes.SelectScenario:FireServer("Car", "LPG") end
-	task.wait(3)
+	task.wait(4)
+	if not A then
+		check("novy zasah obnovi padleho", me.Character ~= fallen and me:GetAttribute("Down") == false)
+		char = me.Character hum, hrp = char:WaitForChild("Humanoid"), char:WaitForChild("HumanoidRootPart")
+		srv:InvokeServer("heal")
+	end
 	check("zmenu scenare vidi oba", workspace.ActiveScenario.ScenarioCar:FindFirstChild("LpgMultivalve") ~= nil and find("HOSE_END") == nil)
 	local car = workspace.ActiveScenario.ScenarioCar
 	if not A then
@@ -175,7 +192,9 @@ xpcall(function()
 	end
 	sync(18)
 	if A then
-		goto(-0.3, -19.2) set(car.LpgMultivalve, "SurfaceTemp", 60) task.wait(0.3) srv:InvokeServer("damage")
+		goto(-0.3, -19.2) set(car.LpgMultivalve, "SurfaceTemp", 60)
+		-- Ventil se zavírá jen u nehořícího úniku
+		set(car.LpgTankFire, "Heat", 20) set(car.LpgTankFire, "Active", false) task.wait(0.3) srv:InvokeServer("damage")
 		local p = car.LpgMultivalve:FindFirstChildOfClass("ProximityPrompt")
 		p:InputHoldBegin() task.wait(p.HoldDuration + 0.3) p:InputHoldEnd() task.wait(0.3)
 		local d = srv:InvokeServer("damage")
@@ -197,5 +216,25 @@ xpcall(function()
 	if A then srv:InvokeServer("kill") end
 	task.wait(3)
 	check("padne-li nosic, osoba zustane ve hre", g.Victim.Parent ~= nil and g.Victim:FindFirstChild("CarryWeld") == nil and g.Victim.Position.Y > -5, tostring(g.Victim.Position))
+	sync(23)
+	-- Padne i druhý: Game Over vidí oba, rozhoduje velitel
+	local over = me.PlayerGui.CasualtyGui.GameOver
+	check("jeden padly neni Game Over", RS.SimulationState:GetAttribute("GameOver") ~= true)
+	sync(24)
+	if not A then srv:InvokeServer("kill") end
+	check("po padu vsech je Game Over", waitFor(6, function() return over.Visible end))
+	check("tlacitka ma jen velitel", over.Frame.Pokracovat.Visible == A)
+	log("FOTO game over") task.wait(5) sync(25)
+	local site, dead = workspace.ActiveScenario, me.Character
+	if not A then remotes.LobbyAction:FireServer("ToLobby") end
+	task.wait(1.5)
+	check("kolega bez veleni nic nezmeni", RS.SimulationState:GetAttribute("GameOver") == true)
+	sync(26)
+	if A then remotes.LobbyAction:FireServer("Continue") end
+	check("oba znovu stoji", waitFor(8, function() return me.Character ~= dead and me:GetAttribute("Down") == false and other:GetAttribute("Down") == false end))
+	task.wait(1)
+	local p = me.Character and me.Character.PrimaryPart
+	check("nastup u vystrojni skrine", p and (p.Position - workspace.CAS.Locker_PPE.Position).Magnitude < 12, p and tostring(p.Position))
+	check("scenar pokracuje", workspace.ActiveScenario == site and not over.Visible)
 	log("HOTOVO")
 end, function(e) log("FAIL skript " .. e .. debug.traceback()) end)

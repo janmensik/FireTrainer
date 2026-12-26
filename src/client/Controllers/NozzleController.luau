@@ -68,7 +68,7 @@ local function patternCzech(p: string): string
 	return "Kompaktní (0°)"
 end
 
--- Bod, na který míří střed kamery; proud jde z proudnice přesně do něj
+-- Směr k bodu, na který míří střed kamery; proudnice se do něj natočí a voda z ní jde rovně
 local function getAimDirection(origin: Vector3): Vector3?
 	local cam = Workspace.CurrentCamera
 	if not cam then
@@ -87,18 +87,77 @@ local function getAimDirection(origin: Vector3): Vector3?
 	rc.FilterType = Enum.RaycastFilterType.Exclude
 	rc.FilterDescendantsInstances = ignored
 	local look = cam.CFrame.LookVector
-	local res = Workspace:Raycast(cam.CFrame.Position, look * 80, rc)
-	local point = if res then res.Position else cam.CFrame.Position + look * 80
+	-- Paprsek začíná až na úrovni proudnice, ať se nemíří na věci mezi kamerou a hasičem
+	local from = cam.CFrame.Position + look * math.max(0, (origin - cam.CFrame.Position):Dot(look))
+	local res = Workspace:Raycast(from, look * 80, rc)
+	local point = if res then res.Position else from + look * 80
 	local dir = point - origin
-	-- Bod za hasičem nebo těsně u něj: použijeme přímo směr kamery
-	if dir.Magnitude < 1 or dir:Dot(look) <= 0 then
+	-- Bod těsně u hasiče by proudnici stočil do strany: použijeme přímo směr kamery
+	if dir.Magnitude < 2 or dir:Dot(look) <= 0 then
 		return look
 	end
 	return dir.Unit
 end
 
--- Proud vody z ústí proudnice, zkrácený podle překážky zjištěné serverem
-local function drawWater(tool: Instance, handle: BasePart, aimDir: Vector3?, hitDist: number?)
+-- Osa proudnice u ruky: odtud server měří dostřik
+local function streamOrigin(tool: Tool, handle: BasePart): Vector3
+	return (handle.CFrame * CFrame.new(0, 0, tool.Grip.Position.Z)).Position
+end
+
+-- Úchop proudnice v ruce; jen místní úprava, na server se nepřenáší
+local function findGrip(tool: Tool, handle: BasePart): Weld?
+	local char = tool.Parent
+	local hand = char and (char:FindFirstChild("RightHand") or char:FindFirstChild("Right Arm"))
+	local grip = hand and hand:FindFirstChild("RightGrip")
+	return if grip and grip:IsA("Weld") and grip.Part1 == handle then grip else nil
+end
+
+-- Natočí proudnici v ruce do směru míření (nil = zpět do běžného držení)
+local function pointNozzle(tool: Tool, handle: BasePart, dir: Vector3?)
+	local grip = findGrip(tool, handle)
+	if not grip or not grip.Part0 then
+		return
+	end
+	if not dir then
+		if grip.C1 ~= tool.Grip then
+			grip.C1 = tool.Grip
+		end
+		return
+	end
+	local palm = grip.Part0.CFrame * grip.C0
+	local up = if math.abs(dir.Y) > 0.98 then palm.UpVector else Vector3.yAxis
+	local wanted = CFrame.lookAt(palm.Position, palm.Position + dir, up) * CFrame.new(-tool.Grip.Position)
+	grip.C1 = wanted:Inverse() * palm
+end
+
+local function isSpraying(tool: Instance): boolean
+	return tool:GetAttribute("NozzleOpen") == true and ((tool:GetAttribute("EffectiveFlow") or 0) :: number) > 0
+end
+
+-- Hasič se při stříkání otáčí tam, kam míří, jinak by voda šla přes něj
+local turning: Humanoid? = nil
+local function faceAim(dir: Vector3?, dt: number)
+	local char = player.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	local root = hum and hum.RootPart
+	local flat = if dir then dir * Vector3.new(1, 0, 1) else Vector3.zero
+	if not hum or not root or flat.Magnitude < 0.05 or hum.Sit or hum.PlatformStand or root.Anchored then
+		if turning then
+			turning.AutoRotate = true
+			turning = nil
+		end
+		return
+	end
+	hum.AutoRotate = false
+	turning = hum
+	local goal = CFrame.lookAt(root.Position, root.Position + flat)
+	root.CFrame = root.CFrame:Lerp(goal, math.min(1, dt * 14))
+end
+
+local MUZZLE = CFrame.new(0, 0, -1) -- ústí hlavice v modelu proudnice
+
+-- Proud vody z ústí proudnice v její ose, zkrácený podle překážky zjištěné serverem
+local function drawWater(tool: Instance, handle: BasePart, hitDist: number?)
 	local isOpen = tool:GetAttribute("NozzleOpen") == true
 	local pat = (tool:GetAttribute("Pattern") or Config.NozzlePatterns.COMPACT) :: string
 	local flow = (tool:GetAttribute("EffectiveFlow") or 0) :: number
@@ -106,7 +165,28 @@ local function drawWater(tool: Instance, handle: BasePart, aimDir: Vector3?, hit
 	if not tip then
 		tip = Instance.new("Attachment")
 		tip.Name = "WaterTip"
+		tip.CFrame = MUZZLE
 		tip.Parent = handle
+	end
+	local jet = handle:FindFirstChild("WaterJet") :: Beam?
+	if not jet then
+		-- Souvislé jádro plného proudu
+		local finish = Instance.new("Attachment")
+		finish.Name = "WaterEnd"
+		finish.Parent = handle
+		jet = Instance.new("Beam")
+		jet.Name = "WaterJet"
+		jet.Attachment0 = tip
+		jet.Attachment1 = finish
+		jet.FaceCamera = true
+		jet.Segments = 1
+		jet.Width0 = 0.16
+		jet.Width1 = 0.5
+		jet.Color = ColorSequence.new(Color3.fromRGB(214, 236, 255))
+		jet.Transparency = NumberSequence.new(0.25, 0.7)
+		jet.LightInfluence = 0.6
+		jet.Enabled = false
+		jet.Parent = handle
 	end
 	local pe = tip:FindFirstChild("WaterEmitter") :: ParticleEmitter?
 	if not pe then
@@ -119,16 +199,19 @@ local function drawWater(tool: Instance, handle: BasePart, aimDir: Vector3?, hit
 		pe.EmissionDirection = Enum.NormalId.Front
 		pe.Parent = tip
 	end
-	if aimDir then
-		tip.WorldCFrame = CFrame.lookAt(handle.Position + aimDir * 1.1, handle.Position + aimDir * 2.1)
-	end
 	if not isOpen or flow <= 0 then
 		pe.Enabled = false
+		jet.Enabled = false
 		return
 	end
 	pe.Enabled = true
 	pe.Rate = math.clamp(flow, 30, 220)
-	local dist = hitDist or Config.Fire.COOLING[pat :: any].Distance
+	local dist = math.max(0.5, (hitDist or Config.Fire.COOLING[pat :: any].Distance) - 1.4) -- měřeno od ruky, kreslí se od ústí
+	jet.Enabled = pat == Config.NozzlePatterns.COMPACT
+	local finish = jet.Attachment1
+	if finish then
+		finish.CFrame = MUZZLE * CFrame.new(0, 0, -dist)
+	end
 	local speed = math.clamp(dist * 2.2, 8, 42)
 	pe.Speed = NumberRange.new(speed * 0.85, speed * 1.1)
 	pe.Lifetime = NumberRange.new(math.clamp(dist / speed, 0.15, 0.9))
@@ -144,6 +227,14 @@ local function drawWater(tool: Instance, handle: BasePart, aimDir: Vector3?, hit
 	end
 end
 
+-- Odpojí proudnici v ruce; hadice zůstane ležet na zemi
+local function detachNozzle(tool: Tool)
+	local socketId = tool:GetAttribute("AttachedSocketId")
+	if typeof(socketId) == "string" and socketId ~= "" then
+		Remotes.Get("SocketAction"):FireServer(socketId, "DetachNozzle")
+	end
+end
+
 local function startHud(tool: Tool)
 	destroyHud()
 
@@ -154,8 +245,8 @@ local function startHud(tool: Tool)
 	hudGui = sg
 
 	local frame = Instance.new("Frame")
-	frame.Size = UDim2.new(0, 265, 0, 210)
-	frame.Position = UDim2.new(1, -280, 1, -225)
+	frame.Size = UDim2.new(0, 265, 0, 252)
+	frame.Position = UDim2.new(1, -280, 1, -267)
 	frame.BackgroundColor3 = Theme.Colors.BgDark
 	frame.BackgroundTransparency = 0.1
 	frame.Parent = sg
@@ -211,6 +302,21 @@ local function startHud(tool: Tool)
 	patBtn.Parent = frame
 	Theme.Corner(patBtn, 6)
 
+	local detachBtn = Instance.new("TextButton")
+	detachBtn.Name = "Odpojit"
+	detachBtn.Size = UDim2.new(1, -16, 0, 32)
+	detachBtn.Position = UDim2.new(0, 8, 0, 208)
+	detachBtn.BackgroundColor3 = Theme.Colors.BgButton
+	detachBtn.Font = Enum.Font.SourceSansBold
+	detachBtn.TextSize = 13
+	detachBtn.TextColor3 = Theme.Colors.TextMain
+	detachBtn.Text = "Odpojit od hadice (X)"
+	detachBtn.Parent = frame
+	Theme.Corner(detachBtn, 6)
+
+	detachBtn.MouseButton1Click:Connect(function()
+		detachNozzle(tool)
+	end)
 	valveBtn.MouseButton1Click:Connect(function()
 		sendControl("Open", not (tool:GetAttribute("NozzleOpen") == true))
 	end)
@@ -237,7 +343,7 @@ local function startHud(tool: Tool)
 
 		status.Text = string.format(
 			"Připojení: %s\nTlak: %.1f bar  |  Průtok: %.0f l/min\nZpětný ráz: %.1f N",
-			if attached ~= "" then attached else "NEZAPOJENO (jdi k hadici C)",
+			if attached ~= "" then "na hadici" else "NEZAPOJENO (jdi k hadici C)",
 			press,
 			flow,
 			recoil
@@ -247,24 +353,23 @@ local function startHud(tool: Tool)
 		flowBtn.Text = string.format("Průtok (Q): %d l/m", flowSet)
 		patBtn.Text = "Tvar (R): " .. patternCzech(pat)
 
+		detachBtn.Visible = attached ~= ""
+
 		-- Vizuální proud vody z ústí proudnice (zkrácený podle okluze ze serveru)
 		local handle = tool:FindFirstChild("Handle") :: BasePart?
+		local aim = if handle and isSpraying(tool) then getAimDirection(streamOrigin(tool, handle)) else nil
+		faceAim(aim, dt)
 		if handle then
-			drawWater(tool, handle, getAimDirection(handle.Position), lastHitDistByUser[player.UserId])
+			pointNozzle(tool, handle, aim)
+			drawWater(tool, handle, lastHitDistByUser[player.UserId])
 		end
 
 		-- Odesílání směru míření ze středu kamery (15 Hz)
 		aimAccum += dt
 		if isOpen and flow > 0 and aimAccum >= 0.066 then
 			aimAccum = 0.0
-			if handle then
-				-- Dostřik se měří od ruky, aby nezávisel na tom, jak je model proudnice uchopený
-				local origin = (handle.CFrame * (tool :: Tool).Grip).Position
-				local dir = getAimDirection(origin)
-				if not dir then
-					return
-				end
-				Remotes.Get("AimNozzle"):FireServer(origin, dir)
+			if handle and aim then
+				Remotes.Get("AimNozzle"):FireServer(streamOrigin(tool, handle), aim)
 			end
 		end
 
@@ -296,8 +401,16 @@ function NozzleController.Init()
 		for _, other in ipairs(Players:GetPlayers()) do
 			local nozzle = other ~= player and other.Character and other.Character:FindFirstChild("Proudnice")
 			local handle = nozzle and nozzle:FindFirstChild("Handle")
-			if nozzle and handle and handle:IsA("BasePart") then
-				drawWater(nozzle, handle, lastAimByUser[other.UserId] or handle.CFrame.LookVector, lastHitDistByUser[other.UserId])
+			if nozzle and nozzle:IsA("Tool") and handle and handle:IsA("BasePart") then
+				pointNozzle(nozzle, handle, if isSpraying(nozzle) then lastAimByUser[other.UserId] else nil)
+				drawWater(nozzle, handle, lastHitDistByUser[other.UserId])
+			end
+		end
+		-- Proudnice položené na zemi: otevřená stříká dál tam, kam leží
+		for _, nozzle in ipairs(CollectionService:GetTagged("LaidNozzle")) do
+			local handle = nozzle:FindFirstChild("Handle")
+			if handle and handle:IsA("BasePart") then
+				drawWater(nozzle, handle, nozzle:GetAttribute("HitDist") :: number?)
 			end
 		end
 	end)
@@ -315,6 +428,7 @@ function NozzleController.Init()
 		char.ChildRemoved:Connect(function(child)
 			if child == activeTool then
 				activeTool = nil
+				faceAim(nil, 0)
 				destroyHud()
 			end
 		end)
@@ -331,7 +445,9 @@ function NozzleController.Init()
 			return
 		end
 		if activeTool then
-			if input.KeyCode == Enum.KeyCode.Q then
+			if input.KeyCode == Enum.KeyCode.X then
+				detachNozzle(activeTool)
+			elseif input.KeyCode == Enum.KeyCode.Q then
 				local cur = (activeTool:GetAttribute("FlowSetting") or Config.Water.DEFAULT_FLOW) :: number
 				sendControl("Flow", cycleFlow(cur))
 			elseif input.KeyCode == Enum.KeyCode.R then

@@ -87,6 +87,9 @@ local function laneX(dir: number): number?
 	if dir == 1 then
 		return -Config.Traffic.LANE_X
 	end
+	if scenario:FindFirstChild("ScenarioIncident") then
+		return Config.Traffic.LANE_X -- havarované auto pruh blokuje, viz obstaclesFor
+	end
 	if scenario:FindFirstChild("ScenarioGarage") then
 		return Config.Traffic.LANE_X_GARAGE
 	end
@@ -119,6 +122,11 @@ local function sceneStart(dir: number, cas: Obstacle?): number
 	if car and car:IsA("Model") and car.PrimaryPart then
 		start = car.PrimaryPart.Position.Z * dir - HALF_LENGTH
 	end
+	local incident = scenario and scenario:FindFirstChild("ScenarioIncident")
+	if incident and incident:IsA("Model") and incident.PrimaryPart then
+		-- CAS tu stojí daleko od nehody. Uzavírka platí kdekoli před nebezpečnou zónou, i mezi zónou a CAS.
+		return incident.PrimaryPart.Position.Z * dir - Config.Incident.ZONE_RADIUS * Config.STUDS_PER_METER
+	end
 	local house = scenario and scenario:FindFirstChild("ScenarioHouse")
 	local front = house and house:FindFirstChild("FireFront")
 	if front and front:IsA("BasePart") then
@@ -146,28 +154,84 @@ local function closureLine(dir: number, lane: number, start: number): number?
 	return if count >= Config.Traffic.CLOSE_MARKERS then line else nil
 end
 
-local function obstaclesFor(dir: number, cas: Obstacle?): { Obstacle }
+local function inLane(o: Obstacle, x: number): boolean
+	return o.X0 < x + HALF_WIDTH + 0.6 and o.X1 > x - HALF_WIDTH - 0.6
+end
+
+-- Část pásky, která vede přes jízdní pruh
+local function tapeObstacle(a: Vector3, b: Vector3, dir: number, lane: number): Obstacle?
+	local x0, x1 = lane - HALF_WIDTH - 0.6, lane + HALF_WIDTH + 0.6
+	if math.max(a.X, b.X) < x0 or math.min(a.X, b.X) > x1 then
+		return nil
+	end
+	local function zAt(x: number): number
+		return if math.abs(b.X - a.X) < 0.01 then a.Z else a.Z + (b.Z - a.Z) * math.clamp((x - a.X) / (b.X - a.X), 0, 1)
+	end
+	local s = math.min(zAt(x0) * dir, zAt(x1) * dir)
+	if math.abs(b.X - a.X) < 0.01 then
+		s = math.min(a.Z * dir, b.Z * dir)
+	end
+	return { S = s, X0 = math.min(a.X, b.X), X1 = math.max(a.X, b.X) }
+end
+
+-- Tělo hasiče, který stojí na zemi; posádku v kabině CAS auta neohrožují
+local function onFoot(player: Player): BasePart?
+	local char = player.Character
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	return if char and hum and not hum.SeatPart then char.PrimaryPart else nil
+end
+
+local function obstaclesFor(dir: number, lane: number, cas: Obstacle?): { Obstacle }
 	local list: { Obstacle } = {}
 	local function add(p: Vector3, half: number)
 		table.insert(list, { S = p.Z * dir - half, X0 = p.X - half, X1 = p.X + half })
 	end
 	for _, player in ipairs(Players:GetPlayers()) do
-		local root = player.Character and player.Character.PrimaryPart
+		local root = onFoot(player)
 		if root then
 			add(root.Position, 1)
 		end
 	end
 	if scenario then
+		local incident = scenario:FindFirstChild("ScenarioIncident")
+		if incident and incident:IsA("Model") and incident.PrimaryPart then
+			local p = incident.PrimaryPart.Position
+			-- Nákladní auto i s nákladem vypadlým za ním
+			table.insert(list, { S = p.Z * dir - 18, X0 = p.X - 6, X1 = p.X + 6 })
+		end
+		local unit = scenario:FindFirstChild("SpecialUnit", true)
+		local truck = if unit and unit:IsA("Model") then casObstacle(unit, dir) else nil
+		if truck then
+			table.insert(list, truck)
+		end
 		for _, m in ipairs(scenario:GetChildren()) do
 			if (m.Name == "PlacedDistributor" or m.Name == "PlacedPPV") and m:IsA("Model") and m.PrimaryPart then
 				add(m.PrimaryPart.Position, 1.2)
+			elseif m.Name == "DeployedTape" then
+				local a, b = m:GetAttribute("From"), m:GetAttribute("To")
+				local tape = if typeof(a) == "Vector3" and typeof(b) == "Vector3" then tapeObstacle(a, b, dir, lane) else nil
+				if tape then
+					table.insert(list, tape)
+				end
 			end
+		end
+	end
+	-- Kužel nebo sloupek v pruhu řidič nepřejede, ani když směr ještě není uzavřený
+	for _, marker in ipairs(CollectionService:GetTagged("SafetyPerimeter")) do
+		if marker:IsA("Model") and marker.PrimaryPart and marker:IsDescendantOf(Workspace) then
+			add(marker.PrimaryPart.Position, 0.7)
 		end
 	end
 	if cas then
 		table.insert(list, cas)
 	end
 	return list
+end
+
+-- Dráha, na které auta daného směru přijíždějí a mizí; k +Z je silnice delší kvůli příjezdu CAS
+local function roadSpan(dir: number): (number, number)
+	local far, near = Config.Road.FAR_END, Config.Road.NEAR_END
+	return if dir == 1 then -near else -far, if dir == 1 then far else near
 end
 
 local function removeCar(i: number)
@@ -186,7 +250,7 @@ local function spawnCar(dir: number, lane: number, speed: number)
 	state:SetAttribute("Horn", 0)
 	state:SetAttribute("Skid", 0)
 	state:SetAttribute("Model", "Auto" .. math.random(1, #PAINTS))
-	local s = -Config.Traffic.ROAD_END
+	local s = (roadSpan(dir))
 	state:SetAttribute("Z", s * dir)
 	state.Parent = folder
 	table.insert(cars, { State = state, Dir = dir, X = lane, S = s, V = speed, Waiting = 0, LastHit = {} })
@@ -202,7 +266,7 @@ local function hitPlayers(car: Car)
 	end
 	for _, player in ipairs(Players:GetPlayers()) do
 		local char = player.Character
-		local root = char and char.PrimaryPart
+		local root = onFoot(player)
 		local hum = char and char:FindFirstChildOfClass("Humanoid")
 		if root and hum and hum.Health > 0 and math.abs(root.Position.X - car.X) < HALF_WIDTH + 0.7 and root.Position.Y < 7 then
 			local ds = root.Position.Z * car.Dir - car.S
@@ -214,6 +278,28 @@ local function hitPlayers(car: Car)
 				InstructorService.TriggerRule("TRAFFIC_HIT", player)
 				bump(car.State, "Skid")
 				car.V *= 0.4
+			end
+		end
+	end
+end
+
+-- Kužel postavený těsně před jedoucí auto už řidič nestihne: auto ho odmrští ke krajnici, sloupek i s páskou spadne
+local function knockMarkers(car: Car)
+	if car.V < 5 then
+		return
+	end
+	for _, marker in ipairs(CollectionService:GetTagged("SafetyPerimeter")) do
+		local base = marker:IsA("Model") and marker:IsDescendantOf(Workspace) and marker.PrimaryPart
+		if base and marker:IsA("Model") then
+			local p = base.Position
+			if math.abs(p.X - car.X) < HALF_WIDTH + 0.5 and math.abs(p.Z * car.Dir - car.S) < HALF_LENGTH then
+				CollectionService:RemoveTag(marker, "SafetyPerimeter")
+				if marker.Name == "DeployedCone" then
+					marker:PivotTo(CFrame.new(math.sign(car.X) * 16, 0.6, p.Z + 5 * car.Dir) * CFrame.Angles(0, math.random() * 6, math.rad(90)))
+				else
+					marker:Destroy()
+				end
+				InstructorService.LogEvent("Auto srazilo kužel nebo sloupek postavený těsně před ním. Uzavírku stavte s předstihem.")
 			end
 		end
 	end
@@ -233,7 +319,7 @@ local function stepDirection(dir: number, cas: Obstacle?, beacons: boolean)
 			if line then "Jeden směr komunikace je uzavřen, auta zastaví před kužely nebo páskou." else "Jeden směr komunikace je znovu průjezdný."
 		)
 	end
-	local obstacles = obstaclesFor(dir, cas)
+	local obstacles = obstaclesFor(dir, lane, cas)
 	local cruise = if beacons then cfg.SPEED_BEACONS else cfg.SPEED
 	local sight = if beacons then cfg.SIGHT * 2 else cfg.SIGHT
 
@@ -259,7 +345,7 @@ local function stepDirection(dir: number, cas: Obstacle?, beacons: boolean)
 			end
 			for _, o in ipairs(obstacles) do
 				local ahead = o.S - (car.S + HALF_LENGTH)
-				if ahead > -1 and ahead < sight and o.X0 < car.X + HALF_WIDTH + 0.6 and o.X1 > car.X - HALF_WIDTH - 0.6 then
+				if ahead > -1 and ahead < sight and inLane(o, car.X) then
 					local stop = o.S - HALF_LENGTH - cfg.GAP * 0.6
 					if stop < stopS then
 						stopS = stop
@@ -290,11 +376,12 @@ local function stepDirection(dir: number, cas: Obstacle?, beacons: boolean)
 				bump(car.State, "Skid")
 			end
 			hitPlayers(car)
+			knockMarkers(car)
 
 			-- Varování: hasič na vozovce, auto přijíždí a směr není uzavřený
 			if not line and car.V > 6 then
 				for _, player in ipairs(Players:GetPlayers()) do
-					local root = player.Character and player.Character.PrimaryPart
+					local root = onFoot(player)
 					if root and math.abs(root.Position.X) < 13.8 then
 						local ds = root.Position.Z * dir - car.S
 						if ds > 0 and ds < 75 then
@@ -313,7 +400,7 @@ local function stepDirection(dir: number, cas: Obstacle?, beacons: boolean)
 	nextSpawn[dir] -= STEP
 	if nextSpawn[dir] <= 0 then
 		nextSpawn[dir] = cfg.INTERVAL_MIN + math.random() * (cfg.INTERVAL_MAX - cfg.INTERVAL_MIN)
-		if count < cfg.MAX_PER_DIRECTION and lastS > -cfg.ROAD_END + 45 then
+		if count < cfg.MAX_PER_DIRECTION and lastS > (roadSpan(dir)) + 45 then
 			spawnCar(dir, lane, cruise)
 		end
 	end
@@ -357,11 +444,15 @@ function TrafficService.Init()
 			end
 			local cas = Workspace:FindFirstChild("CAS")
 			local isCas = cas ~= nil and cas:IsA("Model")
+			-- Řidiče upozorní majáky i samotná sváděcí rampa
+			local warned = isCas
+				and ((cas :: Model):GetAttribute("BeaconsOn") == true or ((cas :: Model):GetAttribute("AlleyMode") or "Off") ~= "Off")
 			for _, dir in ipairs({ 1, -1 }) do
-				stepDirection(dir, if isCas then casObstacle(cas :: Model, dir) else nil, isCas and (cas :: Model):GetAttribute("BeaconsOn") == true)
+				stepDirection(dir, if isCas then casObstacle(cas :: Model, dir) else nil, warned)
 			end
 			for i = #cars, 1, -1 do
-				if cars[i].S > Config.Traffic.ROAD_END then
+				local _, finish = roadSpan(cars[i].Dir)
+				if cars[i].S > finish then
 					removeCar(i)
 				end
 			end

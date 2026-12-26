@@ -7,3 +7,10 @@
 
 # Testovací sestavení
 /build/
+
+# Stará verze 1: obsahuje cizí modely a zvuky z knihovny Robloxu, zůstává jen lokálně
+/FireTrainer_Simulation.rbxlx
+
+# Fotografie, zůstávají jen lokálně
+/fotky/
+/grafika-hasic/

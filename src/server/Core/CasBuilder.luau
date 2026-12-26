@@ -177,17 +177,17 @@ local function buildBody(k: ModelKit.Kit)
 		local first = buildShutter(k, if s < 0 then "Locker_PPE" else "Roleta", s, -2.55, 3.05, 1.9, 7.45)
 		local second = buildShutter(k, if s < 0 then "Shutter_Hoses" else "Shutter_Tech", s, 0.95, 3.3, 1.9, 7.45)
 		buildShutter(k, "Roleta", s, 4.6, 3.3, 4.6, 7.45)
-		buildShutter(k, "Roleta", s, 7.65, 2.0, 1.9, 7.45)
+		buildShutter(k, "Roleta", s, 7.65, 2.0, 3.6, 7.45) -- pod ní je výtlak čerpadla (buildRear)
 		if s < 0 then
 			CollectionService:AddTag(first, "CAS_LockerPPE")
 			addPrompt(first, "Obléci výstroj a IDP / odložit IDP", "Výstrojní skříň CAS")
 			CollectionService:AddTag(second, "CAS_Shutter")
-			second:SetAttribute("Category", "Hoses")
-			addPrompt(second, "Vybavení: Hadice a proudnice", "Nástavba CAS")
+			second:SetAttribute("Side", "Left")
+			addPrompt(second, "Otevřít roletu", "Hadice, rozdělovač, proudnice")
 		else
 			CollectionService:AddTag(second, "CAS_Shutter")
-			second:SetAttribute("Category", "Tech")
-			addPrompt(second, "Vybavení: TIC, PPV, Halligan, kužely, páska", "Nástavba CAS")
+			second:SetAttribute("Side", "Right")
+			addPrompt(second, "Otevřít roletu", "Nářadí, ventilátor, kužely, páska")
 		end
 
 		-- Bílý pruh s retroreflexním obrysem přes celou nástavbu včetně rolet
@@ -230,6 +230,14 @@ local function buildBody(k: ModelKit.Kit)
 		for z = -2.5, 7.4, 0.9 do
 			k:cyl("Pricka", half * 2, 0.12, CFrame.new(1.95, y, z), Color3.fromRGB(205, 210, 216), METAL, FLAT)
 		end
+	end
+	-- Výzva u žebříku na střeše; dosáhne na ni jen ten, kdo vylezl nahoru (EquipmentService)
+	local ladderSpot = k:block("ZebrikStrecha", Vector3.new(1, 0.4, 1), CFrame.new(1.95, 9.8, 5), ALU, nil, { Trans = 1, Shadow = false })
+	addPrompt(ladderSpot, "Vzít / vrátit žebřík", "Nastavovací žebřík")
+	local ladderPrompt = ladderSpot:FindFirstChildOfClass("ProximityPrompt")
+	if ladderPrompt then
+		ladderPrompt.HoldDuration = 0.6
+		ladderPrompt.MaxActivationDistance = 6
 	end
 	for _, x in ipairs({ -0.75, -0.3 }) do
 		k:tube("Savice", Vector3.new(x, 8.78, -1.6), Vector3.new(x, 8.78, 7.8), 0.42, BLACK, Enum.Material.Rubber)
@@ -307,15 +315,12 @@ local function buildRear(k: ModelKit.Kit, addSocket: AddSocket)
 	for i, color in ipairs({ Color3.fromRGB(40, 190, 80), Color3.fromRGB(210, 35, 35), YELLOW, Color3.fromRGB(45, 120, 215), WHITE }) do
 		k:cyl("Tlacitko", 0.08, 0.16, CFrame.new(-1.3 + (i - 1) * 0.65, 4.15, 0.02) * faceCf, color, nil, FLAT)
 	end
-	for _, gx in ipairs({ -1.6, 0, 1.6 }) do
-		local color = if gx == 0 then Color3.fromRGB(45, 120, 215) else Color3.fromRGB(205, 30, 30)
-		k:cyl("VentilKolo", 0.1, 0.62, CFrame.new(gx, 3.45, 0.14) * faceCf, color, nil, FLAT)
-		k:cyl("VentilHridel", 0.3, 0.14, CFrame.new(gx, 3.45, 0.06) * faceCf, STEEL, METAL, FLAT)
-	end
+	-- Jediné kolo na zádi patří plnicímu hrdlu pod ním, výtlaky mají svá kola na bocích
+	k:cyl("VentilKolo", 0.1, 0.62, CFrame.new(0, 3.45, 0.14) * faceCf, Color3.fromRGB(45, 120, 215), nil, FLAT)
+	k:cyl("VentilHridel", 0.3, 0.14, CFrame.new(0, 3.45, 0.06) * faceCf, STEEL, METAL, FLAT)
 
-	-- Výtlaky a plnicí hrdlo se spojkami Storz (porty vodní sítě)
-	local function outlet(name: string, x: number, color: Color3, id: string, kind: string)
-		local c = CFrame.new(x, 2.35, 9.15) * CFrame.Angles(0, math.rad(90), 0)
+	-- Výtlaky na bocích zádi a plnicí hrdlo vzadu, spojky Storz (porty vodní sítě). Osa hrdla +X míří do vozu
+	local function outlet(name: string, c: CFrame, color: Color3, id: string, kind: string)
 		local p = k:cyl(name, 0.7, 0.62, c, Color3.fromRGB(195, 200, 210), METAL, { Collide = true })
 		k:cyl(name .. "_Spojka", 0.2, 0.78, c * CFrame.new(-0.24, 0, 0), STEEL, METAL, FLAT)
 		k:cyl(name .. "_Barva", 0.1, 0.72, c * CFrame.new(0.05, 0, 0), color, nil, FLAT)
@@ -323,10 +328,22 @@ local function buildRear(k: ModelKit.Kit, addSocket: AddSocket)
 			k:block(name .. "_Ozub", Vector3.new(0.14, 0.12, 0.26), c * CFrame.Angles(r, 0, 0) * CFrame.new(-0.36, 0.28, 0), STEEL, METAL, FLAT)
 		end
 		addSocket(p, id, kind, "CAS", false)
+		p:SetAttribute("SpillAxis", -Vector3.xAxis)
 	end
-	outlet("Outlet_B1", -1.6, Color3.fromRGB(205, 30, 30), "CAS_B1", "B_Out")
-	outlet("Outlet_B2", 1.6, Color3.fromRGB(205, 30, 30), "CAS_B2", "B_Out")
-	outlet("Intake_TankFill", 0, Color3.fromRGB(45, 120, 215), "CAS_FILL", "B_In")
+	for _, s in ipairs({ -1, 1 }) do
+		local x = s * (HALF + 0.02)
+		local id = if s < 0 then "B1" else "B2"
+		k:block("VytlakRam", Vector3.new(0.08, 1.5, 2.1), CFrame.new(x, 2.6, 7.65), DARK, nil, FLAT)
+		k:block("VytlakDeska", Vector3.new(0.12, 1.36, 1.96), CFrame.new(x, 2.6, 7.65), ALU, METAL, FLAT)
+		outlet("Outlet_" .. id, CFrame.new(s * (HALF + 0.38), 2.4, 7.65) * CFrame.Angles(0, if s < 0 then 0 else math.pi, 0), Color3.fromRGB(205, 30, 30), "CAS_" .. id, "B_Out")
+		-- Kolo uzávěru vedle hrdla a štítek
+		local wheel = CFrame.new(s * (HALF + 0.24), 2.75, 8.3)
+		k:cyl("VytlakHridel", 0.3, 0.12, wheel, STEEL, METAL, FLAT)
+		k:cyl("VytlakKolo", 0.08, 0.5, wheel * CFrame.new(s * 0.12, 0, 0), Color3.fromRGB(205, 30, 30), nil, FLAT)
+		local tag = k:block("VytlakStitek", Vector3.new(0.04, 0.3, 0.9), CFrame.new(s * (HALF + 0.1), 3.08, 7.5), RED, nil, FLAT)
+		ModelKit.label(tag, if s < 0 then Enum.NormalId.Left else Enum.NormalId.Right, "VÝTLAK " .. id, WHITE)
+	end
+	outlet("Intake_TankFill", CFrame.new(0, 2.35, 9.15) * CFrame.Angles(0, math.rad(90), 0), Color3.fromRGB(45, 120, 215), "CAS_FILL", "B_In")
 
 	-- Výstražná alej, žebřík na střechu, nárazník, značka a tažné zařízení
 	k:block("AmberAlley", Vector3.new(4.5, 0.36, 0.14), CFrame.new(0, 7.95, 9.05), BLACK, nil, FLAT)
@@ -344,9 +361,56 @@ local function buildRear(k: ModelKit.Kit, addSocket: AddSocket)
 	for y = 3.1, 8.4, 0.62 do
 		k:cyl("ZebrikPricka", 0.5, 0.08, CFrame.new(2.8, y, 9.28), ALU, METAL, FLAT)
 	end
+	-- Neviditelná šplhací část, po které se leze na střechu; končí v její úrovni
+	local climb = Instance.new("TrussPart")
+	climb.Name = "ZebrikZadSplh"
+	climb.Size = Vector3.new(2, 8, 2)
+	climb.CFrame = k.Base * CFrame.new(2.8, 4.5, 8.8)
+	climb.Transparency = 1
+	climb.CastShadow = false
+	climb.CanQuery = false
+	climb.Anchored = true
+	climb.Parent = k.Parent
 	k:block("ZadniNaraznik", Vector3.new(6.6, 0.34, 0.5), CFrame.new(0, 1.3, 8.85), STEEL, METAL, { Collide = true })
 	VehicleParts.Plate(k, CFrame.new(-1.0, 1.31, 9.13), "2H6 0150", true)
 	k:block("TazneZarizeni", Vector3.new(0.5, 0.36, 0.5), CFrame.new(0.6, 0.95, 9.0), DARK, METAL, FLAT)
+end
+
+-- Zakládací klín pod nákladní kolo. Počátek je na ose kola ve výšce y = 0, klín leží směrem +Z
+-- a jeho čelo kopíruje oblouk pneumatiky, takže k ní přiléhá celou plochou.
+local CHOCK_GROUND = 0.2 -- povrch vozovky
+local CHOCK_FACE = { 0.82, 1.0, 1.15, 1.27, 1.36 } -- vzdálenosti od osy kola, mezi nimi jsou rovné plošky
+local CHOCK_W = 0.56
+
+local function wheelChock(k: ModelKit.Kit, name: string, base: CFrame, trans: number)
+	local plastic: ModelKit.Opts = { Trans = trans }
+	local detail: ModelKit.Opts = { Trans = trans, Shadow = false }
+	local function rise(z: number): number
+		return REAR_AXLE.Y - math.sqrt(1.48 ^ 2 - z * z) - CHOCK_GROUND
+	end
+	local function at(y: number, z: number): CFrame
+		return base * CFrame.new(0, CHOCK_GROUND + y, z)
+	end
+	for i = 1, #CHOCK_FACE - 1 do
+		local z0, z1 = CHOCK_FACE[i], CHOCK_FACE[i + 1]
+		local h0, h1 = rise(z0), rise(z1)
+		k:block(name, Vector3.new(CHOCK_W, h0, z1 - z0), at(h0 / 2, (z0 + z1) / 2), YELLOW, nil, plastic)
+		k:wedge(name, Vector3.new(CHOCK_W, h1 - h0, z1 - z0), at((h0 + h1) / 2, (z0 + z1) / 2), YELLOW, nil, plastic)
+		-- Protiskluzové žebro na čele
+		k:block(name, Vector3.new(CHOCK_W * 0.9, 0.03, 0.03), at(h1 - 0.005, z1 - 0.01), BLACK, Enum.Material.Rubber, detail)
+	end
+	local top = CHOCK_FACE[#CHOCK_FACE]
+	local h = rise(top)
+	k:block(name, Vector3.new(CHOCK_W, h, 0.12), at(h / 2, top + 0.06), YELLOW, nil, plastic)
+	-- Strmá zadní stěna s výztuhami, pryžová pata a ocelové madlo
+	k:wedge(name, Vector3.new(CHOCK_W * 0.8, h * 0.94, 0.34), at(h * 0.47, top + 0.29) * CFrame.Angles(0, math.pi, 0), YELLOW:Lerp(BLACK, 0.25), nil, plastic)
+	for _, x in ipairs({ -1, 1 }) do
+		k:wedge(name, Vector3.new(0.07, h, 0.38), at(h / 2, top + 0.31) * CFrame.new(x * (CHOCK_W / 2 - 0.035), 0, 0) * CFrame.Angles(0, math.pi, 0), YELLOW, nil, plastic)
+		-- Odlehčovací otvor v boku
+		k:cyl(name, 0.01, 0.24, at(h * 0.36, top - 0.02) * CFrame.new(x * (CHOCK_W / 2 + 0.002), 0, 0), BLACK, nil, detail)
+	end
+	k:block(name, Vector3.new(CHOCK_W + 0.02, 0.05, 1.0), at(0.025, top - 0.02), BLACK, Enum.Material.Rubber, detail)
+	k:cyl(name, CHOCK_W * 0.7, 0.05, at(h * 0.72, top + 0.36), STEEL, METAL, detail)
 end
 
 function CasBuilder.Build(pivot: CFrame, addSocket: AddSocket): Model
@@ -356,6 +420,7 @@ function CasBuilder.Build(pivot: CFrame, addSocket: AddSocket): Model
 	cas:SetAttribute("HandbrakeSet", false)
 	cas:SetAttribute("ChocksPlaced", false)
 	cas:SetAttribute("BeaconsOn", false)
+	cas:SetAttribute("AlleyMode", "Off")
 	cas:SetAttribute("DamageHeat", 0)
 
 	local k = ModelKit.new(cas, pivot)
@@ -379,23 +444,22 @@ function CasBuilder.Build(pivot: CFrame, addSocket: AddSocket): Model
 		k:cyl("Naprava", 4.6, 0.5, CFrame.new(0, 1.45, z), DARK, METAL, FLAT)
 	end
 
-	-- Zakládací klíny u levého zadního kola: obrys místa a dva klíny, které se objeví po založení
-	local spot = k:block("WheelChockSpot", Vector3.new(1.3, 0.12, 4.6), CFrame.new(-4.2, 0.27, REAR_AXLE.Z), YELLOW, nil, { Trans = 0.55, Shadow = false, Query = true })
+	-- Zakládací klíny k levému zadnímu kolu: vozí se v držácích za ním, po založení se objeví u pneumatiky
+	local spot = k:block("WheelChockSpot", Vector3.new(1.3, 0.12, 4.6), CFrame.new(-4.2, 0.27, REAR_AXLE.Z), YELLOW, nil, { Trans = 1, Shadow = false, Query = true })
 	CollectionService:AddTag(spot, "CAS_ChockSpot")
 	addPrompt(spot, "Založit klíny & zapnout majáky", "Zajištění CAS (ML O.5)")
-	for _, dir in ipairs({ -1, 1 }) do
-		local w = Instance.new("WedgePart")
-		w.Name = "ZakladaciKlin"
-		w.Size = Vector3.new(1.0, 0.85, 1.2)
-		-- Šikmá plocha míří ke kolu
-		w.CFrame = pivot * CFrame.new(-3.0, 0.63, REAR_AXLE.Z + dir * 1.55) * CFrame.Angles(0, if dir > 0 then 0 else math.pi, 0)
-		w.Anchored = true
-		w.CanCollide = false
-		w.CanQuery = false
-		w.Color = YELLOW
-		w.Material = Enum.Material.SmoothPlastic
-		w.Transparency = 1
-		w.Parent = cas
+	-- Kratší dosah, aby výzva u zádi nepřebila připojení hadice k výtlaku B1
+	local spotPrompt = spot:FindFirstChildOfClass("ProximityPrompt")
+	if spotPrompt then
+		spotPrompt.MaxActivationDistance = 5.5
+	end
+	for i, dir in ipairs({ -1, 1 }) do
+		local turn = CFrame.Angles(0, if dir > 0 then 0 else math.pi, 0)
+		wheelChock(k, "ZakladaciKlin", CFrame.new(-2.95, 0, REAR_AXLE.Z) * turn, 1)
+		-- V držáku stojí klín na výšku, základnou k vozu
+		local slot = CFrame.new(-2.85, 0.95, 6.35 + i * 0.75)
+		wheelChock(k, "KlinVDrzaku", slot * CFrame.Angles(math.rad(90), 0, 0) * CFrame.Angles(0, 0, math.rad(90)) * CFrame.new(0, -CHOCK_GROUND, -1.35), 0)
+		k:block("DrzakKlinu", Vector3.new(0.08, 1.0, 0.62), slot * CFrame.new(0.05, 0.1, 0), DARK, METAL, FLAT)
 	end
 
 	cas.Parent = Workspace

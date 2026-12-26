@@ -1,5 +1,6 @@
 --!strict
--- Uzavřená garáž: riziko a průběh backdraftu (BŘ ML P.14) a vynesení zachraňované osoby
+-- Uzavřená garáž: riziko a průběh backdraftu (BŘ ML P.14). Ve všech scénářích také vynesení
+-- zachraňované osoby a její předání na nosítka záchranné služby.
 
 local Workspace = game:GetService("Workspace")
 local Players = game:GetService("Players")
@@ -10,17 +11,24 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Ground = require(Shared:WaitForChild("Ground"))
+local Remotes = require(Shared:WaitForChild("Net"):WaitForChild("Remotes"))
 
 local Core = script.Parent.Parent:WaitForChild("Core")
 local InstructorService = require(Core:WaitForChild("InstructorService"))
+local EquipmentService = require(Core:WaitForChild("EquipmentService"))
 local VictimBuilder = require(Core:WaitForChild("VictimBuilder"))
 
 local NozzleServerService = require(script.Parent:WaitForChild("NozzleServerService"))
 
 local GarageService = {}
 
-local CARRY_SPEED = 9
-local carriers: { [BasePart]: { Player: Player, Char: Model, Speed: number, LastPos: Vector3 } } = {}
+export type CarryMode = "Arms" | "Drag"
+
+local CARRY_SPEED: { [CarryMode]: number } = { Arms = 9, Drag = 7 }
+local LAY_AHEAD = 2.6 -- studs před hasičem, kam se osoba pokládá
+
+type Carrier = { Player: Player, Char: Model, Speed: number, LastFrame: CFrame, NoTools: RBXScriptConnection }
+local carriers: { [BasePart]: Carrier } = {}
 
 local function zoneOf(inst: Instance): BasePart?
 	local garage = inst:FindFirstAncestor("ScenarioGarage")
@@ -101,43 +109,137 @@ function GarageService.OnDoorOpened(door: BasePart, doorFrame: CFrame)
 	end)
 end
 
--- Hasič si osobu naloží na záda a nese ji ven
-function GarageService.PickUpVictim(player: Player, victim: BasePart): boolean
+local function setPrompts(victim: BasePart, enabled: boolean)
+	for _, prompt in ipairs(victim:GetChildren()) do
+		if prompt:IsA("ProximityPrompt") then
+			prompt.Enabled = enabled
+		end
+	end
+end
+
+-- Poloha osoby vůči hasiči: napříč v náruči před hrudníkem, nebo tažená po zemi hlavou k němu
+local function carryOffset(mode: CarryMode, hum: Humanoid, root: BasePart): CFrame
+	if mode == "Drag" then
+		local floor = -(hum.HipHeight + root.Size.Y / 2)
+		return CFrame.new(0, floor + 0.55, 3.15)
+	end
+	return CFrame.new(0, 0.62, -1.3) * CFrame.Angles(0, math.rad(-90), 0)
+end
+
+-- Hasič vezme osobu do náruče před sebe, nebo ji táhne po zemi, až k vozu záchranné služby
+function GarageService.PickUpVictim(player: Player, victim: BasePart, mode: CarryMode): boolean
 	local char = player.Character
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
 	local hrp = char and char.PrimaryPart
-	if not char or not hum or not hrp or carriers[victim] then
+	if not char or not hum or not hrp or hum.Health <= 0 or carriers[victim] or char:GetAttribute("CarryMode") then
 		return false
 	end
-	carriers[victim] = { Player = player, Char = char, Speed = hum.WalkSpeed, LastPos = hrp.Position }
+	local full = EquipmentService.HandsFull(player)
+	if full then
+		InstructorService.Notify(player, "Záchrana osoby", full .. ": na osobu potřebujete obě ruce. Nejdřív to odložte na zem (G).")
+		return false
+	end
+	-- Obě ruce drží osobu, nářadí si hasič do té doby nevezme
+	hum:UnequipTools()
+	local noTools = char.ChildAdded:Connect(function(child)
+		if child:IsA("Tool") then
+			task.defer(function()
+				hum:UnequipTools()
+			end)
+			InstructorService.Notify(player, "Záchrana osoby", "Máte plné ruce. Osobu nejdřív položte (G).")
+		end
+	end)
+	carriers[victim] = { Player = player, Char = char, Speed = hum.WalkSpeed, LastFrame = hrp.CFrame, NoTools = noTools }
+	setPrompts(victim, false)
 	victim.CanCollide = false
 	victim.Massless = true
-	VictimBuilder.SetPose(victim, "Carried")
-	victim.CFrame = hrp.CFrame * CFrame.new(0, 1.3, 1.1) * CFrame.Angles(0, math.rad(90), 0)
+	VictimBuilder.SetPose(victim, if mode == "Drag" then "Dragged" else "Carried")
+	victim.CFrame = hrp.CFrame * carryOffset(mode, hum, hrp)
 	local weld = Instance.new("WeldConstraint")
 	weld.Name = "CarryWeld"
 	weld.Part0 = hrp
 	weld.Part1 = victim
 	weld.Parent = victim
 	victim.Anchored = false
-	hum.WalkSpeed = CARRY_SPEED
-	InstructorService.LogEvent(string.format("%s našel osobu a vynáší ji ven.", player.Name))
+	hum.WalkSpeed = CARRY_SPEED[mode]
+	char:SetAttribute("CarryMode", mode) -- polohu paží podle toho kreslí CarryController
+	InstructorService.LogEvent(string.format(if mode == "Drag" then "%s táhne osobu do bezpečí." else "%s vzal osobu do náruče a vynáší ji.", player.Name))
 	return true
 end
 
-local function putDown(victim: BasePart, pos: Vector3)
+local function endCarry(victim: BasePart, info: Carrier)
+	carriers[victim] = nil
+	info.NoTools:Disconnect()
+	info.Char:SetAttribute("CarryMode", nil)
+	local hum = info.Char:FindFirstChildOfClass("Humanoid")
+	if hum then
+		hum.WalkSpeed = info.Speed
+	end
+end
+
+local function release(victim: BasePart, info: Carrier, place: CFrame)
 	local weld = victim:FindFirstChild("CarryWeld")
 	if weld then
 		weld:Destroy()
 	end
 	victim.Anchored = true
-	victim.CFrame = CFrame.new(pos.X, Ground.Snap(pos).Y + 0.5, pos.Z)
+	victim.CFrame = place
 	VictimBuilder.SetPose(victim, "Lying")
-	local info = carriers[victim]
-	carriers[victim] = nil
-	local hum = info and info.Char:FindFirstChildOfClass("Humanoid")
-	if hum then
-		hum.WalkSpeed = info.Speed
+	endCarry(victim, info)
+end
+
+-- Položí osobu na zem před hasiče; těsně u zdi zůstane u jeho nohou
+local function layOnGround(victim: BasePart, info: Carrier)
+	local at = info.LastFrame
+	local look = at.LookVector * Vector3.new(1, 0, 1)
+	look = if look.Magnitude > 0.01 then look.Unit else -Vector3.zAxis
+	local params = RaycastParams.new()
+	params.FilterDescendantsInstances = { info.Char :: Instance, victim }
+	params.RespectCanCollide = true
+	local pos = at.Position
+	if not Workspace:Raycast(pos, look * (LAY_AHEAD + 1), params) then
+		pos += look * LAY_AHEAD
+	end
+	local ground = Vector3.new(pos.X, Ground.Snap(pos).Y + 0.5, pos.Z)
+	release(victim, info, CFrame.lookAt(ground, ground + look:Cross(Vector3.yAxis)))
+	setPrompts(victim, true)
+end
+
+-- Osoba je mimo nebezpečí, ale hasič ji nese dál až k záchrance
+local function reachedSafety(victim: BasePart, player: Player)
+	if victim:GetAttribute("OutOfDanger") ~= true then
+		victim:SetAttribute("OutOfDanger", true)
+		InstructorService.LogEvent(string.format("%s vynesl osobu z nebezpečí.", player.Name))
+		InstructorService.Notify(player, "Záchrana osoby", "Osoba je z nejhoršího venku. Odneste ji na nosítka k vozu záchranné služby.")
+	end
+end
+
+-- Uloží nesenou osobu na nosítka; vrací false, když hráč nikoho nenese
+local function handOver(player: Player, bed: BasePart): boolean
+	for victim, info in pairs(carriers) do
+		if info.Player == player and victim:IsDescendantOf(Workspace) then
+			release(victim, info, bed.CFrame * CFrame.new(0, bed.Size.Y / 2 + 0.5, 0))
+			victim:SetAttribute("OutOfDanger", true)
+			victim:SetAttribute("Rescued", true)
+			InstructorService.LogEvent(string.format("%s předal osobu zdravotnické záchranné službě.", player.Name))
+			return true
+		end
+	end
+	InstructorService.Notify(player, "Záchranná služba", "Zdravotníci čekají u nosítek. Přineste jim zachráněnou osobu.")
+	return false
+end
+
+local function bindBeds()
+	for _, bed in ipairs(CollectionService:GetTagged("AmbulanceBed")) do
+		local prompt = bed:FindFirstChildOfClass("ProximityPrompt")
+		if prompt and bed:IsA("BasePart") and prompt:GetAttribute("Bound") ~= true then
+			prompt:SetAttribute("Bound", true)
+			prompt.Triggered:Connect(function(player)
+				if handOver(player, bed) then
+					prompt.Enabled = false
+				end
+			end)
+		end
 	end
 end
 
@@ -145,34 +247,45 @@ local function updateCarry()
 	for victim, info in pairs(carriers) do
 		if not victim:IsDescendantOf(Workspace) then
 			-- Změna scénáře během nesení
-			local hum = info.Char:FindFirstChildOfClass("Humanoid")
-			if hum then
-				hum.WalkSpeed = info.Speed
-			end
-			carriers[victim] = nil
+			endCarry(victim, info)
 			continue
 		end
 		local hrp = info.Char.PrimaryPart
 		local hum = info.Char:FindFirstChildOfClass("Humanoid")
 		local zone = zoneOf(victim)
 		if not hrp or not hum or hum.Health <= 0 or not info.Char:IsDescendantOf(Workspace) then
-			putDown(victim, info.LastPos)
-			local prompt = victim:FindFirstChildOfClass("ProximityPrompt")
-			if prompt then
-				prompt.Enabled = true
+			layOnGround(victim, info)
+			continue
+		end
+		info.LastFrame = hrp.CFrame
+		-- Venkovní nebezpečná zóna: osoba je z nebezpečí venku za jejím poloměrem
+		local center, radius = victim:GetAttribute("DangerCenter"), victim:GetAttribute("DangerRadius")
+		if typeof(center) == "Vector3" and typeof(radius) == "number" then
+			local away = (hrp.Position - center) * Vector3.new(1, 0, 1)
+			if away.Magnitude > radius then
+				reachedSafety(victim, info.Player)
 			end
 			continue
 		end
-		info.LastPos = hrp.Position
 		if zone and hrp.Position.Y < Ground.UPSTAIRS and not GarageService.IsInside(hrp.Position, zone, 5) then
-			putDown(victim, hrp.Position + hrp.CFrame.LookVector * 3)
-			victim:SetAttribute("Rescued", true)
-			InstructorService.LogEvent(string.format("%s vynesl osobu do bezpečí. Předat zdravotníkům.", info.Player.Name))
+			reachedSafety(victim, info.Player)
 		end
 	end
 end
 
 function GarageService.Init()
+	-- Klávesa G: hasič položí osobu, kterou nese nebo táhne
+	Remotes.Get("LayVictim").OnServerEvent:Connect(function(player)
+		for victim, info in pairs(carriers) do
+			if info.Player == player and info.Char.PrimaryPart then
+				info.LastFrame = info.Char.PrimaryPart.CFrame
+				layOnGround(victim, info)
+				InstructorService.LogEvent(string.format("%s položil osobu na zem.", player.Name))
+				break
+			end
+		end
+	end)
+
 	local accum = 0.0
 	RunService.Heartbeat:Connect(function(dt)
 		accum += dt
@@ -180,6 +293,7 @@ function GarageService.Init()
 			return
 		end
 		accum = 0.0
+		bindBeds()
 		updateCarry()
 		for _, zone in ipairs(CollectionService:GetTagged("CompartmentZone")) do
 			if zone:IsA("BasePart") then

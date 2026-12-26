@@ -2,12 +2,14 @@
 -- Kompartmentální simulace požáru, teplot, kouře a termálního návratu (EV/LPG)
 
 local Workspace = game:GetService("Workspace")
+local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
+local Arrival = require(Shared:WaitForChild("Arrival"))
 local Types = require(Shared:WaitForChild("Types"))
 local Zones = require(Shared:WaitForChild("Zones"))
 
@@ -17,12 +19,65 @@ local InstructorService = require(Core:WaitForChild("InstructorService"))
 local FireService = {}
 
 local lastShock: { [Player]: number } = setmetatable({}, { __mode = "k" }) :: any
+local lastHosing: { [Player]: number } = setmetatable({}, { __mode = "k" }) :: any
 
+-- Hasí hráč právě teď hořící ohnisko? (HazardService podle toho kontroluje IDP)
+function FireService.IsFighting(player: Player): boolean
+	local at = lastHosing[player]
+	return at ~= nil and os.clock() - at < 0.6
+end
+
+-- Dokud pro osobu v domě nikdo nejde, má záchrana přednost před hašením (BŘ ML O.7)
+local function checkRescueFirst(house: Instance, shooter: Player?)
+	local victim = house:FindFirstChild("Victim")
+	if not victim or victim:GetAttribute("OutOfDanger") == true or victim:FindFirstChild("CarryWeld") then
+		return
+	end
+	for _, zone in ipairs(house:GetChildren()) do
+		if zone:IsA("BasePart") and CollectionService:HasTag(zone, "CompartmentZone") then
+			for _, other in ipairs(Players:GetPlayers()) do
+				local root = other ~= shooter and other.Character and other.Character.PrimaryPart
+				if root and Zones.Contains(zone, root.Position) then
+					return -- kolega je uvnitř, proud ho kryje
+				end
+			end
+		end
+	end
+	InstructorService.TriggerRule("HOUSE_RESCUE_FIRST", shooter)
+end
+
+-- Díly, na které právě dopadá voda. Klient podle WaterLpm a WaterPattern kreslí páru a sražený plamen
+local hits: { [BasePart]: { At: number, Lpm: number } } = {}
+local HIT_HOLD_SEC = 0.35
+
+local function markHit(part: BasePart, pattern: Types.NozzlePattern, flowLpm: number)
+	local now = os.clock()
+	local hit = hits[part]
+	-- Při zásahu více proudy platí ten nejsilnější
+	if not hit or flowLpm >= hit.Lpm then
+		hits[part] = { At = now, Lpm = flowLpm }
+		part:SetAttribute("WaterLpm", math.round(flowLpm / 10) * 10)
+		part:SetAttribute("WaterPattern", pattern)
+	elseif now - hit.At > HIT_HOLD_SEC then
+		hits[part] = nil
+	end
+end
+
+local function clearOldHits()
+	local now = os.clock()
+	for part, hit in pairs(hits) do
+		if now - hit.At > HIT_HOLD_SEC then
+			hits[part] = nil
+			part:SetAttribute("WaterLpm", 0)
+		end
+	end
+end
+
+-- Velikost plamene kreslí klient (FireEffectsController)
 local function setFireVisuals(part: BasePart, active: boolean, heat: number)
 	local fire = part:FindFirstChildOfClass("Fire")
 	if fire then
 		fire.Enabled = active
-		fire.Size = math.clamp(heat / 55, 3, 16)
 	end
 	local smoke = part:FindFirstChildOfClass("Smoke")
 	if smoke then
@@ -34,19 +89,23 @@ local function setFireVisuals(part: BasePart, active: boolean, heat: number)
 	end
 end
 
--- Aplikace vody z proudnice na konkrétní zasažený objekt (voláno z NozzleServerService)
+-- Aplikace vody z proudnice na konkrétní zasažený objekt (voláno z NozzleServerService).
+-- shooter je nil u proudnice, která leží na zemi: nikoho pak nemůže zranit proud ani odražený plamen
 function FireService.ApplyWaterToPart(
 	hitPart: BasePart,
 	pattern: Types.NozzlePattern,
 	flowLpm: number,
 	dt: number,
-	shooter: Player
+	shooter: Player?
 )
 	local coolCfg = Config.Fire.COOLING[pattern]
 	if not coolCfg or flowLpm <= 0 then
 		return
 	end
 	local flowScale = flowLpm / Config.Water.DEFAULT_FLOW
+	if hitPart:GetAttribute("SurfaceTemp") ~= nil or CollectionService:HasTag(hitPart, "CompartmentZone") then
+		markHit(hitPart, pattern, flowLpm)
+	end
 
 	-- Nádrž LPG má velkou tepelnou setrvačnost, chladne pomaleji než plech
 	if CollectionService:HasTag(hitPart, "LpgValve") then
@@ -84,6 +143,10 @@ function FireService.ApplyWaterToPart(
 	local fuel = (hitPart:GetAttribute("Fuel") or 0) :: number
 	local fuelClass = (hitPart:GetAttribute("FuelClass") or "Solid") :: Types.FuelClass
 
+	if shooter and hitPart:GetAttribute("Active") == true then
+		lastHosing[shooter] = os.clock()
+	end
+
 	-- Speciální nebezpečí: vzkypění horkého kapalného paliva kompaktním proudem
 	if fuelClass == "Liquid" and pattern == Config.NozzlePatterns.COMPACT and heat > Config.Fire.TEMP_BOIL_EXPLOSION then
 		InstructorService.TriggerRule("LIQUID_BOILOVER", shooter)
@@ -94,7 +157,7 @@ function FireService.ApplyWaterToPart(
 		exp.BlastPressure = 0
 		exp.DestroyJointRadiusPercent = 0 -- jinak výbuch rovnou zabije každého v dosahu
 		exp.Parent = Workspace
-		local hum = shooter.Character and shooter.Character:FindFirstChildOfClass("Humanoid")
+		local hum = shooter and shooter.Character and shooter.Character:FindFirstChildOfClass("Humanoid")
 		if hum then
 			hum:TakeDamage(30 * dt)
 		end
@@ -109,10 +172,13 @@ function FireService.ApplyWaterToPart(
 		shockRule, shockDamage = "EV_CHARGING_SHOCK", Config.Ev.SHOCK_DAMAGE
 	end
 	local house = hitPart:FindFirstAncestor("ScenarioHouse")
+	if house and hitPart:GetAttribute("Active") == true then
+		checkRescueFirst(house, shooter)
+	end
 	if house and house:GetAttribute("PowerOn") == true then
 		shockRule, shockDamage = "HOUSE_POWER_SHOCK", Config.House.SHOCK_DAMAGE
 	end
-	if shockRule then
+	if shockRule and shooter then
 		InstructorService.TriggerRule(shockRule, shooter)
 		-- Proud může v jednom kroku zasáhnout víc ohnisek, šok se počítá jen jednou
 		local now = os.clock()
@@ -137,7 +203,8 @@ function FireService.ApplyWaterToPart(
 
 	-- Hořící únik plynu: mlha ani clona ho nezhasí, silný kompaktní proud plamen srazí,
 	-- plyn ale uniká dál (výbušnou směs řeší GasTankService)
-	if fuelClass == "GasLeak" and hitPart:GetAttribute("Leaking") == true then
+	-- Nehořící únik voda nezapálí, proto se to týká jen hořícího plynu.
+	if fuelClass == "GasLeak" and hitPart:GetAttribute("Leaking") == true and hitPart:GetAttribute("Active") == true then
 		nextFuel = fuel
 		nextHeat = if pattern == Config.NozzlePatterns.COMPACT
 			then math.max(Config.Fire.TEMP_AMBIENT, heat - 110.0 * flowScale * dt)
@@ -156,12 +223,16 @@ end
 function FireService.Init()
 	local accum = 0.0
 	RunService.Heartbeat:Connect(function(dt)
+		clearOldHits()
 		accum += dt
 		if accum < 0.5 then
 			return
 		end
 		local stepDt = accum
 		accum = 0.0
+		if Arrival.EnRoute() then
+			return -- požár se vyvíjí až od příjezdu
+		end
 
 		for _, inst in ipairs(CollectionService:GetTagged("FireNode")) do
 			if not inst:IsA("BasePart") then

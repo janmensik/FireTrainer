@@ -116,6 +116,11 @@ local function stepPlayers()
 		if not char or not head then
 			continue
 		end
+		local root = char.PrimaryPart
+		if root then
+			local spill = num(root, "SpillLpm") -- voda z neseného konce hadice
+			loop(root, "ZvukVytoku", IDS.Water, spill > 0, math.clamp(spill / 700, 0.2, 0.8), 0.8, 8, 90)
+		end
 		local air = num(p, "ScbaAirBar")
 		local breathing = p:GetAttribute("ScbaMaskOn") == true and air > 0
 		loop(head, "ZvukDychani", IDS.Breathing, breathing, if p == Players.LocalPlayer then 0.35 else 0.25, 1, 3, 25)
@@ -130,13 +135,42 @@ local function stepPlayers()
 	end
 end
 
+-- Zvuk motoru CAS doznívá k novým otáčkám plynule, jako skutečný motor
+local engineShare = 0.0
+
 local function stepMachines()
 	local cas = Workspace:FindFirstChild("CAS")
 	local branches = ReplicatedStorage:FindFirstChild("WaterBranches")
 	if cas and cas:IsA("Model") and cas.PrimaryPart and branches then
 		local running = branches:GetAttribute("PtoActive") == true
-		local rpm = math.max(num(branches, "Rpm"), Config.Water.RPM.MIN)
-		loop(cas.PrimaryPart, "ZvukCerpadla", IDS.Diesel, true, if running then 0.45 + rpm / 7000 else 0.25, if running then 0.75 + rpm / 2800 * 0.8 else 0.8, 10, 130)
+		local range = Config.Water.RPM
+		local share = math.clamp((num(branches, "Rpm") - range.MIN) / (range.MAX - range.MIN), 0, 1)
+		-- Za jízdy jdou otáčky za rychlostí, převodovka řadí po třetinách
+		local pace = cas.PrimaryPart.AssemblyLinearVelocity.Magnitude / Config.Drive.MAX_SPEED
+		if pace > 0.02 and pace < 1.5 then
+			share = math.max(share, 0.25 + 0.45 * (pace * 3 % 1))
+		end
+		engineShare += (share - engineShare) * 0.45
+		-- Výška tónu jde za plynem i bez čerpadla; zapnutý pomocný pohon motor zatíží a zesílí
+		local load = if running then 1 else 0
+		loop(cas.PrimaryPart, "ZvukCerpadla", IDS.Diesel, true, 0.3 + 0.5 * engineShare + 0.12 * load, 0.75 + 1.05 * engineShare + 0.05 * load, 12, 140)
+	end
+	local roof = cas and cas:FindFirstChild("BeaconBar")
+	if cas and roof then
+		-- Dvoutónová houkačka: tatáž smyčka střídá dvě výšky
+		local tone = if os.clock() % 1.2 < 0.6 then 1 else 1.33
+		loop(roof, "ZvukSireny", IDS.Horn, cas:GetAttribute("SirenOn") == true, 0.45, tone, 15, 260)
+	end
+	for _, nozzle in ipairs(CollectionService:GetTagged("LaidNozzle")) do
+		local handle = nozzle:FindFirstChild("Handle")
+		if handle then
+			local flow = num(nozzle, "EffectiveFlow")
+			loop(handle, "ZvukVody", IDS.Water, nozzle:GetAttribute("NozzleOpen") == true and flow > 5, math.clamp(flow / 300, 0.15, 0.8), 1, 6, 80)
+		end
+	end
+	for _, socket in ipairs(CollectionService:GetTagged("WaterSocket")) do
+		local spill = num(socket, "SpillLpm")
+		loop(socket, "ZvukVytoku", IDS.Water, spill > 0, math.clamp(spill / 700, 0.2, 0.8), 0.8, 8, 90)
 	end
 	local active = Workspace:FindFirstChild("ActiveScenario")
 	local fan = active and active:FindFirstChild("PlacedPPV")

@@ -84,6 +84,13 @@ function ModelKit.post(self: Kit, name: string, height: number, dia: number, off
 	return self:cyl(name, height, dia, offset * FLIP, color, material, opts)
 end
 
+-- Klín: šikmá plocha stoupá od -Z k +Z
+function ModelKit.wedge(self: Kit, name: string, size: Vector3, offset: CFrame, color: Color3, material: Enum.Material?, opts: Opts?): WedgePart
+	local p = Instance.new("WedgePart")
+	finish(self, p, name, size, offset, color, material, opts)
+	return p
+end
+
 -- Elipsoid
 function ModelKit.ell(self: Kit, name: string, size: Vector3, offset: CFrame, color: Color3, material: Enum.Material?, opts: Opts?): Part
 	local p = Instance.new("Part")

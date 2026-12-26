@@ -108,7 +108,7 @@ function ScbaController.Init()
 				if maskOn then "V POUŽITÍ, dýcháte z přístroje" else "NA ZÁDECH, maska na prsou",
 				air,
 				Config.SCBA.MAX_PRESSURE_BAR,
-				if low then "  ⚠️ NÍZKÝ TLAK!" else ""
+				if air <= 0 then "  PRÁZDNÁ LÁHEV!" elseif low then "  ⚠️ VYMĚŇTE LÁHEV U CAS" else ""
 			)
 			label.TextColor3 = if low
 				then Theme.Colors.AccentRed
@@ -118,6 +118,14 @@ function ScbaController.Init()
 		else
 			label.Text = "IDP: NENASAZENO\n(výstroj u skříně CAS)"
 			label.TextColor3 = Theme.Colors.TextMuted
+		end
+
+		-- Výměnu lahve nabízí skříň jen tomu, kdo má IDP na sobě
+		local cas = Workspace:FindFirstChild("CAS")
+		local locker = cas and cas:FindFirstChild("Locker_PPE")
+		local bottle = locker and locker:FindFirstChild("VymenaLahve")
+		if bottle and bottle:IsA("ProximityPrompt") and bottle.Enabled ~= hasScba then
+			bottle.Enabled = hasScba
 		end
 
 		local head = player.Character and player.Character:FindFirstChild("Head")

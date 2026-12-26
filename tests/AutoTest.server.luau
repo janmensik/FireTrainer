@@ -6,6 +6,8 @@ f.Parent = RS
 local event = Instance.new("RemoteEvent")
 event.Name = "TestLog"
 event.Parent = RS
+local EquipmentService = require(game:GetService("ServerScriptService").Server.Core.EquipmentService)
+local EquipmentCatalog = require(RS.Shared.EquipmentCatalog)
 local FULL = 1e6
 local last = FULL
 f.OnServerInvoke = function(player, cmd, a, b, c)
@@ -28,6 +30,13 @@ f.OnServerInvoke = function(player, cmd, a, b, c)
 		return d
 	elseif cmd == "set" then
 		a:SetAttribute(b, c)
+	end
+	if cmd == "hold" then
+		-- Vymění nesenou věc za jinou (a = nil: prázdné ruce) bez chůze k CAS
+		for _, item in EquipmentCatalog.Items do
+			EquipmentService.Return(player, item.Id)
+		end
+		return a == nil or EquipmentService.Take(player, a)
 	end
 	if cmd == "log" then
 		event:FireAllClients(player.Name .. " " .. a)

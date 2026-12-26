@@ -35,7 +35,7 @@ local current: Model? = nil
 local function nearest(): Model?
 	local hrp = player.Character and player.Character.PrimaryPart
 	local active = Workspace:FindFirstChild("ActiveScenario")
-	if not hrp or not active then
+	if not hrp or not active or player:GetAttribute("Down") == true then
 		return nil
 	end
 	local best: Model? = nil

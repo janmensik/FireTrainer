@@ -1,5 +1,5 @@
 --!strict
--- Blikání majáků a oranžové aleje CAS (jen vizuálně na klientu, stav řídí atribut BeaconsOn)
+-- Blikání majáků a sváděcí rampy hasičských vozů (jen vizuálně na klientu, stav řídí atributy BeaconsOn a AlleyMode vozu)
 
 local Workspace = game:GetService("Workspace")
 local RunService = game:GetService("RunService")
@@ -19,23 +19,43 @@ local function setLamp(part: Instance, on: boolean)
 	part.Color = if on then color else color:Lerp(BLACK, 0.45)
 end
 
+local function isActive(lamp: Instance): boolean
+	local vehicle = lamp:FindFirstAncestorOfClass("Model")
+	return vehicle ~= nil and vehicle:GetAttribute("BeaconsOn") == true
+end
+
+-- Sváděcí rampa: světlo postupně doběhne k šipce (<<, >>) nebo od středu na obě strany (||).
+-- Lampa 1 je vlevo a lampa 6 vpravo při pohledu zezadu; step běží 0 až 8, poslední kroky drží rampu rozsvícenou.
+local function alleyLit(lamp: Instance, step: number): boolean
+	local vehicle = lamp:FindFirstAncestorOfClass("Model")
+	local mode = vehicle and vehicle:GetAttribute("AlleyMode")
+	local index = lamp:GetAttribute("Index") :: number
+	if mode == "Left" then
+		return 7 - index <= step
+	elseif mode == "Right" then
+		return index <= step
+	elseif mode == "Both" then
+		return math.abs(index - 3.5) + 0.5 <= step / 2
+	end
+	return false
+end
+
 function VehicleLightsController.Init()
 	RunService.Heartbeat:Connect(function()
 		local cas = Workspace:FindFirstChild("CAS")
 		if not cas then
 			return
 		end
-		local active = cas:GetAttribute("BeaconsOn") == true
 		-- Dvojzáblesk střídavě levá / pravá polovina
 		local t = os.clock() % 0.9
 		local phase = if t < 0.45 then 0 else 1
 		local flash = (t % 0.45) < 0.09 or ((t % 0.45) > 0.15 and (t % 0.45) < 0.26)
 		for _, lamp in ipairs(CollectionService:GetTagged("CAS_Beacon")) do
-			setLamp(lamp, active and flash and lamp:GetAttribute("Phase") == phase)
+			setLamp(lamp, isActive(lamp) and flash and lamp:GetAttribute("Phase") == phase)
 		end
 		local step = math.floor(os.clock() * 7) % 9
 		for _, lamp in ipairs(CollectionService:GetTagged("CAS_Alley")) do
-			setLamp(lamp, active and (lamp:GetAttribute("Index") :: number) <= step)
+			setLamp(lamp, alleyLit(lamp, step))
 		end
 		local bar = cas:FindFirstChild("BeaconBar")
 		local light = bar and bar:FindFirstChild("BeaconLight")

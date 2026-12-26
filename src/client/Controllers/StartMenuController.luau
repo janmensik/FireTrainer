@@ -4,7 +4,6 @@
 
 local Workspace = game:GetService("Workspace")
 local Players = game:GetService("Players")
-local StarterGui = game:GetService("StarterGui")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -70,23 +69,18 @@ local function button(parent: Instance, pos: UDim2, area: UDim2, color: Color3):
 	return b
 end
 
--- Lišta s vybavením patří Robloxu a kreslí se přes menu, proto se po dobu menu schová
-local function setBackpack(visible: boolean)
-	pcall(function()
-		StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, visible)
-	end)
-end
-
 function StartMenuController.Open()
 	gui.Enabled = true
-	setBackpack(false)
 	setWalking(false)
 	refresh()
 end
 
+function StartMenuController.IsOpen(): boolean
+	return gui ~= nil and gui.Enabled
+end
+
 function StartMenuController.Close()
 	gui.Enabled = false
-	setBackpack(true)
 	setWalking(true)
 end
 
@@ -179,7 +173,7 @@ function StartMenuController.Init()
 	text(panel, "2. Zvolte scénář", 18, Theme.Colors.AccentAmber, UDim2.fromOffset(506, 80), UDim2.fromOffset(440, 22), true)
 	local cards: { { Info: ScenarioCatalog.ScenarioInfo, Button: TextButton, Stroke: UIStroke, Mark: TextLabel } } = {}
 	for i, info in ipairs(ScenarioCatalog.List) do
-		local b = button(panel, UDim2.fromOffset(506, 108 + (i - 1) * 75), UDim2.fromOffset(450, 68), Theme.Colors.BgPanel)
+		local b = button(panel, UDim2.fromOffset(506, 108 + (i - 1) * 69), UDim2.fromOffset(450, 63), Theme.Colors.BgPanel)
 		b.Name = "Scenario_" .. info.Id .. "_" .. info.Variant
 		local strip = Instance.new("Frame")
 		strip.Size = UDim2.new(0, 5, 1, -12)
@@ -271,6 +265,8 @@ function StartMenuController.Init()
 	simState.AttributeChanged:Connect(function(name)
 		if name == "RunId" then
 			StartMenuController.Close()
+		elseif name == "Phase" and simState:GetAttribute("Phase") == "Lobby" then
+			StartMenuController.Open()
 		else
 			refresh()
 		end

@@ -15,6 +15,7 @@ local Zones = require(Shared:WaitForChild("Zones"))
 local Core = script.Parent.Parent:WaitForChild("Core")
 local InstructorService = require(Core:WaitForChild("InstructorService"))
 
+local FireService = require(script.Parent:WaitForChild("FireService"))
 local GarageService = require(script.Parent:WaitForChild("GarageService"))
 local NozzleServerService = require(script.Parent:WaitForChild("NozzleServerService"))
 
@@ -59,25 +60,34 @@ local function behindWall(pos: Vector3, node: BasePart): boolean
 	return Workspace:Raycast(pos, node.Position - pos, rc) ~= nil
 end
 
--- Elektromobil: toxické zplodiny, nebezpečná osa vozidla a sledování ochlazené baterie (BŘ ML D.7)
+-- Zplodiny u hořícího auta; vrací pravidlo, které hráč bez masky porušuje (BŘ ML N.3, D.7)
+local function carSmokeRule(car: Instance?, pos: Vector3): string?
+	local found: string? = nil
+	for _, node in ipairs(if car then car:GetChildren() else {}) do
+		if node:IsA("BasePart") and node:HasTag("FireNode") and node:GetAttribute("Active") == true then
+			if (pos - node.Position).Magnitude < Config.FireSmoke.CAR_DIST then
+				if node.Name == "EvBatteryFire" then
+					return "EV_TOXIC_SMOKE"
+				end
+				found = "FIRE_NO_SCBA"
+			end
+		end
+	end
+	return found
+end
+
+-- Elektromobil: nebezpečná osa vozidla a sledování ochlazené baterie (BŘ ML D.7)
 local function stepEv(car: Model, dt: number)
 	local battery = car:FindFirstChild("EvBatteryFire")
 	if not battery or not battery:IsA("BasePart") then
 		return
 	end
-	local burning = battery:GetAttribute("Active") == true
 	for _, player in ipairs(Players:GetPlayers()) do
 		local char = player.Character
 		local hum = char and char:FindFirstChildOfClass("Humanoid")
 		local hrp = char and char.PrimaryPart
 		if not hum or not hrp or hum.Health <= 0 then
 			continue
-		end
-		local breathing = player:GetAttribute("ScbaMaskOn") == true
-			and ((player:GetAttribute("ScbaAirBar") or 0) :: number) > 0
-		if burning and not breathing and (hrp.Position - battery.Position).Magnitude < Config.Ev.TOXIC_DIST then
-			hum:TakeDamage(Config.Ev.TOXIC_DAMAGE * dt)
-			InstructorService.TriggerRule("EV_TOXIC_SMOKE", player)
 		end
 		local rel = battery.CFrame:PointToObjectSpace(hrp.Position)
 		if car:GetAttribute("EvHvDisabled") ~= true and math.abs(rel.X) < 2.6 and math.abs(rel.Z) > 6 and math.abs(rel.Z) < 13 then
@@ -115,7 +125,7 @@ local function bindScenarioPrompts()
 				if part:GetAttribute("RequiresTool") == true then
 					local char = player.Character
 					if not char or not char:FindFirstChild("Halligan") then
-						InstructorService.Notify(player, "Vybavení", "K vypáčení vezměte do ruky Halligan (technická roleta CAS).")
+						InstructorService.Notify(player, "Vybavení", "K vypáčení vezměte do ruky Halligan (pravá roleta CAS).")
 						return
 					end
 				end
@@ -156,7 +166,7 @@ local function bindScenarioPrompts()
 					return
 				end
 				if not player.Character or not player.Character:FindFirstChild("Halligan") then
-					InstructorService.Notify(player, "Vybavení", "K proražení okna vezměte do ruky Halligan (technická roleta CAS).")
+					InstructorService.Notify(player, "Vybavení", "K proražení okna vezměte do ruky Halligan (pravá roleta CAS).")
 					return
 				end
 				vent:SetAttribute("IsOpen", true)
@@ -189,6 +199,7 @@ local function bindScenarioPrompts()
 							hum:TakeDamage(15)
 						end
 					end
+					NozzleServerService.CheckOpening(player, door)
 					door:SetAttribute("IsOpen", true)
 					local before = door.CFrame
 					-- Výklopná vrata se zasunou pod strop
@@ -218,9 +229,18 @@ local function bindScenarioPrompts()
 					return
 				end
 				local flame = car:FindFirstChild("LpgTankFire")
-				local hot = temp > Config.Fire.TEMP_LPG_RELIEF or (flame ~= nil and flame:GetAttribute("Active") == true)
 				local hrp = player.Character and player.Character.PrimaryPart
-				if hot and not anyShieldNear(valve.Position) and not (hrp and anyShieldNear(hrp.Position)) then
+				local shielded = anyShieldNear(valve.Position) or (hrp ~= nil and anyShieldNear(hrp.Position))
+				-- Hořící plyn se nechává kontrolovaně vyhořet, ventil se zavírá jen u nehořícího úniku
+				if flame and flame:GetAttribute("Active") == true then
+					InstructorService.TriggerRule("LPG_VALVE_BURNING", player)
+					local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+					if hum then
+						hum:TakeDamage(if shielded then 25 * Config.Fire.RADIANT_SHIELD_FACTOR else 25)
+					end
+					return
+				end
+				if temp > Config.Fire.TEMP_LPG_RELIEF and not shielded then
 					InstructorService.TriggerRule("LPG_NO_SHIELD", player)
 					local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
 					if hum then
@@ -279,14 +299,15 @@ local function bindScenarioPrompts()
 
 	-- Záchrana figuríny z garáže nebo z domu
 	for _, vic in ipairs(CollectionService:GetTagged("RescueVictim")) do
-		local prompt = vic:FindFirstChildOfClass("ProximityPrompt")
-		if prompt and not prompt:GetAttribute("Bound") then
-			prompt:SetAttribute("Bound", true)
-			prompt.Triggered:Connect(function(player)
-				if vic:IsA("BasePart") and GarageService.PickUpVictim(player, vic) then
-					prompt.Enabled = false
-				end
-			end)
+		for _, prompt in ipairs(vic:GetChildren()) do
+			if prompt:IsA("ProximityPrompt") and not prompt:GetAttribute("Bound") then
+				prompt:SetAttribute("Bound", true)
+				prompt.Triggered:Connect(function(player)
+					if vic:IsA("BasePart") then
+						GarageService.PickUpVictim(player, vic, if prompt.Name == "Tahnout" then "Drag" else "Arms")
+					end
+				end)
+			end
 		end
 	end
 end
@@ -335,15 +356,33 @@ function HazardService.Init()
 			end
 
 			-- 2. Vystavení kouři v garáži a v domě
+			local breathing = hasScba and airBar > 0
+			-- Maska těsní: s prázdnou lahví se hasič dusí i na čerstvém vzduchu
+			local suffocating = hasScba and airBar <= 0
+			if suffocating then
+				hum:TakeDamage(Config.SCBA.SUFFOCATION_DAMAGE_PER_SEC * stepDt)
+				InstructorService.TriggerRule("SCBA_EMPTY", player)
+			end
+			local inSmoke = false
 			for _, zone in ipairs(CollectionService:GetTagged("CompartmentZone")) do
 				if zone:IsA("BasePart") then
 					local smoke = (zone:GetAttribute("SmokeDensity") or 0) :: number
 					if smoke > 0.35 and Zones.Contains(zone, hrp.Position) then
-						if not hasScba or airBar <= 0 then
+						inSmoke = true
+						if not breathing and not suffocating then
 							hum:TakeDamage(Config.SCBA.SMOKE_DAMAGE_PER_SEC * stepDt)
 							InstructorService.TriggerRule("SMOKE_NO_SCBA", player)
 						end
 					end
+				end
+			end
+
+			-- Venku u hořícího auta a při každém hašení
+			if not breathing and not suffocating and not inSmoke then
+				local rule = carSmokeRule(scenarioCar, hrp.Position) or (if FireService.IsFighting(player) then "FIRE_NO_SCBA" else nil)
+				if rule then
+					hum:TakeDamage(Config.FireSmoke.DAMAGE_PER_SEC * stepDt)
+					InstructorService.TriggerRule(rule, player)
 				end
 			end
 

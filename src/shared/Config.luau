@@ -43,7 +43,7 @@ Config.Water = {
 	HOSE = {
 		SECTION_METERS = 20.0, -- m, délka jedné hadice B75 i C52
 		SECTION_LENGTH = 20.0 * 2.8, -- studs, tatáž délka v měřítku světa
-		MAX_SECTIONS = 5, -- kolik hadic lze spojit za sebou v jednom vedení
+		MAX_SECTIONS = 6, -- kolik hadic lze spojit za sebou v jednom vedení (tolik jich od každého typu veze CAS)
 		SAMPLE_INTERVAL = 2.5, -- studs (rozestup bodů křivky při tažení)
 		FRICTION_B_PER_20M = 0.6, -- bar při 400 l/min
 		FRICTION_C_PER_20M = 1.2, -- bar při 250 l/min
@@ -113,7 +113,7 @@ Config.Lpg = {
 	},
 	NATURAL_COOLING = 0.1, -- °C/s, když nic nehoří
 	WATER_COOLING = { Compact = 3.0, Fog = 4.5, Shield = 1.5 }, -- °C/s při 150 l/min
-	LEAK_PER_SEC = 0.2, -- % náplně/s při úniku z armatury
+	LEAK_PER_SEC = 0.5, -- % náplně/s při úniku z armatury; hořící plyn tak vyhoří asi za 3,5 minuty
 	RELIEF_PER_SEC = 0.6, -- % náplně/s přes otevřený pojistný ventil
 	CLOUD_FILL_SEC = 14.0, -- za jak dlouho nehořící únik vytvoří výbušný oblak
 	CLOUD_CLEAR_SEC = 25.0, -- za jak dlouho se oblak po uzavření rozptýlí
@@ -129,8 +129,6 @@ Config.Lpg = {
 -- Elektromobil (BŘ ML D.7)
 Config.Ev = {
 	SHOCK_DAMAGE = 15.0, -- za sekundu hašení vozidla pod napětím ze stanice
-	TOXIC_DIST = 12.0, -- studs od hořící baterie
-	TOXIC_DAMAGE = 3.0, -- za sekundu bez nasazené masky
 	STABLE_WATCH_SEC = 30.0, -- sledování ochlazené baterie (ve skutečnosti 45 minut)
 }
 
@@ -167,13 +165,44 @@ Config.House = {
 	ALONE_SEC = 6.0, -- jak dlouho může být v domě jediný hasič bez upozornění
 }
 
+-- Nehoda nákladního auta s únikem neznámé látky (BŘ ML L.1)
+Config.Incident = {
+	SITE_Z = -120.0, -- studs, blíž ke konci silnice, aby se CAS vešla do odstupu
+	CAS_DISTANCE = 100.0, -- m, odstup CAS, dokud látka není určená
+	STAGING_LIMIT_Z = 215.0, -- studs, kam až jde CAS ustavit
+	ZONE_RADIUS = 15.0, -- m, předběžná nebezpečná zóna, páska musí stát aspoň tak daleko
+	ZONE_BINS = 72, -- na kolik výsečí se obvod dělí při kontrole pásky
+	ZONE_GAP_BINS = 2, -- kolik výsečí smí zůstat bez pásky (mezera u posledního sloupku)
+	DECON_BAND = 8.0, -- m, jak daleko za hranicí zóny smí stát dekontaminační stanoviště
+	WIND_SHIFT_SEC = 240.0, -- od začátku zásahu, kdy se vítr začne stáčet
+	WIND_TURN_SEC = 20.0, -- jak dlouho se vítr stáčí
+	WIND_TURN_DEG = 75.0,
+	WIND_CHECK_SEC = 45.0, -- do kdy si má družstvo změny větru všimnout bez upozornění
+	UNIT_SEC = 360.0, -- příjezd předurčené jednotky (zkrácený čas)
+	UNIT_GAP = 30.0, -- studs mezi středem první CAS a středem vozu, který zastaví za ní
+	UNIT_RUN = 150.0, -- studs, z jaké dálky vůz předurčené jednotky přijíždí
+	UNIT_SPEED = 22.0, -- studs/s, průměr při příjezdu
+}
+
 -- Dýchací technika (IDP / SCBA) a nebezpečí
 Config.SCBA = {
 	MAX_PRESSURE_BAR = 300.0,
-	WARN_PRESSURE_BAR = 55.0, -- spuštění varovné píšťalky
+	WARN_PRESSURE_BAR = 55.0, -- tlak v lahvi, od kterého píská varovná píšťala
 	BASE_DRAIN_PER_SEC = 0.45, -- bar/s v klidu
 	WORK_DRAIN_PER_SEC = 0.90, -- bar/s při běhu nebo práci s nářadím
+	SUFFOCATION_DAMAGE_PER_SEC = 8.0, -- s nasazenou maskou a prázdnou lahví, kdekoli
 	SMOKE_DAMAGE_PER_SEC = 8.0, -- poškození za sekundu v hustém kouři bez IDP
+}
+
+-- Zplodiny u hořícího auta a při hašení venku (BŘ ML N.3, N.13)
+Config.FireSmoke = {
+	CAR_DIST = 12.0, -- studs od hořícího ohniska auta
+	DAMAGE_PER_SEC = 3.0, -- bez nasazené masky IDP
+}
+
+-- Otevírání dveří a vrat do hořícího prostoru (BŘ ML P.8)
+Config.Entry = {
+	CHARGED_LINE_DIST = 18.0, -- studs od dveří, kde musí být proudnice pod tlakem
 }
 
 -- Taktická pravidla pro CAS a perimetr (BŘ ML O.5, O.14)
@@ -182,13 +211,38 @@ Config.Tactics = {
 	TAPE_MAX_SPAN = 24.0, -- studs mezi dvěma sloupky pásky
 }
 
+-- Silnice vede podél osy Z; na straně +Z je delší, aby bylo odkud přijet
+Config.Road = {
+	NEAR_END = 235.0, -- studs od středu k -Z
+	FAR_END = 535.0, -- studs od středu k +Z
+	GROUND_SIZE = 1400.0,
+}
+
+-- Zjednodušené řízení CAS (DriveService, DriveController). Délky ve studs, rychlosti ve studs/s
+Config.Drive = {
+	START = Vector3.new(7, 0, 470), -- začátek jízdy v pravém pruhu, čelem k místu zásahu
+	CHASSIS_Y = 1.6, -- podvozek vůči středu vozu na vozovce, viz CasBuilder.Build
+	CHASSIS_Z = -1.4,
+	WHEELBASE = 13.5,
+	REAR_AXLE = 6.0, -- zadní náprava za podvozkem
+	MAX_SPEED = 38.9, -- 50 km/h
+	MAX_REVERSE = 11.7, -- 15 km/h
+	ACCEL = 9.0,
+	BRAKE = 24.0,
+	COAST = 3.5, -- zpomalení bez plynu
+	STEER_DEG = 34.0, -- rejd při nízké rychlosti
+	STEER_RATE = 1.9, -- změna rejdu za sekundu (1 = plný rejd)
+	LATERAL = 13.0, -- největší dostředivé zrychlení, za rychlé jízdy omezuje rejd
+	EDGE = 640.0, -- kam až od středu mapy jde dojet
+	PARK_SPEED = 1.5, -- pod touto rychlostí jde zařadit P
+}
+
 -- Provoz na silnici (BŘ ML O.14, N.10). Vzdálenosti ve studs, rychlosti ve studs/s
 Config.Traffic = {
 	START_DELAY = 25.0, -- s po načtení scénáře, než přijede první auto
 	INTERVAL_MIN = 7.0, -- s mezi auty v jednom směru
 	INTERVAL_MAX = 14.0,
 	MAX_PER_DIRECTION = 4,
-	ROAD_END = 235.0, -- kde auta přijíždějí a mizí
 	LANE_X = 10.9, -- objíždění místa zásahu krajem vozovky
 	LANE_X_GARAGE = 7.0, -- vpravo zasahuje do krajnice zeď garáže
 	SPEED = 36.0, -- 46 km/h

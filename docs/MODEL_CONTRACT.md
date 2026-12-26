@@ -16,21 +16,24 @@ Aby se už nikdy neopakovala situace z verze 1 (kdy skripty hádaly rozměry ná
   * `HandbrakeSet` (`boolean`, výchozí `false`)
   * `ChocksPlaced` (`boolean`, výchozí `false`)
   * `BeaconsOn` (`boolean`, výchozí `false`)
+  * `AlleyMode` (`"Off" | "Left" | "Both" | "Right"`, výchozí `"Off"`): sváděcí rampa na zádi, strany platí při pohledu zezadu
   * `DamageHeat` (`number`, `0..100`)
 * **Povinné podčásti / Sockety (tagované nebo pojmenované uvnitř `CAS`):**
 
 | Název dílu / Attachmentu | CollectionService Tag | Účel |
 | :--- | :--- | :--- |
 | `PumpPanelPart` | `CAS_PumpPanel` | Trigger pro otevření ovládacího panelu čerpadla (`ProximityPrompt`, klávesa `F`). |
-| `Outlet_B1` (s Attachmentem `SocketAttach`) | `WaterSocket` | Výtlak B1 čerpadla. Atributy: `SocketId="CAS_B1"`, `SocketKind="B_Out"`, `ParentEquipmentId="CAS"`, `ValveOpen=false`, `ConnectedHoseId=""`, `HasNozzle=false`. |
-| `Outlet_B2` (s Attachmentem `SocketAttach`) | `WaterSocket` | Záložní výtlak B2. Atributy: `SocketId="CAS_B2"`, `SocketKind="B_Out"`, `ParentEquipmentId="CAS"`, `ValveOpen=false`, `ConnectedHoseId=""`, `HasNozzle=false`. |
+| `Outlet_B1` (s Attachmentem `SocketAttach`) | `WaterSocket` | Výtlak B1 čerpadla, na levém boku zádi. Atributy: `SocketId="CAS_B1"`, `SocketKind="B_Out"`, `ParentEquipmentId="CAS"`, `ValveOpen=false`, `ConnectedHoseId=""`, `HasNozzle=false`. |
+| `Outlet_B2` (s Attachmentem `SocketAttach`) | `WaterSocket` | Záložní výtlak B2, na pravém boku zádi. Atributy: `SocketId="CAS_B2"`, `SocketKind="B_Out"`, `ParentEquipmentId="CAS"`, `ValveOpen=false`, `ConnectedHoseId=""`, `HasNozzle=false`. |
 | `Intake_TankFill` (s Attachmentem `SocketAttach`) | `WaterSocket` | Plnicí hrdlo nádrže B z hydrantu. Atributy: `SocketId="CAS_FILL"`, `SocketKind="B_In"`, `ParentEquipmentId="CAS"`, `ValveOpen=false`, `ConnectedHoseId=""`, `HasNozzle=false`. |
-| `Shutter_Hoses` | `CAS_Shutter` | Výdejní skříň hadic B, C, rozdělovače a proudnic. Atribut `Category="Hoses"`. |
-| `Shutter_Tech` | `CAS_Shutter` | Výdejní skříň: Termokamera, PPV, Halligan, Kužely, Páska, Klíny. Atribut `Category="Tech"`. |
-| `Locker_PPE` | `CAS_LockerPPE` | Výstrojní prostor pro oblečení OOP (zásahový oblek, helma, vesta) a nasazení IDP (SCBA) + přepnutí role. |
+| `Shutter_Hoses` | `CAS_Shutter` | Levá roleta: hadice B a C, rozdělovač, proudnice. Atribut `Side="Left"`. |
+| `Shutter_Tech` | `CAS_Shutter` | Pravá roleta: technické vybavení podle `EquipmentCatalog.luau`. Atribut `Side="Right"`. |
+| `Locker_PPE` | `CAS_LockerPPE` | Výstrojní prostor pro oblečení OOP (zásahový oblek, helma, vesta) a nasazení IDP (SCBA); výzva `VymenaLahve` (F) dá plnou tlakovou láhev. |
+| `ZebrikStrecha`, `ZebrikZadSplh` | – | Výzva u žebříku na střeše (`RoofLadder` a `Pricka` zmizí, když je žebřík vzatý) a neviditelná šplhací část na zádi. |
 | `WheelChockSpot` | `CAS_ChockSpot` | Místo u kola pro založení klínů (`ProximityPrompt`). |
-| `ZakladaciKlin` | – | Viditelné klíny u kol; ukážou se až při `ChocksPlaced=true`. |
-| lampy majáků / boční osvětlení | `CAS_Beacon` / `CAS_Alley` | Bliká a rozsvěcí je klient (`VehicleLightsController`) podle `BeaconsOn`. |
+| `ZakladaciKlin` | – | Klíny u levého zadního kola; ukážou se až při `ChocksPlaced=true`. |
+| `KlinVDrzaku` | – | Tytéž klíny v držácích za kolem; vidět jsou, dokud `ChocksPlaced=false`. |
+| lampy majáků / boční osvětlení | `CAS_Beacon` / `CAS_Alley` | Bliká a rozsvěcí je klient (`VehicleLightsController`) podle `BeaconsOn`, sváděcí rampu podle `AlleyMode`. |
 
 * **Vzhled:** staví ho `CasBuilder.luau`. Vozidlo je dlouhé asi 21 studů, příď míří k `-Z` (z = −12), zadní stěna s čerpadlem zůstává na původním místě. Kolize řeší neviditelné obálky, detaily mají `CanCollide=false` a `CanQuery=false`.
 
@@ -53,7 +56,7 @@ Každý spuštěný scénář je zabalen do jednoho kontejneru `Workspace.Active
   * Atributy složky: `Enabled` (vypne provoz), `ClosedPlus` / `ClosedMinus` (směr uzavřen).
 * **Uzavření místa (`PerimeterService`):**
   * Kužely (`DeployedCone`) a sloupky pásky (`TapePost`) mají tag `SafetyPerimeter`; samotná páska je `DeployedTape`.
-  * Směr je uzavřený, když před místem zásahu stojí v jeho polovině vozovky aspoň 2 kužely nebo sloupky. Kus se sebere klávesou F.
+  * Směr je uzavřený, když před místem zásahu stojí v jeho polovině vozovky aspoň 2 kužely nebo sloupky (u úniku látky kdekoli před nebezpečnou zónou). Auto zastaví i před jediným kuželem, sloupkem nebo páskou ve svém pruhu. Počet kusů není omezený, kus se sebere klávesou F.
 
 ### 2.2 Hořící vozidlo (`ScenarioCar` – varianty `ICE`, `LPG`, `EV`)
 * **Atributy na modelu:**
@@ -63,7 +66,8 @@ Každý spuštěný scénář je zabalen do jednoho kontejneru `Workspace.Active
   * `EvHvDisabled`: (`boolean`)
   * `BatteryWatchSec`, `BatteryStable`: sledování baterie ochlazené pod 60 °C
   * `TankRuptured`: (`boolean`, pouze `LPG`)
-  * `GasValveClosed`: (`boolean`, pouze u `LPG`)
+  * `GasValveClosed`: (`boolean`, pouze u `LPG`) jde nastavit jen u nehořícího úniku
+  * `GasBurnedOut`: (`boolean`, pouze u `LPG`) plyn kontrolovaně vyhořel
 * **Každé auto má právě jeden pohon.** Benzin: motor, kabina, rozlité palivo. LPG: motor, kabina, nádrž (bez rozlitého benzinu). EV: kabina a baterie (bez motoru, masky, výfuku a paliva).
 * **Otevíratelné / páčitelné překážky (Okluze!):**
   * Díly `Hood` (kapota), `Trunk` (kufr), `DriverDoor` s tagem `BreachablePart`:
@@ -97,7 +101,7 @@ Každý spuštěný scénář je zabalen do jednoho kontejneru `Workspace.Active
 ### 2.4 Rodinný dům (`ScenarioHouse`)
 Staví ho `HouseBuilder.luau`, pravidla řídí `HouseService.luau` a `LadderService.luau`. Místní osa +Z domu míří k silnici.
 
-* **Kroky zásahu (atributy modelu, `boolean`):** `LadderDone`, `EnergyDone`, `SurveyDone`, `EntryDone`, `FiresDone`, `RescueDone`, `AllDone`. Lze je plnit v libovolném pořadí, chybný postup má následky a upozornění. Doplňují je `SurveySeen` (0 až 4) a `FiresLeft`.
+* **Kroky zásahu (atributy modelu, `boolean`):** `SurveyDone`, `EnergyDone`, `LadderDone`, `EntryDone`, `RescueDone`, `FiresDone`, `AllDone`. Lze je plnit v libovolném pořadí, chybný postup má následky a upozornění. Doplňují je `SurveySeen` (0 až 4) a `FiresLeft`.
 * **Energie:** `PowerBox` a `GasBox` mají tag `HouseSafetyPoint` a atributy `PointKind` (`"Power"` | `"Gas"`), `Done`. Stav domu je v `PowerOn`, `GasOn` a `GasCloud` (`0..1`, nahromaděný plyn po sražení plamene při otevřeném HUP).
 * **Obhlídka:** čtyři body s tagem `SurveyPoint`, atributy `Side` (`"A"` až `"D"`) a `Seen`.
 * **Vchod:** `HouseDoor` s tagem `HouseDoor`, `IsOpen`, `OpeningRole="Intake"`, otevírá se Halliganem.
@@ -105,6 +109,21 @@ Staví ho `HouseBuilder.luau`, pravidla řídí `HouseService.luau` a `LadderSer
 * **Žebřík:** nástroj `Zebrik` vytvoří pod oknem model `PlacedLadder` s patkou `LadderFoot` a neviditelnou šplhací částí `LadderTruss`.
 * **Zakouření:** `ZoneGround` a `ZoneUpper` s tagem `CompartmentZone`, každé podlaží zvlášť.
 * **Ohniska:** `KitchenGasFire` (`FuelClass="GasLeak"`, hoří, dokud je otevřený HUP), `KitchenFire`, `SofaFire`, `ChildRoomFire`. V patře leží `Victim`. V obou scénářích je `Victim` neviditelná obálka a vzhled tvoří model `Postava` z `VictimBuilder.luau` (atribut `Pose` = `Lying` / `Carried`).
+
+### 2.4a Únik nebezpečné látky (`ScenarioIncident`)
+Staví ho `IncidentBuilder.luau`, pravidla řídí `IncidentService.luau`, konstanty jsou v `Config.Incident`. `PrimaryPart` je neviditelný díl `AccidentPoint`, od kterého se měří odstup CAS i zóna.
+
+* **Kroky (atributy modelu, `boolean`):** `DistanceDone`, `UpwindDone`, `RearDone`, `RoadDone`, `ZoneDone`, `RescueDone`, `DriverDone`, `AroundDone`, `WindDone`, `DeconDone`, `AllDone`. Prvních pět platí jen po dobu, kdy stav trvá. Doplňují je `CasDistance` (m), `RoadClosed` (0 až 2), `ZonePercent` (0 až 100), `AroundCount` (0 až 3), `WindShifted`, `DeconBuilt`, `DeconLeft` (kolik hasičů čeká na oplach), `UnitComing` a `UnitHere`.
+* **Zóna:** `DeployedTape` má atributy `From` a `To` (`Vector3`). Uzavření obvodu počítá `Cordon.luau`.
+* **Řidič:** `Victim` s atributy `DangerCenter` a `DangerRadius`. Za tímto poloměrem dostane `OutOfDanger`, předání viz 2.4b.
+* **Náklad:** jeden IBC kontejner stojí na valníku, druhý leží za ním a vytéká z něj látka (díly `Ibc…`, `Vytok`, `Louze`). Je to jen vzhled, bez měření a účinků.
+* **Ovládané díly:** `HomeDoor`, `Battery`, `Drain`, `WindPole`. Rukáv `Rukav` se natáčí podle `ActiveScenario.WindDirection`.
+* **Dekontaminace:** nástroj `Dekontaminace` postaví `DeconStation` (`DeconBuilder.luau`) 15 až 23 m od místa úniku na návětrné straně. Kdo vstoupil do zóny, opláchne se na díle `Vana`.
+* **Předurčená jednotka:** model `SpecialUnit` (`UnitTruckBuilder.luau`, vzhled z `CasBuilder.luau`) přijede po silnici a zastaví za první CAS.
+
+### 2.4b Předání osoby záchranné službě
+* Ve scénářích s osobou (garáž, dům, únik látky) stojí od začátku v `ActiveScenario` model `Ambulance` z `VanBuilder.luau`. Za zádí má díl `Nositka` s tagem `AmbulanceBed` a promptem.
+* Osobu nese `GarageService`. Atribut `OutOfDanger` dostane po vynesení z nebezpečí, `Rescued` až po uložení na nosítka. Cestou ji hasič neodkládá, leží na zemi jen tehdy, když je sám vyřazený.
 
 ### 2.5 Výstroj hasiče (`Vystroj` v postavě hráče)
 * Staví ji `FirefighterOutfit.luau`. Osobní vzhled z Robloxu se nenačítá (`StarterPlayer.LoadCharacterAppearance=false`), jméno hráče je na přilbě.
@@ -131,6 +150,8 @@ Jakýkoli port, ke kterému lze připojit hadici B, hadici C nebo proudnici, mus
 
 **Rozdělovač (`DistributorBuilder`):** hliníkový odlitek B-CBC, vstup `_IN` na +Z, výstupy `_L`, `_M`, `_R` na -Z. Páka podél výstupu = otevřeno, napříč = zavřeno.
 
+**Kusy vybavení:** každý kus je buď v CAS (`CasStock`), u hasiče (`Tool`), na zemi (model `DroppedEquipment` s atributem `Item`), nebo použitý ve scéně. Rozvinutá hadice nástroj spotřebuje, smotáním (`RollUp`) se vrátí tolik kusů, kolik mělo vedení `Sections`. Rozdělovač bez hadic a vypnutý ventilátor jde zvednout výzvou `Zvednout` (F). Vybavení padlého hasiče zůstane na zemi, nový scénář sklad doplní.
+
 ### 3.2 Nástroje (`Tool` generované přes `EquipmentService`)
 Všechny nástroje se vytvářejí programově (nebo klonováním z předlohy se standardním `Handle` orientovaným dopředu `-Z`, s `Attachment`em `TipAttachment` na ústí proudnice):
 * `HadiceB` (hadice B75)
@@ -146,11 +167,14 @@ Všechny nástroje se vytvářejí programově (nebo klonováním z předlohy se
     * `EffectiveFlow` (`number`, l/min – počítá server pro danou větev)
     * `RecoilForce` (`number`, N – počítá server)
     * `BracedByUserId` (`number`, `0` pokud nikdo nejistí, jinak `UserId` hasiče H2/H4 stojícího za střelcem)
+* `Prechod` (přechod B-C na konec hadice B nebo na výstup B; spojka pak má `SocketKind="C_Out"`, `Adapter=true` a u konce hadice `NextHoseId` = hadice C vedoucí dál; neomezený počet, spojka C míří k `-Z`)
 * `Termokamera` (ruční TIC)
 * `Halligan` (ruční páčidlo pro otevírání kapoty, oken, vrat)
 * `Kuzel` (výstražný kužel; kliknutím na zem se položí další kus)
-* `Paska` (kliknutí postaví sloupek, další nejvýš 24 studs daleko se s ním spojí páskou)
-* `Zebrik` (nastavovací žebřík, jen ve scénáři domu; kliknutím k domu se ustaví pod nejbližší okno v patře)
+* `Paska` (kliknutí postaví sloupek, další se s ním spojí páskou, na delší vzdálenost se sloupky po 24 studs doplní samy; schováním pásky se úsek ukončí)
+* `Zebrik` (nastavovací žebřík, bere se na střeše CAS; kliknutím k domu se ustaví pod nejbližší okno v patře)
+* `Dekontaminace` (improvizované dekontaminační stanoviště, jen ve scénáři úniku látky; další kliknutí ho přesune)
+* `Ucpavka` (rychloucpávka kanálové vpusti, jen ve scénáři úniku látky)
 * `PPV` (přenosný přetlakový ventilátor; po položení na zem model `PlacedPPV` s atributem `FanRunning: boolean` a směrovým kuželem)
 
 ---

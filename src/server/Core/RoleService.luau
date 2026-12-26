@@ -107,6 +107,9 @@ function RoleService.UpdateCharacterBillboard(player: Player, char: Model)
 	local roleId = RoleService.GetPlayerRole(player)
 	local info = if roleId then RoleCatalog.Roles[roleId] else nil
 	local title = if info then info.Title else "Hasič (nepřiřazeno)"
+	if player:GetAttribute("Down") == true then
+		title ..= " (padl)"
+	end
 	local accentColor = if info then info.Color else Color3.fromRGB(160, 165, 175)
 
 	local bb = Instance.new("BillboardGui")

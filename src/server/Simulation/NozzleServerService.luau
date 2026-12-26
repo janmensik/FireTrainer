@@ -93,6 +93,75 @@ local function isBraceClose(char: Model?, userId: number): boolean
 	return a ~= nil and b ~= nil and (a.Position - b.Position).Magnitude <= 7.0
 end
 
+-- Zásah jedním proudem: okluzní raycast a objemový kužel. Vrací, kam až voda dostříkne.
+-- player je nil u proudnice ležící na zemi
+local function applyStream(
+	origin: Vector3,
+	dir: Vector3,
+	pattern: Types.NozzlePattern,
+	flow: number,
+	stepDt: number,
+	player: Player?,
+	holder: Model?
+): number
+	local coolCfg = Config.Fire.COOLING[pattern]
+	local maxDist = coolCfg.Distance
+	local halfAngleRad = math.rad(coolCfg.HalfAngleDeg)
+
+	local rcParams = RaycastParams.new()
+	rcParams.FilterType = Enum.RaycastFilterType.Exclude
+	local ignored = getVolumeParts()
+	if holder then
+		table.insert(ignored, holder)
+	end
+	rcParams.FilterDescendantsInstances = ignored
+
+	local result = Workspace:Raycast(origin, dir * maxDist, rcParams)
+	local hitDist = if result then (result.Position - origin).Magnitude else maxDist
+
+	if result and result.Instance and result.Instance:IsA("BasePart") then
+		FireService.ApplyWaterToPart(result.Instance, pattern, flow, stepDt, player)
+	end
+
+	-- Kuželový zásah neblokovaných FireNode a CompartmentZone uvnitř dosahu
+	for _, node in ipairs(CollectionService:GetTagged("FireNode")) do
+		if node:IsA("BasePart") and not isPartBlocked(node) then
+			local toNode = node.Position - origin
+			local dist = toNode.Magnitude
+			if dist <= maxDist and dist > 0.2 then
+				local ang = math.acos(math.clamp(toNode.Unit:Dot(dir), -1, 1))
+				-- Ohnisko má objem: stačí zasáhnout jeho okraj, ne přesný střed
+				local nodeRadius = (node.Size.X + node.Size.Y + node.Size.Z) / 6
+				if ang <= halfAngleRad + math.atan(nodeRadius / dist) and isPathClear(origin, node, rcParams) then
+					FireService.ApplyWaterToPart(node, pattern, flow, stepDt, player)
+				end
+			end
+		end
+	end
+
+	-- Nádrž LPG se chladí i přes karoserii (voda stéká po podlaze kufru)
+	for _, tank in ipairs(CollectionService:GetTagged("LpgValve")) do
+		if tank:IsA("BasePart") then
+			local toTank = tank.Position - origin
+			local dist = toTank.Magnitude
+			if dist <= maxDist and dist > 0.2 then
+				local ang = math.acos(math.clamp(toTank.Unit:Dot(dir), -1, 1))
+				if ang <= halfAngleRad + math.atan(1.2 / dist) and isPathClear(origin, tank, rcParams) then
+					FireService.ApplyWaterToPart(tank, pattern, flow, stepDt, player)
+				end
+			end
+		end
+	end
+
+	-- Kouřovou vrstvu chladí jen voda, která se do prostoru opravdu dostane (ne přes zeď)
+	for _, zone in ipairs(CollectionService:GetTagged("CompartmentZone")) do
+		if zone:IsA("BasePart") and rayEntersPart(origin, dir, hitDist, zone) then
+			FireService.ApplyWaterToPart(zone, pattern, flow, stepDt, player)
+		end
+	end
+	return hitDist
+end
+
 function NozzleServerService.IsPlayerProvidingShield(player: Player): boolean
 	local nozzle = getEquippedNozzle(player)
 	if not nozzle then
@@ -101,6 +170,47 @@ function NozzleServerService.IsPlayerProvidingShield(player: Player): boolean
 	return nozzle:GetAttribute("NozzleOpen") == true
 		and nozzle:GetAttribute("Pattern") == Config.NozzlePatterns.SHIELD
 		and ((nozzle:GetAttribute("EffectiveFlow") or 0) :: number) > 0
+end
+
+-- Leží nebo drží u místa někdo připojenou proudnici pod tlakem? Hasič s Halliganem ji má odloženou v batohu.
+function NozzleServerService.IsChargedLineNear(pos: Vector3): boolean
+	local charged: { [string]: boolean } = {}
+	for _, player in ipairs(Players:GetPlayers()) do
+		for _, holder in ipairs({ (player.Character :: any) or false, (player:FindFirstChildOfClass("Backpack") :: any) or false }) do
+			local nozzle = holder and holder:FindFirstChild("Proudnice")
+			if nozzle and ((nozzle:GetAttribute("EffectivePressure") or 0) :: number) >= Config.Water.PRESSURE.MIN_WORKING then
+				charged[(nozzle:GetAttribute("AttachedSocketId") or "") :: string] = true
+			end
+		end
+	end
+	for _, nozzle in ipairs(CollectionService:GetTagged("LaidNozzle")) do
+		if ((nozzle:GetAttribute("EffectivePressure") or 0) :: number) >= Config.Water.PRESSURE.MIN_WORKING then
+			charged[(nozzle:GetAttribute("AttachedSocketId") or "") :: string] = true
+		end
+	end
+	for _, socket in ipairs(CollectionService:GetTagged("WaterSocket")) do
+		local id = socket:GetAttribute("SocketId")
+		if socket:IsA("BasePart") and typeof(id) == "string" and id ~= "" and charged[id] then
+			if ((socket.Position - pos) * Vector3.new(1, 0, 1)).Magnitude <= Config.Entry.CHARGED_LINE_DIST then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+-- Otevření dveří nebo vrat do hořícího prostoru bez připraveného proudu je chyba, otevřít ale jdou
+function NozzleServerService.CheckOpening(player: Player, door: BasePart)
+	local building = door:FindFirstAncestorOfClass("Model")
+	if not building or NozzleServerService.IsChargedLineNear(door.Position) then
+		return
+	end
+	for _, node in ipairs(CollectionService:GetTagged("FireNode")) do
+		if node:IsDescendantOf(building) and node:GetAttribute("Active") == true then
+			InstructorService.TriggerRule("OPEN_NO_WATER", player)
+			return
+		end
+	end
 end
 
 function NozzleServerService.Init()
@@ -172,6 +282,16 @@ function NozzleServerService.Init()
 		local stepDt = accum
 		accum = 0.0
 
+		for _, nozzle in ipairs(CollectionService:GetTagged("LaidNozzle")) do
+			local handle = nozzle:FindFirstChild("Handle")
+			local flow = (nozzle:GetAttribute("EffectiveFlow") or 0) :: number
+			if handle and handle:IsA("BasePart") and nozzle:GetAttribute("NozzleOpen") == true and flow > 0 then
+				local pattern = (nozzle:GetAttribute("Pattern") or Config.NozzlePatterns.COMPACT) :: Types.NozzlePattern
+				local dist = applyStream(handle.Position, handle.CFrame.LookVector, pattern, flow, stepDt, nil, nil)
+				nozzle:SetAttribute("HitDist", math.round(dist * 2) / 2)
+			end
+		end
+
 		local playerCount = #Players:GetPlayers()
 
 		for _, player in ipairs(Players:GetPlayers()) do
@@ -200,60 +320,8 @@ function NozzleServerService.Init()
 			local aim = latestAim[player]
 			local char = player.Character
 			if aim and char and (os.clock() - aim.Time) < 1.0 then
-				local coolCfg = Config.Fire.COOLING[pattern]
-				local maxDist = coolCfg.Distance
-				local halfAngleRad = math.rad(coolCfg.HalfAngleDeg)
-
-				local rcParams = RaycastParams.new()
-				rcParams.FilterType = Enum.RaycastFilterType.Exclude
-				local ignored = getVolumeParts()
-				table.insert(ignored, char)
-				rcParams.FilterDescendantsInstances = ignored
-
-				local result = Workspace:Raycast(aim.Origin, aim.Dir * maxDist, rcParams)
-				local hitDist = if result then (result.Position - aim.Origin).Magnitude else maxDist
+				local hitDist = applyStream(aim.Origin, aim.Dir, pattern, flow, stepDt, player, char)
 				Remotes.Get("WaterBeamFeedback"):FireAllClients(player.UserId, hitDist, aim.Dir)
-
-				if result and result.Instance and result.Instance:IsA("BasePart") then
-					FireService.ApplyWaterToPart(result.Instance, pattern, flow, stepDt, player)
-				end
-
-				-- Kuželový zásah neblokovaných FireNode a CompartmentZone uvnitř dosahu
-				for _, node in ipairs(CollectionService:GetTagged("FireNode")) do
-					if node:IsA("BasePart") and not isPartBlocked(node) then
-						local toNode = node.Position - aim.Origin
-						local dist = toNode.Magnitude
-						if dist <= maxDist and dist > 0.2 then
-							local ang = math.acos(math.clamp(toNode.Unit:Dot(aim.Dir), -1, 1))
-							-- Ohnisko má objem: stačí zasáhnout jeho okraj, ne přesný střed
-							local nodeRadius = (node.Size.X + node.Size.Y + node.Size.Z) / 6
-							if ang <= halfAngleRad + math.atan(nodeRadius / dist) and isPathClear(aim.Origin, node, rcParams) then
-								FireService.ApplyWaterToPart(node, pattern, flow, stepDt, player)
-							end
-						end
-					end
-				end
-
-				-- Nádrž LPG se chladí i přes karoserii (voda stéká po podlaze kufru)
-				for _, tank in ipairs(CollectionService:GetTagged("LpgValve")) do
-					if tank:IsA("BasePart") then
-						local toTank = tank.Position - aim.Origin
-						local dist = toTank.Magnitude
-						if dist <= maxDist and dist > 0.2 then
-							local ang = math.acos(math.clamp(toTank.Unit:Dot(aim.Dir), -1, 1))
-							if ang <= halfAngleRad + math.atan(1.2 / dist) and isPathClear(aim.Origin, tank, rcParams) then
-								FireService.ApplyWaterToPart(tank, pattern, flow, stepDt, player)
-							end
-						end
-					end
-				end
-
-				-- Kouřovou vrstvu chladí jen voda, která se do prostoru opravdu dostane (ne přes zeď)
-				for _, zone in ipairs(CollectionService:GetTagged("CompartmentZone")) do
-					if zone:IsA("BasePart") and rayEntersPart(aim.Origin, aim.Dir, hitDist, zone) then
-						FireService.ApplyWaterToPart(zone, pattern, flow, stepDt, player)
-					end
-				end
 			end
 
 			-- 2. Zpětný ráz na serveru a pád bez jištění (v multiplayeru)

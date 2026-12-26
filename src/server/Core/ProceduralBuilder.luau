@@ -13,6 +13,8 @@ local ModelKit = require(script.Parent:WaitForChild("ModelKit"))
 local CarBuilder = require(script.Parent:WaitForChild("CarBuilder"))
 local CasBuilder = require(script.Parent:WaitForChild("CasBuilder"))
 local HouseBuilder = require(script.Parent:WaitForChild("HouseBuilder"))
+local IncidentBuilder = require(script.Parent:WaitForChild("IncidentBuilder"))
+local VanBuilder = require(script.Parent:WaitForChild("VanBuilder"))
 local VictimBuilder = require(script.Parent:WaitForChild("VictimBuilder"))
 
 local ProceduralBuilder = {}
@@ -158,12 +160,19 @@ local function addVictim(cframe: CFrame, parent: Instance, look: VictimBuilder.L
 	victim.CanCollide = false
 	VictimBuilder.SetPose(victim, "Lying")
 	local rescuePrompt = Instance.new("ProximityPrompt")
-	rescuePrompt.ActionText = "Naložit a vynést osobu"
+	rescuePrompt.Name = "Nest"
+	rescuePrompt.ActionText = "Vzít do náruče a odnést"
 	rescuePrompt.RequiresLineOfSight = false
 	rescuePrompt.ObjectText = "Zasažená osoba"
 	rescuePrompt.HoldDuration = 0.6
 	rescuePrompt.MaxActivationDistance = 7
 	rescuePrompt.Parent = victim
+	local dragPrompt = rescuePrompt:Clone()
+	dragPrompt.Name = "Tahnout"
+	dragPrompt.ActionText = "Táhnout po zemi"
+	dragPrompt.KeyboardKeyCode = Enum.KeyCode.T
+	dragPrompt.UIOffset = Vector2.new(0, 80)
+	dragPrompt.Parent = victim
 	return victim
 end
 
@@ -195,6 +204,7 @@ function ProceduralBuilder.EnsureBaseWorld()
 	-- (podklad pak ležel o 2 studs výš a zakryl vozovku)
 	local base = Workspace:FindFirstChild("Baseplate")
 	if base and base:IsA("BasePart") then
+		base.Size = Vector3.new(Config.Road.GROUND_SIZE, base.Size.Y, Config.Road.GROUND_SIZE)
 		base.CFrame = CFrame.new(0, -base.Size.Y / 2, 0)
 	end
 
@@ -217,24 +227,26 @@ end
 function ProceduralBuilder.BuildEnvironment(container: Instance)
 	ProceduralBuilder.EnsureBaseWorld()
 	-- Vozovka
+	local z0, z1 = -Config.Road.NEAR_END - 15, Config.Road.FAR_END + 15
+	local length, middle = z1 - z0, (z0 + z1) / 2
 	makePart(
 		"RoadSurface",
-		Vector3.new(28, 0.2, 500),
-		CFrame.new(0, 0.1, 0),
+		Vector3.new(28, 0.2, length),
+		CFrame.new(0, 0.1, middle),
 		Color3.fromRGB(48, 50, 56),
 		Enum.Material.Asphalt,
 		container
 	)
 	-- Přerušovaná středová čára a krajnice
-	for z = -238, 238, 14 do
+	for z = z0 + 12, z1 - 12, 14 do
 		makePart("RoadStripe", Vector3.new(0.36, 0.22, 6.5), CFrame.new(0, 0.12, z), Color3.fromRGB(235, 235, 235), Enum.Material.SmoothPlastic, container, true, false)
 	end
-	makePart("EdgeLineL", Vector3.new(0.3, 0.22, 500), CFrame.new(-13.2, 0.12, 0), Color3.fromRGB(225, 225, 225), Enum.Material.SmoothPlastic, container, true, false)
-	makePart("EdgeLineR", Vector3.new(0.3, 0.22, 500), CFrame.new(13.2, 0.12, 0), Color3.fromRGB(225, 225, 225), Enum.Material.SmoothPlastic, container, true, false)
+	makePart("EdgeLineL", Vector3.new(0.3, 0.22, length), CFrame.new(-13.2, 0.12, middle), Color3.fromRGB(225, 225, 225), Enum.Material.SmoothPlastic, container, true, false)
+	makePart("EdgeLineR", Vector3.new(0.3, 0.22, length), CFrame.new(13.2, 0.12, middle), Color3.fromRGB(225, 225, 225), Enum.Material.SmoothPlastic, container, true, false)
 
 	-- Betonové obrubníky podél vozovky
-	makePart("CurbL", Vector3.new(0.8, 0.45, 500), CFrame.new(-14.4, 0.225, 0), Color3.fromRGB(150, 152, 156), Enum.Material.Concrete, container)
-	makePart("CurbR", Vector3.new(0.8, 0.45, 500), CFrame.new(14.4, 0.225, 0), Color3.fromRGB(150, 152, 156), Enum.Material.Concrete, container)
+	makePart("CurbL", Vector3.new(0.8, 0.45, length), CFrame.new(-14.4, 0.225, middle), Color3.fromRGB(150, 152, 156), Enum.Material.Concrete, container)
+	makePart("CurbR", Vector3.new(0.8, 0.45, length), CFrame.new(14.4, 0.225, middle), Color3.fromRGB(150, 152, 156), Enum.Material.Concrete, container)
 
 	-- Nadzemní hydrant u krajnice (český typ s přírubou a víkem)
 	local hydrantModel = Instance.new("Model")
@@ -255,6 +267,7 @@ function ProceduralBuilder.BuildEnvironment(container: Instance)
 		hydrantModel
 	)
 	addSocket(hydPort, "HYDRANT_1", "B_Out", "Hydrant", false)
+	hydPort:SetAttribute("SpillAxis", Vector3.xAxis)
 	-- Druhý dekorativní výtok B
 	makeCylinder("HydrantOutletSide", 0.5, 0.56, CFrame.new(hPos + Vector3.new(0, 2.2, 0.65)) * CFrame.Angles(0, math.rad(90), 0), Color3.fromRGB(170, 175, 185), Enum.Material.Metal, hydrantModel, true, false)
 	hydrantModel.Parent = container
@@ -565,12 +578,23 @@ function ProceduralBuilder.BuildGarageScenario(container: Instance)
 	addVictim(origin * CFrame.new(-5.2, 0.9, -5.5), garage)
 
 	garage.Parent = container
+	-- Mimo osu vrat i odvod kouře zadním oknem, zádí k zásahu
+	VanBuilder.Ambulance(container, CFrame.new(21, 0, 26) * CFrame.Angles(0, math.pi, 0))
 end
 
 -- Scénář C: Požár rodinného domu vpravo od silnice, průčelím k ní
 function ProceduralBuilder.BuildHouseScenario(container: Instance): Model
 	ProceduralBuilder.BuildEnvironment(container)
+	-- Na návětrné straně, zádí k zásahu; nosítka jsou asi 20 m od domu, mimo práci družstva
+	VanBuilder.Ambulance(container, CFrame.new(21, 0, -110))
 	return HouseBuilder.Build(container, CFrame.new(40, 0, -28) * CFrame.Angles(0, math.rad(-90), 0), addFireNode, addVictim)
+end
+
+-- Scénář D: nehoda nákladního auta na vzdáleném konci silnice
+function ProceduralBuilder.BuildIncidentScenario(container: Instance): Model
+	ProceduralBuilder.BuildEnvironment(container)
+	VanBuilder.Ambulance(container, CFrame.new(-23, 0, -6) * CFrame.Angles(0, math.pi, 0))
+	return IncidentBuilder.Build(container, CFrame.new(5.5, 0, Config.Incident.SITE_Z) * CFrame.Angles(0, math.rad(14), 0), addVictim)
 end
 
 return ProceduralBuilder

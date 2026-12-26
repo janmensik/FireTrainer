@@ -34,9 +34,22 @@ local function ensureBranchesFolder(): Folder
 	return created
 end
 
-local function collectNozzles(): ({ [string]: WaterNetworkGraph.NozzleInput }, { [string]: Tool })
+local function collectNozzles(): ({ [string]: WaterNetworkGraph.NozzleInput }, { [string]: Instance })
 	local inputs: { [string]: WaterNetworkGraph.NozzleInput } = {}
-	local toolsBySocket: { [string]: Tool } = {}
+	local toolsBySocket: { [string]: Instance } = {}
+
+	local function add(sid: string, nozzle: Instance)
+		inputs[sid] = {
+			SocketId = sid,
+			Open = nozzle:GetAttribute("NozzleOpen") == true,
+			FlowSetting = (nozzle:GetAttribute("FlowSetting") or Config.Water.DEFAULT_FLOW) :: number,
+			Pattern = (nozzle:GetAttribute("Pattern") or Config.NozzlePatterns.COMPACT) :: any,
+		}
+		toolsBySocket[sid] = nozzle
+	end
+	for sid, model in pairs(HoseService.GetLaidNozzles()) do
+		add(sid, model)
+	end
 
 	for _, player in ipairs(Players:GetPlayers()) do
 		local containers: { Instance } = { player.Backpack }
@@ -48,13 +61,7 @@ local function collectNozzles(): ({ [string]: WaterNetworkGraph.NozzleInput }, {
 			if nozzle and nozzle:IsA("Tool") then
 				local sid = nozzle:GetAttribute("AttachedSocketId")
 				if typeof(sid) == "string" and sid ~= "" then
-					inputs[sid] = {
-						SocketId = sid,
-						Open = nozzle:GetAttribute("NozzleOpen") == true,
-						FlowSetting = (nozzle:GetAttribute("FlowSetting") or Config.Water.DEFAULT_FLOW) :: number,
-						Pattern = (nozzle:GetAttribute("Pattern") or Config.NozzlePatterns.COMPACT) :: any,
-					}
-					toolsBySocket[sid] = nozzle
+					add(sid, nozzle)
 				end
 			end
 		end
@@ -208,6 +215,8 @@ function PumpService.Init()
 
 		-- Tlak a průtok na výstupech rozdělovačů pro ovládací okno hráče
 		for id, socket in pairs(sockets) do
+			local free = res.BySocket[id]
+			HoseService.SetSpill(id, if free and free.FreeDischarge then free.FlowLpm else 0)
 			if string.sub(socket.ParentEquipmentId, 1, 11) == "Distributor" then
 				local state: any = if socket.ConnectedHoseId ~= "" then res.ByHose[socket.ConnectedHoseId] else res.BySocket[id]
 				local live = state ~= nil and (socket.SocketKind == "B_In" or socket.ValveOpen)
@@ -231,6 +240,7 @@ function PumpService.Init()
 			hose.Pressure = pressure
 			hose.Flow = if state then state.FlowLpm else 0
 		end
+		HoseService.UpdateCarriedSpills()
 		for hoseId, hState in pairs(res.ByHose) do
 			local hose = hoses[hoseId]
 			if hose then

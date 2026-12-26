@@ -3,7 +3,7 @@
 
 export type RoleId = "VZ" | "S" | "H1" | "H2" | "H3" | "H4"
 
-export type ScenarioId = "Car" | "Garage" | "House"
+export type ScenarioId = "Car" | "Garage" | "House" | "Incident"
 export type CarDriveType = "ICE" | "LPG" | "EV"
 
 export type NozzlePattern = "Compact" | "Fog" | "Shield"
@@ -27,6 +27,8 @@ export type HoseRecord = {
 	Pressure: number,
 	Flow: number,
 	Burst: boolean,
+	Adapter: boolean, -- na konci hadice B je přechod B-C
+	Reversed: boolean, -- rozvinutá od vstupu B; po připojení druhého konce se obrátí po směru vody
 }
 
 export type SocketState = {
@@ -35,6 +37,7 @@ export type SocketState = {
 	ParentEquipmentId: string,
 	ValveOpen: boolean,
 	ConnectedHoseId: string,
+	NextHoseId: string?, -- hadice C vedoucí dál z přechodu na konci hadice B
 	HasNozzle: boolean,
 	WorldPosition: Vector3,
 }

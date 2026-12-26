@@ -9,6 +9,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
+local Arrival = require(Shared:WaitForChild("Arrival"))
 
 local Core = script.Parent.Parent:WaitForChild("Core")
 local InstructorService = require(Core:WaitForChild("InstructorService"))
@@ -50,6 +51,13 @@ end
 local function relight(node: BasePart)
 	node:SetAttribute("Heat", 600)
 	node:SetAttribute("Active", true)
+end
+
+local function announce(title: string, text: string)
+	InstructorService.LogEvent(text)
+	for _, p in ipairs(Players:GetPlayers()) do
+		InstructorService.Notify(p, title, text)
+	end
 end
 
 local function rupture(car: Model, tank: BasePart, node: BasePart)
@@ -115,11 +123,28 @@ local function stepTank(car: Model, tank: BasePart, node: BasePart, dt: number)
 	-- 3. Úbytek plynu; po uzavření multiventilu uniká jen přes pojistný ventil
 	local leaking = gas > 0 and (not closed or relief)
 	if leaking then
+		local before = gas
+		local burningNow = node:GetAttribute("Active") == true
 		gas -= ((if closed then 0 else cfg.LEAK_PER_SEC) + (if relief then cfg.RELIEF_PER_SEC else 0)) * dt
 		if gas <= 0 then
 			gas = 0
 			leaking = false
-			InstructorService.LogEvent("Plyn z nádrže LPG vyhořel nebo unikl, únik skončil.")
+			local prompt = tank:FindFirstChildOfClass("ProximityPrompt")
+			if prompt then
+				prompt.Enabled = false
+			end
+			if burningNow then
+				car:SetAttribute("GasBurnedOut", true)
+				announce("Nádrž LPG", "Plyn z nádrže LPG kontrolovaně vyhořel, nádrž je prázdná.")
+			else
+				InstructorService.LogEvent("Plyn z nádrže LPG unikl, únik skončil.")
+			end
+		elseif burningNow then
+			for _, mark in ipairs({ 75, 50, 25 }) do
+				if before > mark and gas <= mark then
+					announce("Nádrž LPG", string.format("Plyn kontrolovaně vyhořívá, v nádrži zbývá asi %d %%. Nádrž dál chlaďte.", mark))
+				end
+			end
 		end
 		tank:SetAttribute("GasLeft", gas)
 	end
@@ -195,6 +220,9 @@ function GasTankService.Init()
 		end
 		local stepDt = accum
 		accum = 0.0
+		if Arrival.EnRoute() then
+			return
+		end
 		for _, tank in ipairs(CollectionService:GetTagged("LpgValve")) do
 			local car = tank:FindFirstAncestor("ScenarioCar")
 			local node = car and car:FindFirstChild("LpgTankFire")

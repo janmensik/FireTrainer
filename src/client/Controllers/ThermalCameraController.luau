@@ -1,39 +1,33 @@
 --!strict
--- Ruční termokamera (TIC) s reálným FLIR náhledem ve ViewportFrame a bodovým teploměrem (°C)
+-- Ruční termokamera (TIC): displej zásahové termokamery s obrazem v odstínech šedi (bílá je horká),
+-- barvami od 150 °C, bodovým teploměrem a teplotní stupnicí. Samotný obraz skládá UI/ThermalScene.
 
 local Workspace = game:GetService("Workspace")
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local CollectionService = game:GetService("CollectionService")
 
-local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
-local Theme = require(script.Parent.Parent:WaitForChild("UI"):WaitForChild("Theme"))
+local UI = script.Parent.Parent:WaitForChild("UI")
+local Theme = require(UI:WaitForChild("Theme"))
+local ThermalScene = require(UI:WaitForChild("ThermalScene"))
 
 local ThermalCameraController = {}
+
+local FRAME_SEC = 1 / 20 -- zásahové termokamery mají pomalejší obraz než oko
+local FOV = 50
+local MEASURE_RANGE = 90.0
+local NOISE_DOTS = 26
+local SCALE_TOP = 600.0 -- °C na horním konci stupnice
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui") :: PlayerGui
 local ticGui: ScreenGui? = nil
 local conn: RBXScriptConnection? = nil
-local viewport: ViewportFrame? = nil
-local worldModel: WorldModel? = nil
-local spotLabel: TextLabel? = nil
-
-local function tempToColor(tempC: number): Color3
-	if tempC < 45 then
-		return Color3.fromRGB(30, 45, 145) -- studená modrá
-	elseif tempC < 120 then
-		return Color3.fromRGB(220, 200, 35) -- teplá žlutá
-	elseif tempC < 300 then
-		return Color3.fromRGB(245, 95, 20) -- horká oranžová/červená
-	else
-		return Color3.fromRGB(255, 255, 240) -- bílá žhnoucí jádro
-	end
-end
 
 local HIDDEN: { [string]: string } = { LpgMultivalve = "nádrž", EvBatteryFire = "baterie" }
 
-local function hiddenSource(origin: Vector3, surface: Vector3, dir: Vector3): { Name: string, Temp: number }?
+-- Nádrž LPG a trakční baterie jsou těsně za plechem, měří se jejich plášť
+local function hiddenSource(origin: Vector3, surface: Vector3, dir: Vector3): (string?, number)
 	local parts = {}
 	for _, part in ipairs(CollectionService:GetTagged("ThermalTarget")) do
 		if HIDDEN[part.Name] then
@@ -41,17 +35,34 @@ local function hiddenSource(origin: Vector3, surface: Vector3, dir: Vector3): { 
 		end
 	end
 	if #parts == 0 then
-		return nil
+		return nil, 0
 	end
 	local rc = RaycastParams.new()
 	rc.FilterType = Enum.RaycastFilterType.Include
 	rc.FilterDescendantsInstances = parts
 	local res = Workspace:Raycast(origin, dir * ((surface - origin).Magnitude + 3), rc)
 	if not res then
-		return nil
+		return nil, 0
 	end
 	local temp = res.Instance:GetAttribute("Heat") or res.Instance:GetAttribute("SurfaceTemp")
-	return { Name = HIDDEN[res.Instance.Name], Temp = (temp or 22) :: number }
+	return HIDDEN[res.Instance.Name], (temp or 22) :: number
+end
+
+-- Termokamera je v ruce hasiče, míří ale tam, kam střed obrazovky
+local function sensorFrame(cam: Camera, rc: RaycastParams): CFrame
+	local look = cam.CFrame.LookVector
+	local head = player.Character and player.Character:FindFirstChild("Head")
+	if not head or not head:IsA("BasePart") then
+		return cam.CFrame
+	end
+	local eye = head.Position
+	local res = Workspace:Raycast(cam.CFrame.Position, look * 200, rc)
+	local target = if res then res.Position else cam.CFrame.Position + look * 200
+	local dir = target - eye
+	if dir.Magnitude < 1.5 or dir:Dot(look) <= 0 then
+		dir = look
+	end
+	return CFrame.lookAt(eye, eye + dir)
 end
 
 local function closeTic()
@@ -63,9 +74,70 @@ local function closeTic()
 		ticGui:Destroy()
 		ticGui = nil
 	end
-	viewport = nil
-	worldModel = nil
-	spotLabel = nil
+end
+
+local function text(parent: Instance, size: number, str: string): TextLabel
+	local l = Instance.new("TextLabel")
+	l.BackgroundTransparency = 1
+	l.Font = Enum.Font.RobotoMono
+	l.TextSize = size
+	l.TextColor3 = Color3.new(1, 1, 1)
+	l.TextStrokeTransparency = 0.35
+	l.Text = str
+	l.Parent = parent
+	return l
+end
+
+local function bar(parent: Instance, pos: UDim2, size: UDim2, color: Color3?): Frame
+	local f = Instance.new("Frame")
+	f.AnchorPoint = Vector2.new(0.5, 0.5)
+	f.Position = pos
+	f.Size = size
+	f.BorderSizePixel = 0
+	f.BackgroundColor3 = color or Color3.new(1, 1, 1)
+	f.Parent = parent
+	return f
+end
+
+-- Záměrný čtverec: čtyři rohy a střed
+local function buildReticle(parent: Instance)
+	local half, len = 17, 9
+	for _, sx in ipairs({ -1, 1 }) do
+		for _, sy in ipairs({ -1, 1 }) do
+			bar(parent, UDim2.new(0.5, sx * (half - len / 2), 0.5, sy * half), UDim2.fromOffset(len, 2))
+			bar(parent, UDim2.new(0.5, sx * half, 0.5, sy * (half - len / 2)), UDim2.fromOffset(2, len))
+		end
+	end
+	bar(parent, UDim2.fromScale(0.5, 0.5), UDim2.fromOffset(3, 3))
+end
+
+-- Stupnice vpravo: šedá, žlutá, oranžová, červená a ukazatel měřené teploty
+local function buildScale(parent: Instance): Frame
+	local scale = Instance.new("Frame")
+	scale.AnchorPoint = Vector2.new(1, 0.5)
+	scale.Position = UDim2.new(1, -10, 0.46, 0)
+	scale.Size = UDim2.new(0, 9, 0.62, 0)
+	scale.BorderSizePixel = 0
+	scale.BackgroundColor3 = Color3.new(1, 1, 1)
+	scale.Parent = parent
+	local keys = {}
+	for i = 0, 12 do
+		table.insert(keys, ColorSequenceKeypoint.new(i / 12, ThermalScene.Color(SCALE_TOP * (1 - i / 12))))
+	end
+	local gradient = Instance.new("UIGradient")
+	gradient.Rotation = 90
+	gradient.Color = ColorSequence.new(keys)
+	gradient.Parent = scale
+	for _, t in ipairs({ ThermalScene.YELLOW, ThermalScene.ORANGE, ThermalScene.RED }) do
+		local l = text(parent, 11, string.format("%d", t))
+		l.AnchorPoint = Vector2.new(1, 0.5)
+		l.TextXAlignment = Enum.TextXAlignment.Right
+		l.Size = UDim2.fromOffset(34, 12)
+		l.Position = UDim2.new(1, -30, 0.46 + 0.62 * (0.5 - t / SCALE_TOP), 0)
+	end
+	local pointer = bar(scale, UDim2.fromScale(0.5, 1), UDim2.fromOffset(17, 3))
+	Theme.Stroke(pointer, Color3.new(0, 0, 0), 1)
+	return pointer
 end
 
 local function openTic()
@@ -77,62 +149,89 @@ local function openTic()
 	sg.Parent = playerGui
 	ticGui = sg
 
-	local frame = Instance.new("Frame")
-	frame.Size = UDim2.new(0, 310, 0, 240)
-	frame.Position = UDim2.new(0, 16, 1, -256)
-	frame.BackgroundColor3 = Color3.fromRGB(12, 14, 24)
-	frame.Parent = sg
-	Theme.Corner(frame, 10)
-	Theme.Stroke(frame, Theme.Colors.AccentAmber, 2)
-
-	local header = Instance.new("TextLabel")
-	header.Size = UDim2.new(1, 0, 0, 24)
-	header.BackgroundColor3 = Theme.Colors.BgPanel
-	header.Font = Enum.Font.SourceSansBold
-	header.TextSize = 13
-	header.TextColor3 = Theme.Colors.AccentAmber
-	header.Text = "TERMOKAMERA (TIC) – ŽIVÝ OBRAZ"
-	header.Parent = frame
+	-- Pouzdro přístroje
+	local body = Instance.new("Frame")
+	body.AnchorPoint = Vector2.new(0, 1)
+	body.Position = UDim2.new(0, 14, 1, -14)
+	body.Size = UDim2.fromScale(0.6, 0.4)
+	body.BackgroundColor3 = Color3.fromRGB(20, 21, 23)
+	body.Parent = sg
+	Theme.Corner(body, 16)
+	Theme.Stroke(body, Color3.fromRGB(214, 98, 22), 3)
+	local ratio = Instance.new("UIAspectRatioConstraint")
+	ratio.AspectRatio = 1.25
+	ratio.Parent = body
+	local limit = Instance.new("UISizeConstraint")
+	limit.MinSize = Vector2.new(300, 240)
+	limit.MaxSize = Vector2.new(475, 380)
+	limit.Parent = body
 
 	local vp = Instance.new("ViewportFrame")
-	vp.Size = UDim2.new(1, -12, 1, -34)
-	vp.Position = UDim2.new(0, 6, 0, 28)
-	vp.BackgroundColor3 = Color3.fromRGB(16, 20, 55)
-	vp.Ambient = Color3.fromRGB(220, 220, 255)
-	vp.LightColor = Color3.fromRGB(255, 255, 255)
-	vp.Parent = frame
-	viewport = vp
+	vp.Name = "Displej"
+	vp.Position = UDim2.fromOffset(12, 12)
+	vp.Size = UDim2.new(1, -24, 1, -40)
+	vp.BorderSizePixel = 0
+	vp.BackgroundColor3 = Color3.fromRGB(9, 9, 10) -- obloha je pro termokameru studená
+	vp.Ambient = Color3.fromRGB(196, 196, 196)
+	vp.LightColor = Color3.fromRGB(70, 70, 70)
+	vp.ClipsDescendants = true
+	vp.Parent = body
+	Theme.Corner(vp, 5)
 
-	local wm = Instance.new("WorldModel")
-	wm.Parent = vp
-	worldModel = wm
-
+	local world = Instance.new("WorldModel")
+	world.Parent = vp
 	local vpCam = Instance.new("Camera")
+	vpCam.FieldOfView = FOV
 	vpCam.Parent = vp
 	vp.CurrentCamera = vpCam
 
-	-- Středový zaměřovací kříž + bodový teploměr
-	local cross = Instance.new("TextLabel")
-	cross.Size = UDim2.new(0, 140, 0, 36)
-	cross.Position = UDim2.new(0.5, -70, 0.5, -18)
-	cross.BackgroundTransparency = 1
-	cross.Font = Enum.Font.SourceSansBold
-	cross.TextSize = 16
-	cross.TextColor3 = Color3.new(1, 1, 1)
-	cross.TextStrokeTransparency = 0.2
-	cross.Text = "+\n-- °C"
-	cross.Parent = vp
-	spotLabel = cross
+	-- Řádkování a šum čipu
+	for i = 1, 72 do
+		local line = bar(vp, UDim2.fromScale(0.5, i / 73), UDim2.new(1, 0, 0, 1), Color3.new(0, 0, 0))
+		line.BackgroundTransparency = 0.86
+	end
+	local dots: { Frame } = {}
+	for _ = 1, NOISE_DOTS do
+		local dot = bar(vp, UDim2.fromScale(0.5, 0.5), UDim2.fromOffset(3, 3))
+		dot.BackgroundTransparency = 0.82
+		table.insert(dots, dot)
+	end
 
-	local syncAccum = 0.0
+	buildReticle(vp)
+	local pointer = buildScale(vp)
+	local spot = text(vp, 24, "-- °C")
+	spot.Name = "Teplota"
+	spot.AnchorPoint = Vector2.new(1, 1)
+	spot.Position = UDim2.new(1, -10, 1, -6)
+	spot.Size = UDim2.new(0.6, 0, 0, 26)
+	spot.TextXAlignment = Enum.TextXAlignment.Right
+	local what = text(vp, 14, "")
+	what.Name = "Popis"
+	what.AnchorPoint = Vector2.new(0, 1)
+	what.Position = UDim2.new(0, 10, 1, -8)
+	what.Size = UDim2.new(0.4, 0, 0, 18)
+	what.TextXAlignment = Enum.TextXAlignment.Left
+
+	local brand = text(body, 13, "TERMOKAMERA")
+	brand.TextColor3 = Color3.fromRGB(170, 174, 180)
+	brand.TextStrokeTransparency = 1
+	brand.Position = UDim2.new(0, 14, 1, -25)
+	brand.Size = UDim2.new(0.6, 0, 0, 20)
+	brand.TextXAlignment = Enum.TextXAlignment.Left
+	local led = bar(body, UDim2.new(1, -22, 1, -14), UDim2.fromOffset(8, 8), Color3.fromRGB(70, 220, 90))
+	Theme.Corner(led, 4)
+
+	local scene = ThermalScene.new(world)
+	local accum = FRAME_SEC
 	conn = RunService.RenderStepped:Connect(function(dt)
+		accum += dt
 		local cam = Workspace.CurrentCamera
-		if not cam or not vpCam or not wm or not spotLabel then
+		if accum < FRAME_SEC or not cam then
 			return
 		end
-		vpCam.CFrame = cam.CFrame
+		local stepDt = accum
+		accum = 0.0
 
-		-- Bodové měření teploty pod středem kamery
 		local rc = RaycastParams.new()
 		rc.FilterType = Enum.RaycastFilterType.Exclude
 		local ignored: { Instance } = CollectionService:GetTagged("CompartmentZone")
@@ -140,47 +239,40 @@ local function openTic()
 			table.insert(ignored, player.Character)
 		end
 		rc.FilterDescendantsInstances = ignored
-		local hit = Workspace:Raycast(cam.CFrame.Position, cam.CFrame.LookVector * 60, rc)
-		if hit and hit.Instance then
-			local t = hit.Instance:GetAttribute("Heat") or hit.Instance:GetAttribute("SurfaceTemp")
-			-- Nádrž LPG a trakční baterie jsou těsně za plechem, měří se jejich plášť
-			local hidden = hiddenSource(cam.CFrame.Position, hit.Position, cam.CFrame.LookVector)
-			if hidden then
-				spotLabel.Text = string.format("+\n%s %.0f °C", hidden.Name, hidden.Temp)
-			elseif typeof(t) == "number" then
-				spotLabel.Text = string.format("+\n%.0f °C", t)
-			else
-				spotLabel.Text = "+\n22 °C"
+
+		local view = sensorFrame(cam, rc)
+		local eye, look = view.Position, view.LookVector
+		vpCam.CFrame = view
+		vp.LightDirection = (view * CFrame.Angles(math.rad(-35), math.rad(25), 0)).LookVector
+		scene:Step(stepDt, eye, player.Character)
+
+		for _, dot in ipairs(dots) do
+			dot.Position = UDim2.fromScale(math.random(), math.random())
+		end
+
+		-- Bodové měření ve středu displeje
+		local hit = Workspace:Raycast(eye, look * MEASURE_RANGE, rc)
+		if hit and hit.Instance:IsA("BasePart") then
+			local name, temp = hiddenSource(eye, hit.Position, look)
+			if not name then
+				temp = ThermalScene.Measure(hit.Instance, hit.Position, eye)
 			end
+			what.Text = name or ""
+			spot.Text = string.format("%.0f °C", temp)
+			spot.TextColor3 = if temp >= ThermalScene.YELLOW then ThermalScene.Color(temp) else Color3.new(1, 1, 1)
+			pointer.Position = UDim2.fromScale(0.5, 1 - math.clamp(temp / SCALE_TOP, 0, 1))
 		else
-			spotLabel.Text = "+\n-- °C"
-		end
-
-		-- Obnovení termálních objektů ve ViewportFrame (5 Hz)
-		syncAccum += dt
-		if syncAccum < 0.2 then
-			return
-		end
-		syncAccum = 0.0
-
-		wm:ClearAllChildren()
-		for _, target in ipairs(CollectionService:GetTagged("ThermalTarget")) do
-			if target:IsA("BasePart") then
-				local temp = (target:GetAttribute("Heat") or target:GetAttribute("SurfaceTemp") or 22) :: number
-				local clone = Instance.new("Part")
-				clone.Size = target.Size
-				clone.CFrame = target.CFrame
-				clone.Material = if temp > 150 then Enum.Material.Neon else Enum.Material.SmoothPlastic
-				clone.Color = tempToColor(temp)
-				clone.Anchored = true
-				clone.Parent = wm
-			end
+			what.Text = ""
+			spot.Text = "-- °C"
+			spot.TextColor3 = Color3.new(1, 1, 1)
+			pointer.Position = UDim2.fromScale(0.5, 1)
 		end
 	end)
 end
 
 function ThermalCameraController.Init()
 	local function bindChar(char: Model)
+		closeTic() -- termokamera z ruky předchozí postavy
 		char.ChildAdded:Connect(function(child)
 			if child:IsA("Tool") and child.Name == "Termokamera" then
 				openTic()

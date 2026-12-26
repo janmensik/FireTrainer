@@ -19,7 +19,7 @@ ScenarioCatalog.List = {
 		Id = "House",
 		Variant = "Standard",
 		Title = "Požár rodinného domu",
-		Desc = "Žebřík, vypnutí elektřiny a plynu, obhlídka domu, vstup a hašení. V patře je osoba.",
+		Desc = "V patře je osoba. Obhlídka domu, vypnutí energií, vstup s IDP, záchrana osoby a potom hašení.",
 		LogTitle = "požár rodinného domu",
 		Color = Color3.fromRGB(205, 45, 45),
 	},
@@ -35,7 +35,7 @@ ScenarioCatalog.List = {
 		Id = "Car",
 		Variant = "LPG",
 		Title = "Požár auta: LPG",
-		Desc = "Chlazení tlakové nádrže a uzavření multiventilu pod vodní clonou.",
+		Desc = "Hořící plyn nechat kontrolovaně vyhořet, chladit nádrž a uhasit zbytek auta.",
 		LogTitle = "požár auta na LPG",
 		Color = Color3.fromRGB(70, 160, 90),
 	},
@@ -54,6 +54,14 @@ ScenarioCatalog.List = {
 		Desc = "Uzavřený prostor, nebezpečí backdraftu, záchrana osoby a ventilace.",
 		LogTitle = "požár v garáži",
 		Color = Color3.fromRGB(140, 110, 210),
+	},
+	{
+		Id = "Incident",
+		Variant = "Standard",
+		Title = "Únik nebezpečné látky",
+		Desc = "Rozpracováno: odstup CAS a zóna, řidič, ochrana okolí, změna větru a předání.",
+		LogTitle = "únik nebezpečné látky",
+		Color = Color3.fromRGB(60, 165, 165),
 	},
 } :: { ScenarioInfo }
 
