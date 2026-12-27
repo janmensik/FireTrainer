@@ -16,6 +16,8 @@ local Zones = require(Shared:WaitForChild("Zones"))
 local Core = script.Parent.Parent:WaitForChild("Core")
 local InstructorService = require(Core:WaitForChild("InstructorService"))
 
+local ExtinguisherService = require(script.Parent:WaitForChild("ExtinguisherService"))
+local FireService = require(script.Parent:WaitForChild("FireService"))
 local NozzleServerService = require(script.Parent:WaitForChild("NozzleServerService"))
 
 local ChecklistService = {}
@@ -31,6 +33,7 @@ local MESSAGES: { [string]: string } = {
 	RoadDone = "Silnice u místa zásahu je uzavřená.",
 	SurveyDone = "Průzkum auta z obou boků je hotový.",
 	WaterDone = "Útočný proud je připravený a pod tlakem.",
+	CoverDone = "Trojitá ochrana je připravená: voda, práškový a CO2 hasicí přístroj.",
 	MaskDone = "Hasič zasahuje u auta s nasazenou maskou IDP.",
 	HoodDone = "Kapota je otevřená.",
 	TankDone = "Nádrž LPG je chlazená vodou.",
@@ -48,9 +51,9 @@ local MESSAGES: { [string]: string } = {
 }
 
 local CAR_STEPS: { [string]: { string } } = {
-	ICE = { "CasDone", "RoadDone", "SurveyDone", "WaterDone", "MaskDone", "HoodDone", "FiresDone" },
-	LPG = { "CasDone", "RoadDone", "SurveyDone", "WaterDone", "MaskDone", "TankDone", "GasDone", "HoodDone", "FiresDone" },
-	EV = { "CasDone", "RoadDone", "SurveyDone", "WaterDone", "MaskDone", "ChargerDone", "HvDone", "FiresDone", "BatteryDone" },
+	ICE = { "CasDone", "RoadDone", "SurveyDone", "WaterDone", "CoverDone", "MaskDone", "HoodDone", "FiresDone" },
+	LPG = { "CasDone", "RoadDone", "SurveyDone", "WaterDone", "CoverDone", "MaskDone", "TankDone", "GasDone", "HoodDone", "FiresDone" },
+	EV = { "CasDone", "RoadDone", "SurveyDone", "WaterDone", "CoverDone", "MaskDone", "ChargerDone", "HvDone", "FiresDone", "BatteryDone" },
 }
 local GARAGE_STEPS = { "CasDone", "WaterDone", "VentDone", "DoorDone", "EntryDone", "RescueDone", "FiresDone", "AirDone" }
 
@@ -130,7 +133,7 @@ local function countFires(model: Model): number
 	local left = 0
 	for _, node in ipairs(model:GetChildren()) do
 		-- Plamen plynu z nádrže LPG se nehasí, má vlastní krok
-		if node:HasTag("FireNode") and node.Name ~= "LpgTankFire" and node:GetAttribute("Active") == true then
+		if node:HasTag("FireNode") and node.Name ~= "LpgTankFire" and FireService.IsBurning(node) then
 			left += 1
 		end
 	end
@@ -197,6 +200,7 @@ local function stepCar(car: Model, body: BasePart, drive: string, people: { Crew
 	stepRoad(car)
 	stepSurvey(car, body, drive, people)
 	latch(car, "WaterDone", NozzleServerService.IsChargedLineNear(body.Position))
+	latch(car, "CoverDone", ExtinguisherService.StepCover(car, body.Position, Config.Extinguisher.READY_DIST * Config.STUDS_PER_METER, car:GetAttribute("WaterDone") == true))
 	for _, who in ipairs(people) do
 		local off = (who.Root.Position - body.Position) * Vector3.new(1, 0, 1)
 		latch(car, "MaskDone", off.Magnitude < CAR_DIST and masked(who.Player))

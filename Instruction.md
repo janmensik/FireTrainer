@@ -73,8 +73,9 @@ Vozidlo stojí na pozemní komunikaci s projíždějícím AI provozem (dokud ne
   2. **Uzavření silnice** v obou směrech, u elektromobilu v tom jediném, kterým se jezdí (`ML N.10`, `ML O.14`).
   3. **Průzkum** z obou boků auta: druh pohonu a osoby v autě (`ML O.6`, `ML D.5`, `ML D.7`).
   4. **Proud pod tlakem** připravený u auta.
-  5. **Maska IDP** nasazená dřív, než hasič k autu přistoupí.
-  6. Dál podle pohonu:
+  5. **Trojitá ochrana:** kromě proudu také práškový a CO2 hasicí přístroj do 10 m od auta, na zemi nebo v ruce.
+  6. **Maska IDP** nasazená dřív, než hasič k autu přistoupí.
+  7. Dál podle pohonu:
      * benzin: vypáčit kapotu, uhasit všechna ohniska,
      * LPG: chladit nádrž vodou, plyn nechat vyhořet (nehořící únik zavřít ventilem), vypáčit kapotu, uhasit zbytek auta,
      * elektromobil: vypnout stanici a odpojit kabel, odpojit HV část, uhasit, ochladit baterii pod 60 °C a 30 s ji sledovat (ve skutečnosti nejméně 45 minut).
@@ -114,9 +115,10 @@ Nehoda valníku na vzdáleném konci silnice, ze kterého vypadl IBC kontejner a
   3. **Vytyčení zóny:** páska kolem dokola, aspoň 15 m od místa úniku.
   4. **Řidič:** vynést mimo zónu a odnést až na nosítka k přistavenému vozu záchranné služby.
   5. **Okolí:** varovat obyvatele domu, odpojit akumulátor vozidla, utěsnit kanálovou vpusť rychloucpávkou.
-  6. **Vítr:** po 4 minutách se stočí, směr ukazuje větrný rukáv u silnice.
-  7. **Dekontaminace:** z technické rolety vzít soupravu a postavit improvizované stanoviště na hranici zóny (15 až 23 m od úniku) na návětrné straně. Každý, kdo byl v zóně, se na něm opláchne.
-  8. **Předání:** po 6 minutách přijede předurčená jednotka a zastaví za první CAS. Místo převezme, až je vše ostatní splněné.
+  6. **Trojitá ochrana:** proud pod tlakem, práškový a CO2 přístroj připravené u hranice zóny, nejdál 23 m od úniku.
+  7. **Vítr:** po 4 minutách se stočí, směr ukazuje větrný rukáv u silnice.
+  8. **Dekontaminace:** z technické rolety vzít soupravu a postavit improvizované stanoviště na hranici zóny (15 až 23 m od úniku) na návětrné straně. Každý, kdo byl v zóně, se na něm opláchne.
+  9. **Předání:** po 6 minutách přijede předurčená jednotka a zastaví za první CAS. Místo převezme, až je vše ostatní splněné.
 * **Zatím chybí:** účinky látky a měření, její rozpoznání a hlášení, následky chyb v zóně, jištění a hlídání vzduchu.
 
 ### Záchrana osob, padlí hasiči a Game Over
@@ -168,7 +170,7 @@ Po připojení se otevře společné menu. Hráči si v něm sestaví družstvo 
 Na boku CAS se nabízí vždy jen to, před čím hasič stojí, a každá věc má svou klávesu: **roleta `E`**, **IDP `P`**, **klíny `U`**, výměna láhve `F`. Odložit IDP a odebrat klíny chce delší podržení. Dveře kabiny (`E`) se nabízejí jen s prázdnýma rukama.
 
 Na každé straně CAS je roleta s výzvou `E`. Otevře se přehled vybavení na této straně a hráč si bere **jednotlivé kusy**. Po vzatém kusu zůstane v roletě prázdné místo a nikdo jiný ho nemůže použít, dokud ho někdo nevrátí. Vrátit ho může kdokoli.
-* **Levá strana:** 6× hadice B75, 6× hadice C52, 2× proudnice C52, 1× rozdělovač, přechody B-C neomezeně.
+* **Levá strana:** 6× hadice B75, 6× hadice C52, 2× proudnice C52, 1× rozdělovač, přechody B-C neomezeně, 1× práškový hasicí přístroj 6 kg, 1× hasicí přístroj CO2 5 kg.
 * **Pravá strana:** 1× Halligan, 1× termokamera, 1× přetlakový ventilátor, výstražné kužely a vytyčovací páska neomezeně, u úniku látky navíc rychloucpávka a dekontaminační souprava.
 * **Střecha CAS:** nastavovací žebřík. Hasič musí nejdřív vylézt po žebříku na zádi vozu, teprve nahoře ho může vzít nebo vrátit.
 * **Výstrojní skříň vlevo:** IDP pro každého (`P`) a neomezené tlakové láhve.
@@ -177,6 +179,23 @@ Na každé straně CAS je roleta s výzvou `E`. Otevře se přehled vybavení na
 * **Odložení na zem:** klávesa `G`, sebrání `F`. Proudnice připojená na hadici se klávesou `G` položí i s hadicí, zůstane připojená a otevřená nebo zavřená, jak ji hasič nechal; zvedá se výzvou `E` na konci hadice. Vybavení padlého hasiče zůstane ležet na zemi.
 * **Přetlakový ventilátor:** na zem ho postaví kliknutí i klávesa `G`. `E` ho zapne a vypne, vypnutý jde klávesou `F` odnést.
 * **Hadice:** připojením se spotřebuje jeden kus. Hadice bez tlaku jde na kterémkoli konci smotat klávesou `H` a vrátit. Rozdělovač bez hadic a vypnutý ventilátor jde zvednout klávesou `F`.
+
+#### Hasicí přístroje
+Přístroj se drží v ruce, stříká po dobu držení levého tlačítka myši tam, kam míří střed kamery. Zbývající náplň ukazuje okno vpravo dole a zůstává i po odložení na zem. Vrácením do CAS se přístroj vymění za plný.
+
+| | Práškový 6 kg | CO2 5 kg |
+| :--- | :--- | :--- |
+| Celá náplň, dosah | 18 s, 5,5 m | 14 s, 3 m |
+| Hořící kapalina | uhasí | uhasí |
+| Pevné látky (kabina, nábytek) | rychle srazí plamen | srazí pomalu |
+| Motor pod otevřenou kapotou | srazí plamen | srazí plamen |
+| Hořící únik plynu | srazí plamen, plyn uniká dál a tvoří výbušnou směs | neuhasí |
+| Trakční baterie | neuhasí | neuhasí |
+
+* **Hasivo nechladí:** pevná látka po sražení plamene žhne a po 25 s (prášek) nebo 12 s (CO2) se znovu rozhoří. Dokud ji hasiči nedohasí vodou, počítá se jako neuhašené ohnisko.
+* **Elektřina:** prášek ani CO2 nevede proud, hašení pod napětím s nimi hasiče nezraní.
+* **CO2 v domě nebo garáži** bez nasazené masky vyvolá upozornění na udušení.
+* **Trojitá ochrana** v přehledu kroků je splněná, když družstvo k místu zásahu postupně připraví vodu, prášek i CO2. Připravený přístroj se pak smí použít. BŘ ML L.1 uvádí trojnásobnou požární ochranu jako vodu, pěnu a prášek, pěna ve hře není a zastupuje ji CO2.
 
 ### 4.5 Systém pokládání a spojování hadic (Walk-and-Lay) + Vodní síť
 Aby nedošlo k chybám v1, je celý hadicový řetězec řešen **konektory ve světě (Sockety s `ProximityPrompt`)** a **fyzicky stabilním vykreslením pomocí lomených `Beam` segmentů kopírujících terén**:

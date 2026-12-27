@@ -22,6 +22,8 @@ EquipmentCatalog.Items = {
 	{ Id = "Proudnice", Title = "Proudnice C52", Side = "Left", Count = 2 },
 	{ Id = "Rozdelovac", Title = "Rozdělovač B-CBC", Side = "Left", Count = 1 },
 	{ Id = "Prechod", Title = "Přechod B-C", Side = "Left" },
+	{ Id = "HasiciPrasek", Title = "Práškový hasicí přístroj", Side = "Left", Count = 1 },
+	{ Id = "HasiciCO2", Title = "Hasicí přístroj CO2", Side = "Left", Count = 1 },
 	{ Id = "Halligan", Title = "Páčidlo Halligan", Side = "Right", Count = 1 },
 	{ Id = "Termokamera", Title = "Termokamera", Side = "Right", Count = 1 },
 	{ Id = "PPV", Title = "Přetlakový ventilátor", Side = "Right", Count = 1 },

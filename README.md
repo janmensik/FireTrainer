@@ -118,6 +118,21 @@ Prázdná nosítka unese jeden hasič. S osobou je nesou dva, každý na jednom 
 
 Voda míří na střed obrazovky. Směr měníte otáčením pohledu. Kompaktní proud letí obloukem a klesá, na větší dálku proto miřte trochu výš. Roztříštěný proud dosáhne asi 9 m.
 
+### Hasicí přístroje
+
+V levé roletě CAS s hadicemi je jeden práškový a jeden CO2 přístroj.
+
+| Klávesa | Co dělá |
+| --- | --- |
+| levé tlačítko myši (držet) | hasit, miřte na spodek plamenů |
+| `G` | odložit na zem, zbytek náplně zůstane |
+| `F` | sebrat ze země |
+
+- **Dosah a náplň:** prášek dosáhne asi 5 m a vydrží 18 sekund, CO2 asi 3 m a 14 sekund. Zbytek náplně ukazuje okno vpravo dole.
+- **Prázdný přístroj** vraťte do levé rolety, vymění se za plný.
+- **Dohasit vodou:** pevné látky po přístroji dál žhnou a za chvíli se znovu rozhoří. Baterii elektromobilu přístroj neuhasí.
+- **Trojitá ochrana:** u požárů aut a úniku látky je to jeden z kroků zásahu. Splní se, když u místa zásahu připravíte proud pod tlakem, práškový i CO2 přístroj. U auta stačí do 10 m od něj, u úniku látky je nechte u hranice zóny.
+
 ### Čerpadlo a rozdělovač
 
 Panel čerpadla je vzadu na CAS (`F`) a ovládá se myší. Pořadí:
@@ -144,7 +159,8 @@ Pro začátek zvolte **Požár auta: benzin**.
 6. Vezměte hadici B, připojte ji na výtlak CAS a druhý konec doneste ke vstupu rozdělovače.
 7. Vezměte hadici C, připojte ji na výstup rozdělovače a na její konec nasaďte proudnici.
 8. Zapněte čerpadlo a otevřete výstup rozdělovače.
-9. S proudnicí v ruce zamiřte na oheň a klikněte levým tlačítkem. Motor hasí proud až po otevření kapoty Halliganem z pravé rolety.
+9. Z levé rolety přineste práškový a CO2 přístroj a položte je (`G`) do 10 m od auta.
+10. S proudnicí v ruce zamiřte na oheň a klikněte levým tlačítkem. Motor hasí proud až po otevření kapoty Halliganem z pravé rolety.
 
 Další kroky ukazuje přehled vlevo na obrazovce. Ve více lidech si práci rozdělte podle funkcí.
 

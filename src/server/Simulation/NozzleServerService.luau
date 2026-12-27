@@ -75,6 +75,46 @@ local function isPathClear(origin: Vector3, node: BasePart, rcParams: RaycastPar
 		and (res.Position - node.Position).Magnitude <= CAR_SHELL_DEPTH
 end
 
+local function streamParams(holder: Model?): RaycastParams
+	local rcParams = RaycastParams.new()
+	rcParams.FilterType = Enum.RaycastFilterType.Exclude
+	local ignored = getVolumeParts()
+	if holder then
+		table.insert(ignored, holder)
+	end
+	rcParams.FilterDescendantsInstances = ignored
+	return rcParams
+end
+
+-- Volně dostupná ohniska v kuželu proudu. toEdge: dosah se měří k okraji ohniska, ne ke středu
+local function nodesInCone(origin: Vector3, dir: Vector3, maxDist: number, halfAngleRad: number, rcParams: RaycastParams, toEdge: boolean?): { { Node: BasePart, Dist: number } }
+	local list = {}
+	for _, node in ipairs(CollectionService:GetTagged("FireNode")) do
+		if node:IsA("BasePart") and not isPartBlocked(node) then
+			local toNode = node.Position - origin
+			local dist = toNode.Magnitude
+			local nodeRadius = (node.Size.X + node.Size.Y + node.Size.Z) / 6
+			if dist <= maxDist + (if toEdge then nodeRadius else 0) and dist > 0.2 then
+				local ang = math.acos(math.clamp(toNode.Unit:Dot(dir), -1, 1))
+				-- Ohnisko má objem: stačí zasáhnout jeho okraj, ne přesný střed
+				if ang <= halfAngleRad + math.atan(nodeRadius / dist) and isPathClear(origin, node, rcParams) then
+					table.insert(list, { Node = node, Dist = dist })
+				end
+			end
+		end
+	end
+	return list
+end
+
+-- Ohniska, na která dosáhne hasicí přístroj; stejné překážky jako u vody (zavřená kapota, zeď)
+function NozzleServerService.NodesInReach(origin: Vector3, dir: Vector3, maxDist: number, halfAngleDeg: number, holder: Model?): { BasePart }
+	local nodes: { BasePart } = {}
+	for _, hit in ipairs(nodesInCone(origin, dir, maxDist, math.rad(halfAngleDeg), streamParams(holder), true)) do
+		table.insert(nodes, hit.Node)
+	end
+	return nodes
+end
+
 local function rayEntersPart(origin: Vector3, dir: Vector3, length: number, part: BasePart): boolean
 	local half = part.Size / 2
 	for d = 0, length, 1 do
@@ -191,14 +231,7 @@ function NozzleServerService.ApplyStream(
 	local maxDist = coolCfg.Distance
 	local halfAngleRad = math.rad(coolCfg.HalfAngleDeg)
 
-	local rcParams = RaycastParams.new()
-	rcParams.FilterType = Enum.RaycastFilterType.Exclude
-	local ignored = getVolumeParts()
-	if holder then
-		table.insert(ignored, holder)
-	end
-	rcParams.FilterDescendantsInstances = ignored
-
+	local rcParams = streamParams(holder)
 	if pattern == Config.NozzlePatterns.COMPACT then
 		return applyJet(origin, dir, flow, bar, stepDt, player, rcParams)
 	end
@@ -211,19 +244,8 @@ function NozzleServerService.ApplyStream(
 	end
 
 	-- Kuželový zásah neblokovaných FireNode a CompartmentZone uvnitř dosahu
-	for _, node in ipairs(CollectionService:GetTagged("FireNode")) do
-		if node:IsA("BasePart") and not isPartBlocked(node) then
-			local toNode = node.Position - origin
-			local dist = toNode.Magnitude
-			if dist <= maxDist and dist > 0.2 then
-				local ang = math.acos(math.clamp(toNode.Unit:Dot(dir), -1, 1))
-				-- Ohnisko má objem: stačí zasáhnout jeho okraj, ne přesný střed
-				local nodeRadius = (node.Size.X + node.Size.Y + node.Size.Z) / 6
-				if ang <= halfAngleRad + math.atan(nodeRadius / dist) and isPathClear(origin, node, rcParams) then
-					FireService.ApplyWaterToPart(node, pattern, flowAt(pattern, flow, dist), stepDt, player)
-				end
-			end
-		end
+	for _, hit in ipairs(nodesInCone(origin, dir, maxDist, halfAngleRad, rcParams)) do
+		FireService.ApplyWaterToPart(hit.Node, pattern, flowAt(pattern, flow, hit.Dist), stepDt, player)
 	end
 
 	-- Nádrž LPG se chladí i přes karoserii (voda stéká po podlaze kufru)
@@ -260,7 +282,7 @@ function NozzleServerService.IsPlayerProvidingShield(player: Player): boolean
 end
 
 -- Leží nebo drží u místa někdo připojenou proudnici pod tlakem? Hasič s Halliganem ji má odloženou v batohu.
-function NozzleServerService.IsChargedLineNear(pos: Vector3): boolean
+function NozzleServerService.IsChargedLineNear(pos: Vector3, reach: number?): boolean
 	local charged: { [string]: boolean } = {}
 	for _, player in ipairs(Players:GetPlayers()) do
 		for _, holder in ipairs({ (player.Character :: any) or false, (player:FindFirstChildOfClass("Backpack") :: any) or false }) do
@@ -278,7 +300,7 @@ function NozzleServerService.IsChargedLineNear(pos: Vector3): boolean
 	for _, socket in ipairs(CollectionService:GetTagged("WaterSocket")) do
 		local id = socket:GetAttribute("SocketId")
 		if socket:IsA("BasePart") and typeof(id) == "string" and id ~= "" and charged[id] then
-			if ((socket.Position - pos) * Vector3.new(1, 0, 1)).Magnitude <= Config.Entry.CHARGED_LINE_DIST then
+			if ((socket.Position - pos) * Vector3.new(1, 0, 1)).Magnitude <= (reach or Config.Entry.CHARGED_LINE_DIST) then
 				return true
 			end
 		end

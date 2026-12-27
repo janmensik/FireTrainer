@@ -38,7 +38,7 @@ local FULL = Color3.fromRGB(70, 76, 90)
 local WHITE = Color3.new(1, 1, 1)
 
 local TITLES: { [string]: string } = {
-	Left = "CAS, LEVÁ STRANA: hadice a armatury",
+	Left = "CAS, LEVÁ STRANA: hadice, armatury, hasicí přístroje",
 	Right = "CAS, PRAVÁ STRANA: technické vybavení",
 }
 
@@ -113,7 +113,7 @@ local function modelView(parent: Instance, id: string): ViewportFrame
 		local cam = Instance.new("Camera")
 		cam.FieldOfView = 30
 		-- Kotouč hadice se ukazuje ze strany, kde má půlspojky
-		local dir = (if string.sub(id, 1, 6) == "Hadice" then Vector3.new(1, 0.3, -0.65) else Vector3.new(0.85, 0.55, 0.75)).Unit
+		local dir = (if string.sub(id, 1, 6) == "Hadice" then Vector3.new(1, 0.3, -0.65) elseif string.sub(id, 1, 6) == "Hasici" then Vector3.new(1, 0.3, -0.5) else Vector3.new(0.85, 0.55, 0.75)).Unit
 		cam.CFrame = CFrame.lookAt(box.Position + dir * (size.Magnitude * 1.75 + 0.4), box.Position)
 		cam.Parent = view
 		view.CurrentCamera = cam
@@ -142,11 +142,13 @@ local function buildTile(parent: Instance, item: EquipmentCatalog.Item, x: numbe
 	local frame = Parts.Frame(parent, x, y, w, TILE_H, Theme.Colors.BgPanel, 8)
 	frame.Name = "Polozka_" .. item.Id
 	Theme.Stroke(frame)
-	local title = Parts.Text(frame, 10 + (w - 90) / 2, 16, w - 90, 20, item.Title, 15, Theme.Colors.TextMain)
+	local stateW = if item.Count then 38 else 68
+	local titleW = w - 22 - stateW
+	local title = Parts.Text(frame, 10 + titleW / 2, 16, titleW, 20, item.Title, if w < WIDTH / 2 then 14 else 15, Theme.Colors.TextMain)
 	title.TextXAlignment = Enum.TextXAlignment.Left
 	title.TextTruncate = Enum.TextTruncate.AtEnd
 	title.TextWrapped = false
-	local state = Parts.Text(frame, w - 45, 16, 74, 20, "", 14, Theme.Colors.TextMuted)
+	local state = Parts.Text(frame, w - 8 - stateW / 2, 16, stateW, 20, "", 14, Theme.Colors.TextMuted)
 	state.TextXAlignment = Enum.TextXAlignment.Right
 
 	local cells = {}

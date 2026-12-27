@@ -9,6 +9,7 @@ event.Parent = RS
 local EquipmentService = require(game:GetService("ServerScriptService").Server.Core.EquipmentService)
 local EquipmentCatalog = require(RS.Shared.EquipmentCatalog)
 local Simulation = game:GetService("ServerScriptService").Server.Simulation
+local FireService = require(Simulation.FireService)
 local HoseService = require(Simulation.HoseService)
 local IncidentService = require(Simulation.IncidentService)
 local StagingService = require(Simulation.StagingService)
@@ -66,6 +67,13 @@ f.OnServerInvoke = function(player, cmd, a, b, c)
 		end
 		StagingService.FinishStaging(StagingService.PlaceCAS(a))
 		IncidentService.CheckCas()
+	end
+	if cmd == "water" then
+		-- Voda na ohnisko bez hadic (a = ohnisko, b = sekundy roztříštěného proudu 150 l/min)
+		for _ = 1, b * 10 do
+			FireService.ApplyWaterToPart(a, "Fog", 150, 0.1, player)
+			task.wait(0.1)
+		end
 	end
 	if cmd == "hold" then
 		-- Vymění nesenou věc za jinou (a = nil: prázdné ruce) bez chůze k CAS

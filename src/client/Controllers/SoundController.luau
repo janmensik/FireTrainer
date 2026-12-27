@@ -125,6 +125,13 @@ local function stepPlayers()
 		local breathing = p:GetAttribute("ScbaMaskOn") == true and air > 0
 		loop(head, "ZvukDychani", IDS.Breathing, breathing, if p == Players.LocalPlayer then 0.35 else 0.25, 1, 3, 25)
 		loop(head, "ZvukPistalky", IDS.Whistle, breathing and air <= Config.SCBA.WARN_PRESSURE_BAR, 0.5, 1.15, 6, 70)
+		for id in pairs(Config.Extinguisher.Agents) do
+			local bottle = char:FindFirstChild(id)
+			local body = bottle and bottle:FindFirstChild("Handle")
+			if bottle and body then
+				loop(body, "ZvukHasiva", IDS.GasLeak, bottle:GetAttribute("Spraying") == true, 0.8, if id == "HasiciCO2" then 0.85 else 1.05, 6, 70)
+			end
+		end
 		local nozzle = char:FindFirstChild("Proudnice")
 		local handle = nozzle and nozzle:FindFirstChild("Handle")
 		if nozzle and handle then

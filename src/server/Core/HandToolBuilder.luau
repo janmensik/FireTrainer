@@ -1,5 +1,6 @@
 --!strict
--- Ruční nářadí podle skutečných předloh: páčidlo Halligan a kombinovaná proudnice C52 s pistolovou rukojetí.
+-- Ruční nářadí podle skutečných předloh: páčidlo Halligan, kombinovaná proudnice C52 s pistolovou rukojetí,
+-- smotaná hadice, práškový a CO2 hasicí přístroj.
 -- Osa nástroje je Z dílu Handle, pracovní konec míří k -Z.
 
 local ModelKit = require(script.Parent:WaitForChild("ModelKit"))
@@ -26,6 +27,9 @@ HandToolBuilder.Grips = {
 	-- Kotouč visí z ruky za horní okraj
 	HadiceB = CFrame.new(0, 0.62, 0),
 	HadiceC = CFrame.new(0, 0.53, 0),
+	-- Hasicí přístroj visí z ruky za madlo na ventilu
+	HasiciPrasek = CFrame.new(0, 0.68, 0.2),
+	HasiciCO2 = CFrame.new(0, 0.8, 0.2),
 } :: { [string]: CFrame }
 
 local function axial(k: ModelKit.Kit, name: string, z0: number, z1: number, dia: number, color: Color3, material: Enum.Material?, opts: ModelKit.Opts?)
@@ -197,6 +201,75 @@ function HandToolBuilder.Proudnice(handle: BasePart)
 	k:block("RukojetPata", Vector3.new(0.22, 0.06, 0.42), grip * CFrame.new(0, -0.59, 0), RED, SMOOTH, FLAT)
 
 	HandToolBuilder.SetBail(handle, false)
+end
+
+-- Přenosný hasicí přístroj na výšku: láhev, ventil s madlem a pákou, hadice s hubicí mířící dopředu (-Z).
+-- Práškový 6 kg má manometr, podstavec a tenkou hadici, CO2 5 kg štíhlou láhev a širokou sněhovou hubici.
+-- Úchyt Usti je místo, odkud vychází hasivo
+function HandToolBuilder.HasiciPristroj(handle: BasePart, co2: boolean)
+	local k = ModelKit.new(handle, nil, handle)
+	local dia, height = handle.Size.X, handle.Size.Y
+	local bottom = -height / 2
+	local neck = height / 2 - 0.3 -- horní hrana láhve
+	local red = handle.Color
+	local white = Color3.fromRGB(240, 240, 236)
+	local up = CFrame.new
+
+	-- Láhev s vyklenutým vrchem; práškový přístroj stojí v pryžovém podstavci
+	local body = neck - dia * 0.3
+	k:post("Lahev", body - bottom - 0.04, dia, up(0, (body + bottom + 0.04) / 2, 0), red, SMOOTH)
+	k:ell("LahevKlenba", Vector3.new(dia, dia * 0.8, dia), up(0, body, 0), red, SMOOTH)
+	k:post("Podstavec", if co2 then 0.06 else 0.14, dia + 0.035, up(0, bottom + (if co2 then 0.03 else 0.07), 0), BLACK, SMOOTH)
+	-- Štítek s návodem na straně od hasiče i z boku
+	local labelH = if co2 then 0.62 else 0.6
+	local labelY = body - labelH / 2 - 0.12
+	k:post("Stitek", labelH, dia + 0.012, up(0, labelY, 0), white, SMOOTH, FLAT)
+	k:post("StitekPruh", 0.05, dia + 0.018, up(0, labelY - labelH / 2 + 0.04, 0), red, SMOOTH, FLAT)
+	for _, turn in ipairs({ 90, -90, 180 }) do
+		local plate = k:block("StitekText", Vector3.new(dia * 0.5, labelH * 0.62, 0.012), CFrame.Angles(0, math.rad(turn), 0) * up(0, labelY + 0.05, -(dia / 2 + 0.008)), white, SMOOTH, FLAT)
+		ModelKit.label(plate, Enum.NormalId.Front, if co2 then "SNĚHOVÝ\nCO2\n5 kg" else "PRÁŠKOVÝ\nABC\n6 kg", Color3.fromRGB(170, 18, 18))
+	end
+
+	-- Ventil, pevné madlo a spouštěcí páka nad ním, pojistka s kroužkem
+	k:post("Hrdlo", 0.14, 0.15, up(0, neck + 0.02, 0), ALU, METAL)
+	k:block("Ventil", Vector3.new(0.13, 0.13, 0.24), up(0, neck + 0.12, 0), ALU, METAL)
+	k:block("Madlo", Vector3.new(0.1, 0.045, 0.46), up(0, neck + 0.17, 0.2) * CFrame.Angles(math.rad(4), 0, 0), BLACK, METAL)
+	k:block("Paka", Vector3.new(0.09, 0.035, 0.48), up(0, neck + 0.29, 0.19) * CFrame.Angles(math.rad(-9), 0, 0), if co2 then BLACK else RED, METAL)
+	k:cyl("PakaCep", 0.15, 0.05, up(0, neck + 0.22, -0.04), ANODISED, METAL, FLAT)
+	k:cyl("Pojistka", 0.2, 0.025, up(0.02, neck + 0.215, 0.05), YELLOW, SMOOTH, FLAT)
+	k:cyl("PojistkaKrouzek", 0.018, 0.12, up(0.13, neck + 0.18, 0.05), YELLOW, SMOOTH, FLAT)
+	if not co2 then
+		k:cyl("Manometr", 0.05, 0.13, up(0.085, neck + 0.1, -0.04), ALU, METAL, FLAT)
+		k:cyl("ManometrCifernik", 0.056, 0.095, up(0.086, neck + 0.1, -0.04), Color3.fromRGB(58, 150, 70), SMOOTH, FLAT)
+	end
+
+	-- Hadice z ventilu obloukem dopředu a hubice
+	local front = -dia / 2
+	local usti: CFrame
+	-- Díl hubice ve výšce y s osou dopředu
+	local function spout(name: string, y: number, z0: number, z1: number, d: number, color: Color3, opts: ModelKit.Opts?)
+		k:cyl(name, z1 - z0, d, up(0, y, (z0 + z1) / 2) * CFrame.Angles(0, math.rad(90), 0), color, SMOOTH, opts)
+	end
+	if co2 then
+		local y = neck - 0.3
+		k:hose("HadiceHubice", { Vector3.new(0, neck + 0.12, -0.1), Vector3.new(0, neck + 0.13, front - 0.08), Vector3.new(0, neck + 0.02, front - 0.24), Vector3.new(0, y + 0.04, front - 0.26), Vector3.new(0, y, front - 0.36) }, 0.075, BLACK, Enum.Material.Rubber)
+		k:tube("HubiceMadlo", Vector3.new(0, y, front - 0.3), Vector3.new(0, y, front - 0.52), 0.12, RUBBER, Enum.Material.Rubber)
+		for i = 0, 4 do
+			spout("SnehovaHubice", y, front - 0.6 - i * 0.1, front - 0.5 - i * 0.1, 0.13 + i * 0.035, BLACK)
+		end
+		spout("HubiceOkraj", y, front - 1.04, front - 1.0, 0.3, RUBBER, FLAT)
+		usti = up(0, y, front - 1.05)
+	else
+		local y = neck - 0.24
+		k:hose("HadiceHubice", { Vector3.new(0, neck + 0.12, -0.1), Vector3.new(0, neck + 0.12, front - 0.06), Vector3.new(0, neck + 0.02, front - 0.2), Vector3.new(0, y + 0.03, front - 0.22), Vector3.new(0, y, front - 0.32) }, 0.075, BLACK, Enum.Material.Rubber)
+		spout("Hubice", y, front - 0.52, front - 0.3, 0.1, RUBBER)
+		spout("HubiceUsti", y, front - 0.6, front - 0.52, 0.075, RED, FLAT)
+		usti = up(0, y, front - 0.61)
+	end
+	local tip = Instance.new("Attachment")
+	tip.Name = "Usti"
+	tip.CFrame = usti
+	tip.Parent = handle
 end
 
 return HandToolBuilder

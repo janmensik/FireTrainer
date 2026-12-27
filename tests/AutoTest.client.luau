@@ -869,6 +869,9 @@ local function testIncident()
 	empty()
 	check("silnice uzavrena v obou smerech", waitFor(3, function() return site:GetAttribute("RoadDone") == true end), site:GetAttribute("RoadClosed"))
 	goto(ground(unit.Position) + Vector3.new(-6, 0, 0)) press(unit)
+	check("bez trojite ochrany misto neprevezmou", site:GetAttribute("AllDone") ~= true)
+	for _, n in { "CoverVoda", "CoverPrasek", "CoverCO2" } do set(site, n, true) end
+	check("trojita ochrana", waitFor(2, function() return site:GetAttribute("CoverDone") == true end)) press(unit)
 	check("misto predane", site:GetAttribute("AllDone") == true)
 	-- Auta před kužely opravdu zastaví a nikdo neprojede
 	local through = false
@@ -925,6 +928,8 @@ local function testSteps()
 		if name ~= "EV" then set(RS.Traffic, "ClosedMinus", true) end
 		check(name .. ": silnice uzavrena", done(car, "RoadDone"))
 	end
+	-- Hasicí přístroje ověřuje plán PRISTROJE, tady se jen označí jako přinesené
+	local function cover() set(car, "CoverPrasek", true) set(car, "CoverCO2", true) end
 	local function survey(name)
 		goto(Vector3.new(-9, 0, -24)) task.wait(0.5)
 		check(name .. ": pruzkum z jednoho boku nestaci", car:GetAttribute("SurveyLeft") == true and car:GetAttribute("SurveyDone") ~= true)
@@ -943,26 +948,27 @@ local function testSteps()
 
 	if RS.SimulationState:GetAttribute("Phase") == "Lobby" then check("za uvodnim menu prehled neni", not panel.Visible) end
 	-- Benzin: skutečné vedení a zajištění CAS
-	start("Car", "ICE") title("BENZIN", "POŽÁR AUTA: BENZIN", 7)
+	start("Car", "ICE") title("BENZIN", "POŽÁR AUTA: BENZIN", 8)
 	check("BENZIN: nezajistena CAS krok neplni", car:GetAttribute("CasDone") ~= true, car:GetAttribute("CasDistance"))
 	survey("BENZIN") closeRoad("BENZIN")
 	check("BENZIN: bez vody krok neplati", car:GetAttribute("WaterDone") ~= true)
 	water(Vector3.new(-10, 0, 0), { Vector3.new(-9, 0, -16) })
 	check("BENZIN: CAS zajistena", done(car, "CasDone"))
 	check("BENZIN: proud pod tlakem", done(car, "WaterDone"))
+	check("BENZIN: bez pristroju trojita ochrana neplati", car:GetAttribute("CoverVoda") == true and car:GetAttribute("CoverDone") ~= true) cover()
 	maskOn("BENZIN")
 	set(car.Hood, "IsOpen", true) burnOut(car) finished("BENZIN", car)
 	set(RS.Traffic, "ClosedPlus", false) task.wait(0.6)
 	check("BENZIN: po splneni uz se nic neodskrtava", car:GetAttribute("RoadDone") == true)
 
 	-- LPG: nádrž, hořící a nehořící plyn
-	start("Car", "LPG") title("LPG", "POŽÁR AUTA: LPG", 9)
+	start("Car", "LPG") title("LPG", "POŽÁR AUTA: LPG", 10)
 	local tank, flame = car.LpgMultivalve, car.LpgTankFire
 	check("LPG: nechlazena nadrz krok neplni", car:GetAttribute("TankDone") ~= true)
 	set(flame, "Active", false) task.wait(0.8)
-	check("LPG: srazeny plamen, prehled vyzve k zavreni ventilu", string.find(lines()[8].Text, "zavřít ventil") ~= nil, lines()[8].Text)
+	check("LPG: srazeny plamen, prehled vyzve k zavreni ventilu", string.find(lines()[9].Text, "zavřít ventil") ~= nil, lines()[9].Text)
 	set(flame, "Heat", 600) set(flame, "Active", true)
-	survey("LPG") closeRoad("LPG") maskOn("LPG")
+	survey("LPG") closeRoad("LPG") maskOn("LPG") cover()
 	set(cas, "ChocksPlaced", true) set(cas, "HandbrakeSet", true) set(cas, "BeaconsOn", true)
 	set(car, "WaterDone", true) set(car, "TankSprayed", true) set(car.Hood, "IsOpen", true)
 	check("LPG: ochlazena nadrz", done(car, "TankDone"))
@@ -973,15 +979,15 @@ local function testSteps()
 	burnOut(car) finished("LPG", car)
 
 	-- Elektromobil: jezdí se jen jedním směrem, končí se sledováním baterie
-	start("Car", "EV") title("EV", "POŽÁR AUTA: ELEKTROMOBIL", 9)
-	survey("EV") closeRoad("EV") maskOn("EV")
+	start("Car", "EV") title("EV", "POŽÁR AUTA: ELEKTROMOBIL", 10)
+	survey("EV") closeRoad("EV") maskOn("EV") cover()
 	set(cas, "ChocksPlaced", true) set(cas, "HandbrakeSet", true) set(cas, "BeaconsOn", true) set(car, "WaterDone", true)
 	set(car, "EvChargerOn", false) task.wait(0.6)
 	check("EV: vypnuta stanice nestaci, chybi kabel", car:GetAttribute("ChargerDone") ~= true)
 	set(car, "EvPluggedIn", false) set(car, "EvHvDisabled", true)
 	check("EV: stanice a HV cast", done(car, "ChargerDone") and done(car, "HvDone"))
 	burnOut(car) task.wait(2)
-	check("EV: baterie se jeste sleduje", car:GetAttribute("BatteryDone") ~= true and string.find(lines()[10].Text, "Sledovat") ~= nil, lines()[10].Text)
+	check("EV: baterie se jeste sleduje", car:GetAttribute("BatteryDone") ~= true and string.find(lines()[11].Text, "Sledovat") ~= nil, lines()[11].Text)
 	check("EV: baterie stabilni", done(car, "BatteryDone", 40)) finished("EV", car)
 	mask(false) remotes.EquipGear:FireServer("SCBA") task.wait(0.5) goto(Vector3.new(-23, 0, 26))
 	-- Průchod garáží ověřuje plán GARAZ

@@ -26,7 +26,7 @@ Aby se už nikdy neopakovala situace z verze 1 (kdy skripty hádaly rozměry ná
 | `Outlet_B1` (s Attachmentem `SocketAttach`) | `WaterSocket` | Výtlak B1 čerpadla, na levém boku zádi. Atributy: `SocketId="CAS_B1"`, `SocketKind="B_Out"`, `ParentEquipmentId="CAS"`, `ValveOpen=false`, `ConnectedHoseId=""`, `HasNozzle=false`. |
 | `Outlet_B2` (s Attachmentem `SocketAttach`) | `WaterSocket` | Záložní výtlak B2, na pravém boku zádi. Atributy: `SocketId="CAS_B2"`, `SocketKind="B_Out"`, `ParentEquipmentId="CAS"`, `ValveOpen=false`, `ConnectedHoseId=""`, `HasNozzle=false`. |
 | `Intake_TankFill` (s Attachmentem `SocketAttach`) | `WaterSocket` | Plnicí hrdlo nádrže B z hydrantu. Atributy: `SocketId="CAS_FILL"`, `SocketKind="B_In"`, `ParentEquipmentId="CAS"`, `ValveOpen=false`, `ConnectedHoseId=""`, `HasNozzle=false`. |
-| `Shutter_Hoses` | `CAS_Shutter` | Levá roleta: hadice B a C, rozdělovač, proudnice. Atribut `Side="Left"`. |
+| `Shutter_Hoses` | `CAS_Shutter` | Levá roleta: hadice B a C, rozdělovač, proudnice, hasicí přístroje. Atribut `Side="Left"`. |
 | `Shutter_Tech` | `CAS_Shutter` | Pravá roleta: technické vybavení podle `EquipmentCatalog.luau`. Atribut `Side="Right"`. |
 | `Locker_PPE` | `CAS_LockerPPE` | Výstrojní prostor pro oblečení OOP (zásahový oblek, helma, vesta) a nasazení IDP (SCBA), výzva `VystrojIDP` (P); výzva `VymenaLahve` (F) dá plnou tlakovou láhev. |
 | `ZebrikStrecha`, `ZebrikZadSplh` | – | Výzva u žebříku na střeše (`RoofLadder` a `Pricka` zmizí, když je žebřík vzatý) a neviditelná šplhací část na zádi. |
@@ -70,7 +70,7 @@ Každý spuštěný scénář je zabalen do jednoho kontejneru `Workspace.Active
   * `TankRuptured`: (`boolean`, pouze `LPG`)
   * `GasValveClosed`: (`boolean`, pouze u `LPG`) jde nastavit jen u nehořícího úniku
   * `GasBurnedOut`: (`boolean`, pouze u `LPG`) plyn kontrolovaně vyhořel
-* **Kroky zásahu (`ChecklistService`, atributy modelu, `boolean`):** společné `CasDone`, `RoadDone`, `SurveyDone`, `WaterDone`, `MaskDone`, `FiresDone`, `AllDone`; benzin a LPG navíc `HoodDone`, LPG `TankDone` a `GasDone`, elektromobil `ChargerDone`, `HvDone` a `BatteryDone`. `WaterDone`, `MaskDone` a průzkum zůstanou splněné, ostatní platí jen po dobu, kdy stav trvá; po `AllDone` se už nic nehodnotí. Doplňují je `CasDistance` (m), `RoadClosed` a `RoadNeeded` (u elektromobilu 1, jinak 2), `SurveyLeft`, `SurveyRight`, `SurveySeen` (0 až 2), `FiresLeft` (bez plamene plynu LPG) a `TankSprayed`.
+* **Kroky zásahu (`ChecklistService`, atributy modelu, `boolean`):** společné `CasDone`, `RoadDone`, `SurveyDone`, `WaterDone`, `CoverDone`, `MaskDone`, `FiresDone`, `AllDone`; benzin a LPG navíc `HoodDone`, LPG `TankDone` a `GasDone`, elektromobil `ChargerDone`, `HvDone` a `BatteryDone`. `WaterDone`, `CoverDone`, `MaskDone` a průzkum zůstanou splněné, ostatní platí jen po dobu, kdy stav trvá; po `AllDone` se už nic nehodnotí. Doplňují je `CasDistance` (m), `RoadClosed` a `RoadNeeded` (u elektromobilu 1, jinak 2), `SurveyLeft`, `SurveyRight`, `SurveySeen` (0 až 2), `FiresLeft` (bez plamene plynu LPG) a `TankSprayed`. Části trojité ochrany jsou `CoverVoda`, `CoverPrasek` a `CoverCO2`, stejné má i `ScenarioIncident`.
 * **Každé auto má právě jeden pohon.** Benzin: motor, kabina, rozlité palivo. LPG: motor, kabina, nádrž (bez rozlitého benzinu). EV: kabina a baterie (bez motoru, masky, výfuku a paliva).
 * **Otevíratelné / páčitelné překážky (Okluze!):**
   * Díly `Hood` (kapota), `Trunk` (kufr), `DriverDoor` s tagem `BreachablePart`:

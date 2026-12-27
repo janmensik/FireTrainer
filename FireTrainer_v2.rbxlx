@@ -191,6 +191,45 @@ Config.Fire = {
 	},
 }
 
+type ExtinguisherAgent = {
+	SPRAY_SEC: number,
+	Distance: number,
+	HalfAngleDeg: number,
+	HeatLoss: { [string]: number },
+	FuelLoss: { [string]: number },
+	ENCLOSED_HEAT_LOSS: number?,
+	REKINDLE_SEC: number,
+}
+
+-- Přenosné hasicí přístroje. HeatLoss (°C/s) a FuelLoss (jednotky paliva/s) podle druhu požáru.
+-- Prášek ani CO2 nechladí: pevná látka po sražení plamene žhne a bez vody se znovu rozhoří
+Config.Extinguisher = {
+	Agents = {
+		HasiciPrasek = {
+			SPRAY_SEC = 18.0, -- na jak dlouho vystačí celá náplň 6 kg
+			Distance = 5.5 * 2.8, -- studs, tedy 5,5 m
+			HalfAngleDeg = 11.0,
+			HeatLoss = { Solid = 120.0, Liquid = 120.0, GasLeak = 170.0, BatteryHV = 60.0 },
+			FuelLoss = { Solid = 2.0, Liquid = 13.0 },
+			REKINDLE_SEC = 25.0,
+		},
+		HasiciCO2 = {
+			SPRAY_SEC = 14.0, -- náplň 5 kg
+			Distance = 3.0 * 2.8, -- studs, tedy 3 m
+			HalfAngleDeg = 14.0,
+			HeatLoss = { Solid = 60.0, Liquid = 100.0, GasLeak = 40.0, BatteryHV = 40.0 },
+			FuelLoss = { Liquid = 9.0 },
+			ENCLOSED_HEAT_LOSS = 110.0, -- uzavřený motorový prostor, kde se plyn drží
+			REKINDLE_SEC = 12.0,
+		},
+	} :: { [string]: ExtinguisherAgent },
+	FLAME_FLOOR = 280.0, -- °C, níž hasivo nesrazí baterii (a CO2 ani hořící únik plynu)
+	GLOW_HEAT = 225.0, -- °C, teplota žhnoucího ohniska bez plamene
+	GLOW_SAFE = 120.0, -- °C, pod touto teplotou je ohnisko dohašené vodou
+	REKINDLE_HEAT = 330.0, -- °C po opětovném rozhoření
+	READY_DIST = 10.0, -- m od auta, kde musí přístroj ležet jako připravená ochrana
+}
+
 -- Nádrž LPG (BŘ ML D.5). Časy jsou zkrácené, aby se scénář stihl za jedno cvičení
 Config.Lpg = {
 	START_TEMP = 40.0, -- °C na začátku scénáře
@@ -427,6 +466,8 @@ EquipmentCatalog.Items = {
 	{ Id = "Proudnice", Title = "Proudnice C52", Side = "Left", Count = 2 },
 	{ Id = "Rozdelovac", Title = "Rozdělovač B-CBC", Side = "Left", Count = 1 },
 	{ Id = "Prechod", Title = "Přechod B-C", Side = "Left" },
+	{ Id = "HasiciPrasek", Title = "Práškový hasicí přístroj", Side = "Left", Count = 1 },
+	{ Id = "HasiciCO2", Title = "Hasicí přístroj CO2", Side = "Left", Count = 1 },
 	{ Id = "Halligan", Title = "Páčidlo Halligan", Side = "Right", Count = 1 },
 	{ Id = "Termokamera", Title = "Termokamera", Side = "Right", Count = 1 },
 	{ Id = "PPV", Title = "Přetlakový ventilátor", Side = "Right", Count = 1 },
@@ -853,6 +894,41 @@ InstructorRules.Rules = {
 		Severity = "Warning",
 		CooldownSec = 20,
 	},
+	EXT_GLOWING = {
+		Id = "EXT_GLOWING",
+		MlCode = "Hasicí přístroje",
+		Message = "Plamen je sražený, ale ohnisko dál žhne a bez chlazení se znovu rozhoří. Dohaste ho vodou.",
+		Severity = "Info",
+		CooldownSec = 12,
+	},
+	EXT_REKINDLED = {
+		Id = "EXT_REKINDLED",
+		MlCode = "Hasicí přístroje",
+		Message = "Ohnisko sražené hasicím přístrojem se znovu rozhořelo. Prášek ani CO2 nechladí, dohaste ho vodou.",
+		Severity = "Warning",
+		CooldownSec = 15,
+	},
+	EXT_BATTERY = {
+		Id = "EXT_BATTERY",
+		MlCode = "BŘ ML D.7",
+		Message = "Hasicí přístroj trakční baterii neochladí, hoří dál. Je potřeba dlouhodobé chlazení vodou.",
+		Severity = "Warning",
+		CooldownSec = 15,
+	},
+	EXT_CO2_GAS = {
+		Id = "EXT_CO2_GAS",
+		MlCode = "Hasicí přístroje",
+		Message = "Hořící únik plynu přístroj CO2 neuhasí. Nejdřív je potřeba zastavit přívod plynu.",
+		Severity = "Warning",
+		CooldownSec = 15,
+	},
+	EXT_CO2_ENCLOSED = {
+		Id = "EXT_CO2_ENCLOSED",
+		MlCode = "Hasicí přístroje",
+		Message = "CO2 v uzavřeném prostoru vytlačuje kyslík. Bez nasazené masky IDP hrozí udušení!",
+		Severity = "Danger",
+		CooldownSec = 12,
+	},
 	HOUSE_ENERGY_ON = {
 		Id = "HOUSE_ENERGY_ON",
 		MlCode = "BŘ ML P.12",
@@ -926,6 +1002,7 @@ local REMOTE_NAMES = {
 	"UpdateNozzleControl",
 	"AimNozzle",
 	"SetBraceTarget",
+	"UseExtinguisher",
 	"LayVictim",
 	"StretcherMove",
 	"InteractHazardPoint",
@@ -1741,6 +1818,7 @@ local HoseService = require(Simulation:WaitForChild("HoseService"))
 local PumpService = require(Simulation:WaitForChild("PumpService"))
 local FireService = require(Simulation:WaitForChild("FireService"))
 local NozzleServerService = require(Simulation:WaitForChild("NozzleServerService"))
+local ExtinguisherService = require(Simulation:WaitForChild("ExtinguisherService"))
 local HazardService = require(Simulation:WaitForChild("HazardService"))
 local GasTankService = require(Simulation:WaitForChild("GasTankService"))
 local GarageService = require(Simulation:WaitForChild("GarageService"))
@@ -1769,6 +1847,7 @@ HoseService.Init()
 PumpService.Init()
 FireService.Init()
 NozzleServerService.Init()
+ExtinguisherService.Init()
 HazardService.Init()
 GasTankService.Init()
 GarageService.Init()
@@ -2196,7 +2275,7 @@ local function buildBody(k: ModelKit.Kit)
 			gear.MaxActivationDistance = 7
 			CollectionService:AddTag(second, "CAS_Shutter")
 			second:SetAttribute("Side", "Left")
-			addPrompt(second, "Otevřít roletu", "Hadice, rozdělovač, proudnice").MaxActivationDistance = 7
+			addPrompt(second, "Otevřít roletu", "Hadice, proudnice, hasicí přístroje").MaxActivationDistance = 7
 		else
 			CollectionService:AddTag(second, "CAS_Shutter")
 			second:SetAttribute("Side", "Right")
@@ -2799,6 +2878,8 @@ local TOOL_DEFS: { [string]: { Color: Color3, Size: Vector3, Desc: string } } = 
 	Rozdelovac = { Color = Color3.fromRGB(190, 35, 35), Size = Vector3.new(0.4, 0.4, 0.4), Desc = "Rozdělovač B-CBC (klikněte na zem a položte)" },
 	Proudnice = { Color = Color3.fromRGB(45, 48, 55), Size = Vector3.new(0.45, 0.45, 2.0), Desc = "Kombinovaná proudnice C52" },
 	Prechod = { Color = Color3.fromRGB(196, 200, 205), Size = Vector3.new(0.6, 0.6, 0.8), Desc = "Přechod B-C (připojte na konec hadice B)" },
+	HasiciPrasek = { Color = Color3.fromRGB(200, 24, 24), Size = Vector3.new(0.5, 1.5, 0.5), Desc = "Práškový hasicí přístroj 6 kg (držte levé tlačítko a miřte na spodek plamenů)" },
+	HasiciCO2 = { Color = Color3.fromRGB(200, 24, 24), Size = Vector3.new(0.42, 1.75, 0.42), Desc = "Hasicí přístroj CO2 5 kg (držte levé tlačítko a miřte na spodek plamenů)" },
 	Termokamera = { Color = Color3.fromRGB(230, 110, 20), Size = Vector3.new(0.6, 0.8, 0.9), Desc = "Termokamera (TIC)" },
 	Halligan = { Color = Color3.fromRGB(150, 155, 165), Size = Vector3.new(0.3, 0.3, 2.6), Desc = "Páčidlo Halligan" },
 	Kuzel = { Color = Color3.fromRGB(245, 105, 20), Size = Vector3.new(1.1, 1.6, 1.1), Desc = "Výstražný kužel (klikněte na zem a položte)" },
@@ -2860,6 +2941,9 @@ local function decorateTool(toolName: string, handle: BasePart)
 	elseif toolName == "Halligan" then
 		handle.Transparency = 1
 		HandToolBuilder.Halligan(handle)
+	elseif toolName == "HasiciPrasek" or toolName == "HasiciCO2" then
+		handle.Transparency = 1
+		HandToolBuilder.HasiciPristroj(handle, toolName == "HasiciCO2")
 	elseif toolName == "Zebrik" then
 		-- Složené díly žebříku nesené na boku ve směru chůze
 		handle.Transparency = 1
@@ -2924,6 +3008,10 @@ local function buildToolInstance(toolName: string): Tool
 	decorateTool(toolName, handle)
 	tool.Grip = HandToolBuilder.Grips[toolName] or tool.Grip
 
+	if Config.Extinguisher.Agents[toolName] then
+		tool:SetAttribute("Charge", 100) -- zbývající náplň v %
+		tool:SetAttribute("Spraying", false)
+	end
 	if toolName == "Proudnice" then
 		local tip = Instance.new("Attachment")
 		tip.Name = "TipAttachment"
@@ -3004,13 +3092,18 @@ local function holdCarried(player: Player)
 	end
 end
 
--- Dá hráči nástroj mimo sklad CAS (ze země, po smotání hadice); false, když má plné ruce
-function EquipmentService.GiveTool(player: Player, toolName: string): boolean
+-- Dá hráči nástroj mimo sklad CAS (ze země, po smotání hadice); false, když má plné ruce.
+-- charge je zbývající náplň hasicího přístroje sebraného ze země
+function EquipmentService.GiveTool(player: Player, toolName: string, charge: number?): boolean
 	local backpack = player:FindFirstChildOfClass("Backpack")
 	if not EquipmentCatalog.Find(toolName) or not TOOL_DEFS[toolName] or not backpack or EquipmentService.HandsFull(player) then
 		return false
 	end
-	buildToolInstance(toolName).Parent = backpack
+	local tool = buildToolInstance(toolName)
+	if charge then
+		tool:SetAttribute("Charge", charge)
+	end
+	tool.Parent = backpack
 	-- Volající ještě může nástroji nastavit atributy
 	task.defer(holdCarried, player)
 	return true
@@ -3068,7 +3161,7 @@ function EquipmentService.Take(player: Player, toolName: string): boolean
 	return true
 end
 
--- Vrátí nesený kus do CAS
+-- Vrátí nesený kus do CAS. Hasicí přístroj se tím vymění za plný, stejně jako tlaková láhev IDP
 function EquipmentService.Return(player: Player, toolName: string): boolean
 	local tool = carriedTools(player, toolName)[1]
 	if not tool then
@@ -3114,8 +3207,8 @@ local LYING: { [string]: CFrame } = {
 	Paska = CFrame.Angles(0, 0, math.rad(90)),
 }
 
--- Položí kus vybavení na zem; sebrat ho může kdokoli
-function EquipmentService.LayOnGround(toolName: string, pos: Vector3, yaw: number)
+-- Položí kus vybavení na zem; sebrat ho může kdokoli. Hasicímu přístroji zůstane zbývající náplň (charge)
+function EquipmentService.LayOnGround(toolName: string, pos: Vector3, yaw: number, charge: number?)
 	local item = EquipmentCatalog.Find(toolName)
 	if not item then
 		return
@@ -3128,6 +3221,7 @@ function EquipmentService.LayOnGround(toolName: string, pos: Vector3, yaw: numbe
 	local model = buildModel(toolName)
 	model.Name = "DroppedEquipment"
 	model:SetAttribute("Item", toolName)
+	model:SetAttribute("Charge", charge)
 	local ground = Ground.Snap(pos)
 	model:PivotTo(CFrame.new(ground) * CFrame.Angles(0, yaw, 0) * (LYING[toolName] or CFrame.identity))
 	-- Nejnižší viditelný bod dosedne na zem
@@ -3145,7 +3239,7 @@ function EquipmentService.LayOnGround(toolName: string, pos: Vector3, yaw: numbe
 
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.ActionText = "Sebrat"
-	prompt.ObjectText = item.Title
+	prompt.ObjectText = if charge then string.format("%s, náplň %d %%", item.Title, math.ceil(charge)) else item.Title
 	prompt.KeyboardKeyCode = Enum.KeyCode.F
 	prompt.HoldDuration = 0.3
 	prompt.MaxActivationDistance = 6
@@ -3158,7 +3252,7 @@ function EquipmentService.LayOnGround(toolName: string, pos: Vector3, yaw: numbe
 		local full = EquipmentService.HandsFull(player)
 		if full then
 			notifyFull(player, full)
-		elseif EquipmentService.GiveTool(player, toolName) then
+		elseif EquipmentService.GiveTool(player, toolName, charge) then
 			model:Destroy()
 		end
 	end)
@@ -3176,7 +3270,7 @@ local function dropHeld(player: Player)
 	if tool.Name == "Proudnice" and tool:GetAttribute("AttachedSocketId") ~= "" then
 		return -- proudnice připojená na hadici se pokládá i s ní
 	end
-	local name = tool.Name
+	local name, charge = tool.Name, tool:GetAttribute("Charge") :: number?
 	local look = root.CFrame.LookVector * Vector3.new(1, 0, 1)
 	local ahead = look.Unit * 2.2
 	-- Těsně u zdi by kus skončil za ní
@@ -3187,7 +3281,7 @@ local function dropHeld(player: Player)
 		ahead = Vector3.zero
 	end
 	tool:Destroy()
-	EquipmentService.LayOnGround(name, root.Position + ahead, math.atan2(-look.X, -look.Z))
+	EquipmentService.LayOnGround(name, root.Position + ahead, math.atan2(-look.X, -look.Z), charge)
 end
 
 -- Vybavení padlého nebo odpojeného hasiče zůstane na zemi, aby se nikomu neztratilo
@@ -3196,6 +3290,7 @@ local function dropAll(player: Player)
 	local n = 0
 	for _, item in ipairs(EquipmentCatalog.Items) do
 		for _, tool in ipairs(carriedTools(player, item.Id)) do
+			local charge = tool:GetAttribute("Charge") :: number?
 			tool:Destroy()
 			if not item.Count then
 				continue
@@ -3203,7 +3298,7 @@ local function dropAll(player: Player)
 			if root and root.Position.Y > -20 then
 				local a = n * 1.1
 				n += 1
-				EquipmentService.LayOnGround(item.Id, root.Position + Vector3.new(math.cos(a), 0, math.sin(a)) * 2, a)
+				EquipmentService.LayOnGround(item.Id, root.Position + Vector3.new(math.cos(a), 0, math.sin(a)) * 2, a, charge)
 			else
 				changeStock(item.Id, 1)
 			end
@@ -3868,7 +3963,8 @@ return FirefighterOutfit
           <Properties>
             <string name="Name">HandToolBuilder</string>
             <string name="Source"><![CDATA[--!strict
--- Ruční nářadí podle skutečných předloh: páčidlo Halligan a kombinovaná proudnice C52 s pistolovou rukojetí.
+-- Ruční nářadí podle skutečných předloh: páčidlo Halligan, kombinovaná proudnice C52 s pistolovou rukojetí,
+-- smotaná hadice, práškový a CO2 hasicí přístroj.
 -- Osa nástroje je Z dílu Handle, pracovní konec míří k -Z.
 
 local ModelKit = require(script.Parent:WaitForChild("ModelKit"))
@@ -3895,6 +3991,9 @@ HandToolBuilder.Grips = {
 	-- Kotouč visí z ruky za horní okraj
 	HadiceB = CFrame.new(0, 0.62, 0),
 	HadiceC = CFrame.new(0, 0.53, 0),
+	-- Hasicí přístroj visí z ruky za madlo na ventilu
+	HasiciPrasek = CFrame.new(0, 0.68, 0.2),
+	HasiciCO2 = CFrame.new(0, 0.8, 0.2),
 } :: { [string]: CFrame }
 
 local function axial(k: ModelKit.Kit, name: string, z0: number, z1: number, dia: number, color: Color3, material: Enum.Material?, opts: ModelKit.Opts?)
@@ -4066,6 +4165,75 @@ function HandToolBuilder.Proudnice(handle: BasePart)
 	k:block("RukojetPata", Vector3.new(0.22, 0.06, 0.42), grip * CFrame.new(0, -0.59, 0), RED, SMOOTH, FLAT)
 
 	HandToolBuilder.SetBail(handle, false)
+end
+
+-- Přenosný hasicí přístroj na výšku: láhev, ventil s madlem a pákou, hadice s hubicí mířící dopředu (-Z).
+-- Práškový 6 kg má manometr, podstavec a tenkou hadici, CO2 5 kg štíhlou láhev a širokou sněhovou hubici.
+-- Úchyt Usti je místo, odkud vychází hasivo
+function HandToolBuilder.HasiciPristroj(handle: BasePart, co2: boolean)
+	local k = ModelKit.new(handle, nil, handle)
+	local dia, height = handle.Size.X, handle.Size.Y
+	local bottom = -height / 2
+	local neck = height / 2 - 0.3 -- horní hrana láhve
+	local red = handle.Color
+	local white = Color3.fromRGB(240, 240, 236)
+	local up = CFrame.new
+
+	-- Láhev s vyklenutým vrchem; práškový přístroj stojí v pryžovém podstavci
+	local body = neck - dia * 0.3
+	k:post("Lahev", body - bottom - 0.04, dia, up(0, (body + bottom + 0.04) / 2, 0), red, SMOOTH)
+	k:ell("LahevKlenba", Vector3.new(dia, dia * 0.8, dia), up(0, body, 0), red, SMOOTH)
+	k:post("Podstavec", if co2 then 0.06 else 0.14, dia + 0.035, up(0, bottom + (if co2 then 0.03 else 0.07), 0), BLACK, SMOOTH)
+	-- Štítek s návodem na straně od hasiče i z boku
+	local labelH = if co2 then 0.62 else 0.6
+	local labelY = body - labelH / 2 - 0.12
+	k:post("Stitek", labelH, dia + 0.012, up(0, labelY, 0), white, SMOOTH, FLAT)
+	k:post("StitekPruh", 0.05, dia + 0.018, up(0, labelY - labelH / 2 + 0.04, 0), red, SMOOTH, FLAT)
+	for _, turn in ipairs({ 90, -90, 180 }) do
+		local plate = k:block("StitekText", Vector3.new(dia * 0.5, labelH * 0.62, 0.012), CFrame.Angles(0, math.rad(turn), 0) * up(0, labelY + 0.05, -(dia / 2 + 0.008)), white, SMOOTH, FLAT)
+		ModelKit.label(plate, Enum.NormalId.Front, if co2 then "SNĚHOVÝ\nCO2\n5 kg" else "PRÁŠKOVÝ\nABC\n6 kg", Color3.fromRGB(170, 18, 18))
+	end
+
+	-- Ventil, pevné madlo a spouštěcí páka nad ním, pojistka s kroužkem
+	k:post("Hrdlo", 0.14, 0.15, up(0, neck + 0.02, 0), ALU, METAL)
+	k:block("Ventil", Vector3.new(0.13, 0.13, 0.24), up(0, neck + 0.12, 0), ALU, METAL)
+	k:block("Madlo", Vector3.new(0.1, 0.045, 0.46), up(0, neck + 0.17, 0.2) * CFrame.Angles(math.rad(4), 0, 0), BLACK, METAL)
+	k:block("Paka", Vector3.new(0.09, 0.035, 0.48), up(0, neck + 0.29, 0.19) * CFrame.Angles(math.rad(-9), 0, 0), if co2 then BLACK else RED, METAL)
+	k:cyl("PakaCep", 0.15, 0.05, up(0, neck + 0.22, -0.04), ANODISED, METAL, FLAT)
+	k:cyl("Pojistka", 0.2, 0.025, up(0.02, neck + 0.215, 0.05), YELLOW, SMOOTH, FLAT)
+	k:cyl("PojistkaKrouzek", 0.018, 0.12, up(0.13, neck + 0.18, 0.05), YELLOW, SMOOTH, FLAT)
+	if not co2 then
+		k:cyl("Manometr", 0.05, 0.13, up(0.085, neck + 0.1, -0.04), ALU, METAL, FLAT)
+		k:cyl("ManometrCifernik", 0.056, 0.095, up(0.086, neck + 0.1, -0.04), Color3.fromRGB(58, 150, 70), SMOOTH, FLAT)
+	end
+
+	-- Hadice z ventilu obloukem dopředu a hubice
+	local front = -dia / 2
+	local usti: CFrame
+	-- Díl hubice ve výšce y s osou dopředu
+	local function spout(name: string, y: number, z0: number, z1: number, d: number, color: Color3, opts: ModelKit.Opts?)
+		k:cyl(name, z1 - z0, d, up(0, y, (z0 + z1) / 2) * CFrame.Angles(0, math.rad(90), 0), color, SMOOTH, opts)
+	end
+	if co2 then
+		local y = neck - 0.3
+		k:hose("HadiceHubice", { Vector3.new(0, neck + 0.12, -0.1), Vector3.new(0, neck + 0.13, front - 0.08), Vector3.new(0, neck + 0.02, front - 0.24), Vector3.new(0, y + 0.04, front - 0.26), Vector3.new(0, y, front - 0.36) }, 0.075, BLACK, Enum.Material.Rubber)
+		k:tube("HubiceMadlo", Vector3.new(0, y, front - 0.3), Vector3.new(0, y, front - 0.52), 0.12, RUBBER, Enum.Material.Rubber)
+		for i = 0, 4 do
+			spout("SnehovaHubice", y, front - 0.6 - i * 0.1, front - 0.5 - i * 0.1, 0.13 + i * 0.035, BLACK)
+		end
+		spout("HubiceOkraj", y, front - 1.04, front - 1.0, 0.3, RUBBER, FLAT)
+		usti = up(0, y, front - 1.05)
+	else
+		local y = neck - 0.24
+		k:hose("HadiceHubice", { Vector3.new(0, neck + 0.12, -0.1), Vector3.new(0, neck + 0.12, front - 0.06), Vector3.new(0, neck + 0.02, front - 0.2), Vector3.new(0, y + 0.03, front - 0.22), Vector3.new(0, y, front - 0.32) }, 0.075, BLACK, Enum.Material.Rubber)
+		spout("Hubice", y, front - 0.52, front - 0.3, 0.1, RUBBER)
+		spout("HubiceUsti", y, front - 0.6, front - 0.52, 0.075, RED, FLAT)
+		usti = up(0, y, front - 0.61)
+	end
+	local tip = Instance.new("Attachment")
+	tip.Name = "Usti"
+	tip.CFrame = usti
+	tip.Parent = handle
 end
 
 return HandToolBuilder
@@ -6893,6 +7061,8 @@ local Zones = require(Shared:WaitForChild("Zones"))
 local Core = script.Parent.Parent:WaitForChild("Core")
 local InstructorService = require(Core:WaitForChild("InstructorService"))
 
+local ExtinguisherService = require(script.Parent:WaitForChild("ExtinguisherService"))
+local FireService = require(script.Parent:WaitForChild("FireService"))
 local NozzleServerService = require(script.Parent:WaitForChild("NozzleServerService"))
 
 local ChecklistService = {}
@@ -6908,6 +7078,7 @@ local MESSAGES: { [string]: string } = {
 	RoadDone = "Silnice u místa zásahu je uzavřená.",
 	SurveyDone = "Průzkum auta z obou boků je hotový.",
 	WaterDone = "Útočný proud je připravený a pod tlakem.",
+	CoverDone = "Trojitá ochrana je připravená: voda, práškový a CO2 hasicí přístroj.",
 	MaskDone = "Hasič zasahuje u auta s nasazenou maskou IDP.",
 	HoodDone = "Kapota je otevřená.",
 	TankDone = "Nádrž LPG je chlazená vodou.",
@@ -6925,9 +7096,9 @@ local MESSAGES: { [string]: string } = {
 }
 
 local CAR_STEPS: { [string]: { string } } = {
-	ICE = { "CasDone", "RoadDone", "SurveyDone", "WaterDone", "MaskDone", "HoodDone", "FiresDone" },
-	LPG = { "CasDone", "RoadDone", "SurveyDone", "WaterDone", "MaskDone", "TankDone", "GasDone", "HoodDone", "FiresDone" },
-	EV = { "CasDone", "RoadDone", "SurveyDone", "WaterDone", "MaskDone", "ChargerDone", "HvDone", "FiresDone", "BatteryDone" },
+	ICE = { "CasDone", "RoadDone", "SurveyDone", "WaterDone", "CoverDone", "MaskDone", "HoodDone", "FiresDone" },
+	LPG = { "CasDone", "RoadDone", "SurveyDone", "WaterDone", "CoverDone", "MaskDone", "TankDone", "GasDone", "HoodDone", "FiresDone" },
+	EV = { "CasDone", "RoadDone", "SurveyDone", "WaterDone", "CoverDone", "MaskDone", "ChargerDone", "HvDone", "FiresDone", "BatteryDone" },
 }
 local GARAGE_STEPS = { "CasDone", "WaterDone", "VentDone", "DoorDone", "EntryDone", "RescueDone", "FiresDone", "AirDone" }
 
@@ -7007,7 +7178,7 @@ local function countFires(model: Model): number
 	local left = 0
 	for _, node in ipairs(model:GetChildren()) do
 		-- Plamen plynu z nádrže LPG se nehasí, má vlastní krok
-		if node:HasTag("FireNode") and node.Name ~= "LpgTankFire" and node:GetAttribute("Active") == true then
+		if node:HasTag("FireNode") and node.Name ~= "LpgTankFire" and FireService.IsBurning(node) then
 			left += 1
 		end
 	end
@@ -7074,6 +7245,7 @@ local function stepCar(car: Model, body: BasePart, drive: string, people: { Crew
 	stepRoad(car)
 	stepSurvey(car, body, drive, people)
 	latch(car, "WaterDone", NozzleServerService.IsChargedLineNear(body.Position))
+	latch(car, "CoverDone", ExtinguisherService.StepCover(car, body.Position, Config.Extinguisher.READY_DIST * Config.STUDS_PER_METER, car:GetAttribute("WaterDone") == true))
 	for _, who in ipairs(people) do
 		local off = (who.Root.Position - body.Position) * Vector3.new(1, 0, 1)
 		latch(car, "MaskDone", off.Magnitude < CAR_DIST and masked(who.Player))
@@ -7671,6 +7843,175 @@ return DriveService
         </Item>
         <Item class="ModuleScript" referent="44">
           <Properties>
+            <string name="Name">ExtinguisherService</string>
+            <string name="Source"><![CDATA[--!strict
+-- Práškový a CO2 hasicí přístroj: stříkání s omezenou náplní, dosah a zásah ohnisek,
+-- a trojitá ochrana (voda, prášek, CO2) připravená u místa zásahu.
+-- Účinek na jednotlivé druhy požáru počítá FireService, hodnoty jsou v Config.Extinguisher.
+
+local Workspace = game:GetService("Workspace")
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local CollectionService = game:GetService("CollectionService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("Config"))
+local Zones = require(Shared:WaitForChild("Zones"))
+local Remotes = require(Shared:WaitForChild("Net"):WaitForChild("Remotes"))
+
+local Core = script.Parent.Parent:WaitForChild("Core")
+local InstructorService = require(Core:WaitForChild("InstructorService"))
+
+local FireService = require(script.Parent:WaitForChild("FireService"))
+local NozzleServerService = require(script.Parent:WaitForChild("NozzleServerService"))
+
+local ExtinguisherService = {}
+
+local IDS = { "HasiciPrasek", "HasiciCO2" }
+local STEP = 0.1
+local AIM_HOLD_SEC = 0.5 -- bez nové zprávy klienta se páka sama uvolní
+
+local aims: { [Player]: { Dir: Vector3, Time: number } } = {}
+
+local function chargeOf(inst: Instance): number
+	local v = inst:GetAttribute("Charge")
+	return if typeof(v) == "number" then v else 0
+end
+
+-- Přístroj, který hasič drží v ruce
+local function held(player: Player): (Tool?, string)
+	local char = player.Character
+	if char then
+		for _, id in ipairs(IDS) do
+			local tool = char:FindFirstChild(id)
+			if tool and tool:IsA("Tool") then
+				return tool, id
+			end
+		end
+	end
+	return nil, ""
+end
+
+-- CO2 v domě nebo v garáži vytlačuje kyslík
+local function checkEnclosed(player: Player, pos: Vector3)
+	if player:GetAttribute("ScbaMaskOn") == true then
+		return
+	end
+	for _, zone in ipairs(CollectionService:GetTagged("CompartmentZone")) do
+		if zone:IsA("BasePart") and Zones.Contains(zone, pos) then
+			InstructorService.TriggerRule("EXT_CO2_ENCLOSED", player)
+			return
+		end
+	end
+end
+
+local function spray(player: Player, tool: Tool, id: string, dir: Vector3, dt: number)
+	local handle = tool:FindFirstChild("Handle")
+	if not handle or not handle:IsA("BasePart") then
+		return
+	end
+	local agent = Config.Extinguisher.Agents[id]
+	local charge = math.max(0, chargeOf(tool) - 100 / agent.SPRAY_SEC * dt)
+	tool:SetAttribute("Charge", charge)
+	tool:SetAttribute("SprayDir", dir)
+	if id == "HasiciCO2" then
+		checkEnclosed(player, handle.Position)
+	end
+	for _, node in ipairs(NozzleServerService.NodesInReach(handle.Position, dir, agent.Distance, agent.HalfAngleDeg, player.Character)) do
+		FireService.ApplyAgentToPart(node, id, dt, player)
+	end
+	if charge <= 0 then
+		InstructorService.Notify(player, "Hasicí přístroj", "Přístroj je prázdný. Vrácením do levé rolety CAS ho vyměníte za plný.")
+	end
+end
+
+local function step(dt: number)
+	for _, player in ipairs(Players:GetPlayers()) do
+		local tool, id = held(player)
+		if not tool then
+			aims[player] = nil
+			continue
+		end
+		local aim = aims[player]
+		local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+		local on = aim ~= nil and os.clock() - aim.Time < AIM_HOLD_SEC and chargeOf(tool) > 0 and hum ~= nil and hum.Health > 0
+		if tool:GetAttribute("Spraying") ~= on then
+			tool:SetAttribute("Spraying", on)
+		end
+		if on and aim then
+			spray(player, tool, id, aim.Dir, dt)
+		end
+	end
+end
+
+-- Leží nebo drží někdo do dané vzdálenosti přístroj, ve kterém ještě něco je?
+local function isReady(id: string, pos: Vector3, reach: number): boolean
+	local function near(at: Vector3): boolean
+		return ((at - pos) * Vector3.new(1, 0, 1)).Magnitude <= reach
+	end
+	local active = Workspace:FindFirstChild("ActiveScenario")
+	for _, model in ipairs(if active then active:GetChildren() else {}) do
+		if model:IsA("Model") and model.Name == "DroppedEquipment" and model:GetAttribute("Item") == id and chargeOf(model) > 0 and near(model:GetPivot().Position) then
+			return true
+		end
+	end
+	for _, player in ipairs(Players:GetPlayers()) do
+		local char = player.Character
+		local tool = char and char:FindFirstChild(id)
+		if char and tool and chargeOf(tool) > 0 and near(char:GetPivot().Position) then
+			return true
+		end
+	end
+	return false
+end
+
+-- Trojitá ochrana u místa zásahu. Každá část se počítá od chvíle, kdy ji tam družstvo poprvé připravilo,
+-- přístroj se pak smí použít. Dílčí stav čte ObjectiveController z atributů modelu scénáře
+function ExtinguisherService.StepCover(model: Model, pos: Vector3, reach: number, water: boolean): boolean
+	local function part(name: string, now: boolean): boolean
+		if now and model:GetAttribute(name) ~= true then
+			model:SetAttribute(name, true)
+		end
+		return model:GetAttribute(name) == true
+	end
+	local voda = part("CoverVoda", water)
+	local prasek = part("CoverPrasek", isReady("HasiciPrasek", pos, reach))
+	local co2 = part("CoverCO2", isReady("HasiciCO2", pos, reach))
+	return voda and prasek and co2
+end
+
+function ExtinguisherService.Init()
+	-- Klient posílá směr, dokud hasič tiskne páku; bez směru ji pustil
+	Remotes.Get("UseExtinguisher").OnServerEvent:Connect(function(player, dir)
+		if typeof(dir) == "Vector3" and dir.Magnitude > 0.01 and dir.Magnitude < 10 then
+			aims[player] = { Dir = dir.Unit, Time = os.clock() }
+		else
+			aims[player] = nil
+		end
+	end)
+	Players.PlayerRemoving:Connect(function(player)
+		aims[player] = nil
+	end)
+
+	local accum = 0.0
+	RunService.Heartbeat:Connect(function(dt)
+		accum += dt
+		if accum < STEP then
+			return
+		end
+		local stepDt = accum
+		accum = 0.0
+		step(stepDt)
+	end)
+end
+
+return ExtinguisherService
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="45">
+          <Properties>
             <string name="Name">FireService</string>
             <string name="Source"><![CDATA[--!strict
 -- Kompartmentální simulace požáru, teplot, kouře a termálního návratu (EV/LPG)
@@ -7747,6 +8088,21 @@ local function clearOldHits()
 	end
 end
 
+-- Ohniska sražená hasicím přístrojem: plamen nemají, ale žhnou a po uplynutí času se znovu rozhoří.
+-- Atribut Glowing čtou přehledy kroků, takové ohnisko ještě není uhašené
+-- Tabulka drží ohniska pevně: ze slabé by je úklid paměti smazal dřív, než se rozhoří. Zrušená ohniska maže Init
+local glowing: { [BasePart]: number } = {}
+
+local function setGlow(part: BasePart, seconds: number?)
+	glowing[part] = seconds
+	part:SetAttribute("Glowing", if seconds then true else nil)
+end
+
+-- Hoří ohnisko, nebo pod sraženým plamenem ještě žhne?
+function FireService.IsBurning(node: Instance): boolean
+	return node:GetAttribute("Active") == true or node:GetAttribute("Glowing") == true
+end
+
 -- Velikost plamene kreslí klient (FireEffectsController)
 local function setFireVisuals(part: BasePart, active: boolean, heat: number)
 	local fire = part:FindFirstChildOfClass("Fire")
@@ -7817,7 +8173,7 @@ function FireService.ApplyWaterToPart(
 	local fuel = (hitPart:GetAttribute("Fuel") or 0) :: number
 	local fuelClass = (hitPart:GetAttribute("FuelClass") or "Solid") :: Types.FuelClass
 
-	if shooter and hitPart:GetAttribute("Active") == true then
+	if shooter and FireService.IsBurning(hitPart) then
 		lastHosing[shooter] = os.clock()
 	end
 
@@ -7892,6 +8248,63 @@ function FireService.ApplyWaterToPart(
 	local isActive = nextHeat > Config.Fire.TEMP_IGNITION and nextFuel > 2.0
 	hitPart:SetAttribute("Active", isActive)
 	setFireVisuals(hitPart, isActive, nextHeat)
+	if glowing[hitPart] and (nextHeat <= Config.Extinguisher.GLOW_SAFE or nextFuel <= 2.0) then
+		setGlow(hitPart, nil) -- dohašeno vodou
+	end
+end
+
+-- Zásah ohniska hasicím přístrojem (volá ExtinguisherService). Hasivo sráží plamen, ale nechladí,
+-- nevede proud a na plochu kolem ohniska nemá účinek
+function FireService.ApplyAgentToPart(node: BasePart, agentId: string, dt: number, shooter: Player)
+	local cfg = Config.Extinguisher
+	local agent = cfg.Agents[agentId]
+	if not agent or not CollectionService:HasTag(node, "FireNode") then
+		return
+	end
+	if glowing[node] then
+		setGlow(node, agent.REKINDLE_SEC) -- vrstva hasiva rozhoření jen oddálí
+		return
+	end
+	if node:GetAttribute("Active") ~= true then
+		return
+	end
+	lastHosing[shooter] = os.clock()
+	local house = node:FindFirstAncestor("ScenarioHouse")
+	if house then
+		checkRescueFirst(house, shooter)
+	end
+
+	local heat = (node:GetAttribute("Heat") or Config.Fire.TEMP_AMBIENT) :: number
+	local fuel = (node:GetAttribute("Fuel") or 0) :: number
+	local fuelClass = (node:GetAttribute("FuelClass") or "Solid") :: Types.FuelClass
+	local heatLoss = agent.HeatLoss[fuelClass] or 0
+	if fuelClass == "Solid" and node:GetAttribute("BlockedBy") and agent.ENCLOSED_HEAT_LOSS then
+		heatLoss = agent.ENCLOSED_HEAT_LOSS
+	end
+	local floor = Config.Fire.TEMP_AMBIENT
+	if fuelClass == "BatteryHV" then
+		floor = cfg.FLAME_FLOOR
+		InstructorService.TriggerRule("EXT_BATTERY", shooter)
+	elseif fuelClass == "GasLeak" and agentId == "HasiciCO2" and node:GetAttribute("Leaking") == true then
+		floor = cfg.FLAME_FLOOR
+		InstructorService.TriggerRule("EXT_CO2_GAS", shooter)
+	end
+	heat = math.min(heat, math.max(floor, heat - heatLoss * dt))
+	fuel = math.max(0, fuel - (agent.FuelLoss[fuelClass] or 0) * dt)
+
+	local active = heat > Config.Fire.TEMP_IGNITION and fuel > 2.0
+	if not active and fuel > 2.0 and fuelClass == "Solid" then
+		heat = cfg.GLOW_HEAT
+		setGlow(node, agent.REKINDLE_SEC)
+		InstructorService.TriggerRule("EXT_GLOWING", shooter)
+	elseif not active and fuelClass == "Liquid" then
+		fuel = 0 -- souvislá vrstva hasiva hořící kapalinu udusí úplně
+	end
+	node:SetAttribute("Heat", heat)
+	node:SetAttribute("SurfaceTemp", heat)
+	node:SetAttribute("Fuel", fuel)
+	node:SetAttribute("Active", active)
+	setFireVisuals(node, active, heat)
 end
 
 function FireService.Init()
@@ -7907,6 +8320,11 @@ function FireService.Init()
 		if Arrival.EnRoute() then
 			return -- požár se vyvíjí až od příjezdu
 		end
+		for part in pairs(glowing) do
+			if not part.Parent then
+				glowing[part] = nil -- scénář skončil
+			end
+		end
 
 		for _, inst in ipairs(CollectionService:GetTagged("FireNode")) do
 			if not inst:IsA("BasePart") then
@@ -7916,6 +8334,20 @@ function FireService.Init()
 			local fuel = (inst:GetAttribute("Fuel") or 0) :: number
 			local fuelClass = (inst:GetAttribute("FuelClass") or "Solid") :: Types.FuelClass
 			local active = inst:GetAttribute("Active") == true
+
+			local glow = glowing[inst]
+			if glow then
+				if active or fuel <= 2.0 then
+					setGlow(inst, nil)
+				elseif glow > stepDt then
+					glowing[inst] = glow - stepDt
+					continue -- žhne pod vrstvou hasiva, samo nechladne
+				else
+					setGlow(inst, nil)
+					heat, active = Config.Extinguisher.REKINDLE_HEAT, true
+					InstructorService.TriggerRule("EXT_REKINDLED")
+				end
+			end
 
 			if active and fuel > 0 then
 				-- Přirozené hoření udržuje vysokou teplotu
@@ -7990,7 +8422,7 @@ return FireService
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="45">
+        <Item class="ModuleScript" referent="46">
           <Properties>
             <string name="Name">GarageService</string>
             <string name="Source"><![CDATA[--!strict
@@ -8350,7 +8782,7 @@ return GarageService
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="46">
+        <Item class="ModuleScript" referent="47">
           <Properties>
             <string name="Name">GasTankService</string>
             <string name="Source"><![CDATA[--!strict
@@ -8600,7 +9032,7 @@ return GasTankService
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="47">
+        <Item class="ModuleScript" referent="48">
           <Properties>
             <string name="Name">HazardService</string>
             <string name="Source"><![CDATA[--!strict
@@ -9015,7 +9447,7 @@ return HazardService
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="48">
+        <Item class="ModuleScript" referent="49">
           <Properties>
             <string name="Name">HoseService</string>
             <string name="Source"><![CDATA[--!strict
@@ -10388,7 +10820,7 @@ return HoseService
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="49">
+        <Item class="ModuleScript" referent="50">
           <Properties>
             <string name="Name">HouseService</string>
             <string name="Source"><![CDATA[--!strict
@@ -10407,6 +10839,7 @@ local Zones = require(Shared:WaitForChild("Zones"))
 local Core = script.Parent.Parent:WaitForChild("Core")
 local InstructorService = require(Core:WaitForChild("InstructorService"))
 
+local FireService = require(script.Parent:WaitForChild("FireService"))
 local LadderService = require(script.Parent:WaitForChild("LadderService"))
 local NozzleServerService = require(script.Parent:WaitForChild("NozzleServerService"))
 
@@ -10662,7 +11095,7 @@ end
 local function stepFires(house: Model)
 	local left = 0
 	for _, node in ipairs(house:GetChildren()) do
-		if node:HasTag("FireNode") and node:GetAttribute("Active") == true then
+		if node:HasTag("FireNode") and FireService.IsBurning(node) then
 			left += 1
 		end
 	end
@@ -10733,7 +11166,7 @@ return HouseService
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="50">
+        <Item class="ModuleScript" referent="51">
           <Properties>
             <string name="Name">IncidentService</string>
             <string name="Source"><![CDATA[--!strict
@@ -10758,10 +11191,13 @@ local InstructorService = require(Core:WaitForChild("InstructorService"))
 local DeconBuilder = require(Core:WaitForChild("DeconBuilder"))
 local UnitTruckBuilder = require(Core:WaitForChild("UnitTruckBuilder"))
 
+local ExtinguisherService = require(script.Parent:WaitForChild("ExtinguisherService"))
+local NozzleServerService = require(script.Parent:WaitForChild("NozzleServerService"))
+
 local IncidentService = {}
 
 local STEP = 0.25
-local STEPS = { "DistanceDone", "UpwindDone", "RearDone", "RoadDone", "ZoneDone", "RescueDone", "DriverDone", "AroundDone", "WindDone", "DeconDone" }
+local STEPS = { "DistanceDone", "UpwindDone", "RearDone", "RoadDone", "ZoneDone", "RescueDone", "DriverDone", "AroundDone", "CoverDone", "WindDone", "DeconDone" }
 local MESSAGES: { [string]: string } = {
 	DistanceDone = "CAS stojí v odstupu aspoň 100 m.",
 	UpwindDone = "CAS stojí na návětrné straně.",
@@ -10771,6 +11207,7 @@ local MESSAGES: { [string]: string } = {
 	RescueDone = "Řidič je mimo nebezpečnou zónu.",
 	DriverDone = "Řidič je předaný zdravotnické záchranné službě.",
 	AroundDone = "Obyvatelé jsou varovaní, vpusť utěsněná a akumulátor odpojený.",
+	CoverDone = "Trojitá ochrana je připravená: voda, práškový a CO2 hasicí přístroj.",
 	WindDone = "Změna větru je zkontrolovaná.",
 	DeconDone = "Hasiči, kteří byli v zóně, prošli dekontaminačním stanovištěm.",
 	AllDone = "Místo zásahu převzala předurčená jednotka, která zastaví únik.",
@@ -10785,6 +11222,7 @@ local MISSING: { [string]: string } = {
 	RescueDone = "záchrana řidiče",
 	DriverDone = "předání řidiče",
 	AroundDone = "ochrana okolí",
+	CoverDone = "trojitá ochrana (voda, práškový a CO2 přístroj)",
 	WindDone = "kontrola větru",
 	DeconDone = "dekontaminační stanoviště a oplach hasičů ze zóny",
 }
@@ -11059,6 +11497,11 @@ local function step(model: Model, center: Vector3)
 	stepDriver(model)
 	stepWind(model)
 	stepDecon(model, center)
+	-- Hasební prostředky pro případ vznícení úniku čekají u hranice zóny (BŘ ML L.1)
+	if model:GetAttribute("CoverDone") ~= true then
+		local reach = (Config.Incident.ZONE_RADIUS + Config.Incident.DECON_BAND) * Config.STUDS_PER_METER
+		setStep(model, "CoverDone", ExtinguisherService.StepCover(model, center, reach, NozzleServerService.IsChargedLineNear(center, reach)))
+	end
 	if elapsed >= Config.Incident.UNIT_SEC and model:GetAttribute("UnitComing") ~= true then
 		task.spawn(unitArrives, model, center)
 	end
@@ -11179,7 +11622,7 @@ return IncidentService
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="51">
+        <Item class="ModuleScript" referent="52">
           <Properties>
             <string name="Name">LadderService</string>
             <string name="Source"><![CDATA[--!strict
@@ -11355,7 +11798,7 @@ return LadderService
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="52">
+        <Item class="ModuleScript" referent="53">
           <Properties>
             <string name="Name">LobbyService</string>
             <string name="Source"><![CDATA[--!strict
@@ -11464,7 +11907,7 @@ return LobbyService
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="53">
+        <Item class="ModuleScript" referent="54">
           <Properties>
             <string name="Name">NozzleServerService</string>
             <string name="Source"><![CDATA[--!strict
@@ -11542,6 +11985,46 @@ local function isPathClear(origin: Vector3, node: BasePart, rcParams: RaycastPar
 	return car ~= nil
 		and res.Instance:IsDescendantOf(car)
 		and (res.Position - node.Position).Magnitude <= CAR_SHELL_DEPTH
+end
+
+local function streamParams(holder: Model?): RaycastParams
+	local rcParams = RaycastParams.new()
+	rcParams.FilterType = Enum.RaycastFilterType.Exclude
+	local ignored = getVolumeParts()
+	if holder then
+		table.insert(ignored, holder)
+	end
+	rcParams.FilterDescendantsInstances = ignored
+	return rcParams
+end
+
+-- Volně dostupná ohniska v kuželu proudu. toEdge: dosah se měří k okraji ohniska, ne ke středu
+local function nodesInCone(origin: Vector3, dir: Vector3, maxDist: number, halfAngleRad: number, rcParams: RaycastParams, toEdge: boolean?): { { Node: BasePart, Dist: number } }
+	local list = {}
+	for _, node in ipairs(CollectionService:GetTagged("FireNode")) do
+		if node:IsA("BasePart") and not isPartBlocked(node) then
+			local toNode = node.Position - origin
+			local dist = toNode.Magnitude
+			local nodeRadius = (node.Size.X + node.Size.Y + node.Size.Z) / 6
+			if dist <= maxDist + (if toEdge then nodeRadius else 0) and dist > 0.2 then
+				local ang = math.acos(math.clamp(toNode.Unit:Dot(dir), -1, 1))
+				-- Ohnisko má objem: stačí zasáhnout jeho okraj, ne přesný střed
+				if ang <= halfAngleRad + math.atan(nodeRadius / dist) and isPathClear(origin, node, rcParams) then
+					table.insert(list, { Node = node, Dist = dist })
+				end
+			end
+		end
+	end
+	return list
+end
+
+-- Ohniska, na která dosáhne hasicí přístroj; stejné překážky jako u vody (zavřená kapota, zeď)
+function NozzleServerService.NodesInReach(origin: Vector3, dir: Vector3, maxDist: number, halfAngleDeg: number, holder: Model?): { BasePart }
+	local nodes: { BasePart } = {}
+	for _, hit in ipairs(nodesInCone(origin, dir, maxDist, math.rad(halfAngleDeg), streamParams(holder), true)) do
+		table.insert(nodes, hit.Node)
+	end
+	return nodes
 end
 
 local function rayEntersPart(origin: Vector3, dir: Vector3, length: number, part: BasePart): boolean
@@ -11660,14 +12143,7 @@ function NozzleServerService.ApplyStream(
 	local maxDist = coolCfg.Distance
 	local halfAngleRad = math.rad(coolCfg.HalfAngleDeg)
 
-	local rcParams = RaycastParams.new()
-	rcParams.FilterType = Enum.RaycastFilterType.Exclude
-	local ignored = getVolumeParts()
-	if holder then
-		table.insert(ignored, holder)
-	end
-	rcParams.FilterDescendantsInstances = ignored
-
+	local rcParams = streamParams(holder)
 	if pattern == Config.NozzlePatterns.COMPACT then
 		return applyJet(origin, dir, flow, bar, stepDt, player, rcParams)
 	end
@@ -11680,19 +12156,8 @@ function NozzleServerService.ApplyStream(
 	end
 
 	-- Kuželový zásah neblokovaných FireNode a CompartmentZone uvnitř dosahu
-	for _, node in ipairs(CollectionService:GetTagged("FireNode")) do
-		if node:IsA("BasePart") and not isPartBlocked(node) then
-			local toNode = node.Position - origin
-			local dist = toNode.Magnitude
-			if dist <= maxDist and dist > 0.2 then
-				local ang = math.acos(math.clamp(toNode.Unit:Dot(dir), -1, 1))
-				-- Ohnisko má objem: stačí zasáhnout jeho okraj, ne přesný střed
-				local nodeRadius = (node.Size.X + node.Size.Y + node.Size.Z) / 6
-				if ang <= halfAngleRad + math.atan(nodeRadius / dist) and isPathClear(origin, node, rcParams) then
-					FireService.ApplyWaterToPart(node, pattern, flowAt(pattern, flow, dist), stepDt, player)
-				end
-			end
-		end
+	for _, hit in ipairs(nodesInCone(origin, dir, maxDist, halfAngleRad, rcParams)) do
+		FireService.ApplyWaterToPart(hit.Node, pattern, flowAt(pattern, flow, hit.Dist), stepDt, player)
 	end
 
 	-- Nádrž LPG se chladí i přes karoserii (voda stéká po podlaze kufru)
@@ -11729,7 +12194,7 @@ function NozzleServerService.IsPlayerProvidingShield(player: Player): boolean
 end
 
 -- Leží nebo drží u místa někdo připojenou proudnici pod tlakem? Hasič s Halliganem ji má odloženou v batohu.
-function NozzleServerService.IsChargedLineNear(pos: Vector3): boolean
+function NozzleServerService.IsChargedLineNear(pos: Vector3, reach: number?): boolean
 	local charged: { [string]: boolean } = {}
 	for _, player in ipairs(Players:GetPlayers()) do
 		for _, holder in ipairs({ (player.Character :: any) or false, (player:FindFirstChildOfClass("Backpack") :: any) or false }) do
@@ -11747,7 +12212,7 @@ function NozzleServerService.IsChargedLineNear(pos: Vector3): boolean
 	for _, socket in ipairs(CollectionService:GetTagged("WaterSocket")) do
 		local id = socket:GetAttribute("SocketId")
 		if socket:IsA("BasePart") and typeof(id) == "string" and id ~= "" and charged[id] then
-			if ((socket.Position - pos) * Vector3.new(1, 0, 1)).Magnitude <= Config.Entry.CHARGED_LINE_DIST then
+			if ((socket.Position - pos) * Vector3.new(1, 0, 1)).Magnitude <= (reach or Config.Entry.CHARGED_LINE_DIST) then
 				return true
 			end
 		end
@@ -11916,7 +12381,7 @@ return NozzleServerService
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="54">
+        <Item class="ModuleScript" referent="55">
           <Properties>
             <string name="Name">PerimeterService</string>
             <string name="Source"><![CDATA[--!strict
@@ -12089,7 +12554,7 @@ return PerimeterService
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="55">
+        <Item class="ModuleScript" referent="56">
           <Properties>
             <string name="Name">PumpService</string>
             <string name="Source"><![CDATA[--!strict
@@ -12361,7 +12826,7 @@ return PumpService
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="56">
+        <Item class="ModuleScript" referent="57">
           <Properties>
             <string name="Name">ScenarioService</string>
             <string name="Source"><![CDATA[--!strict
@@ -12500,7 +12965,7 @@ return ScenarioService
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="57">
+        <Item class="ModuleScript" referent="58">
           <Properties>
             <string name="Name">StagingService</string>
             <string name="Source"><![CDATA[--!strict
@@ -12672,7 +13137,7 @@ return StagingService
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="58">
+        <Item class="ModuleScript" referent="59">
           <Properties>
             <string name="Name">StretcherService</string>
             <string name="Source"><![CDATA[--!strict
@@ -13415,7 +13880,7 @@ return StretcherService
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="59">
+        <Item class="ModuleScript" referent="60">
           <Properties>
             <string name="Name">TrafficService</string>
             <string name="Source"><![CDATA[--!strict
@@ -13911,7 +14376,7 @@ return TrafficService
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="60">
+        <Item class="ModuleScript" referent="61">
           <Properties>
             <string name="Name">VentilationService</string>
             <string name="Source"><![CDATA[--!strict
@@ -14061,15 +14526,15 @@ return VentilationService
       </Item>
     </Item>
   </Item>
-  <Item class="StarterPlayer" referent="61">
+  <Item class="StarterPlayer" referent="62">
     <Properties>
       <string name="Name">StarterPlayer</string>
     </Properties>
-    <Item class="StarterPlayerScripts" referent="62">
+    <Item class="StarterPlayerScripts" referent="63">
       <Properties>
         <string name="Name">StarterPlayerScripts</string>
       </Properties>
-      <Item class="LocalScript" referent="63">
+      <Item class="LocalScript" referent="64">
         <Properties>
           <string name="Name">Client</string>
           <string name="Source"><![CDATA[--!strict
@@ -14089,6 +14554,7 @@ local ConnectController = require(Controllers:WaitForChild("ConnectController"))
 local PumpPanelController = require(Controllers:WaitForChild("PumpPanelController"))
 local DistributorPanelController = require(Controllers:WaitForChild("DistributorPanelController"))
 local NozzleController = require(Controllers:WaitForChild("NozzleController"))
+local ExtinguisherController = require(Controllers:WaitForChild("ExtinguisherController"))
 local FireEffectsController = require(Controllers:WaitForChild("FireEffectsController"))
 local ThermalCameraController = require(Controllers:WaitForChild("ThermalCameraController"))
 local ScbaController = require(Controllers:WaitForChild("ScbaController"))
@@ -14115,6 +14581,7 @@ ConnectController.Init()
 PumpPanelController.Init()
 DistributorPanelController.Init()
 NozzleController.Init()
+ExtinguisherController.Init()
 FireEffectsController.Init()
 ThermalCameraController.Init()
 ScbaController.Init()
@@ -14132,11 +14599,11 @@ SoundController.Init()
 print("[Client] FireTrainer v2 úspěšně inicializován.")
 ]]></string>
         </Properties>
-        <Item class="Folder" referent="64">
+        <Item class="Folder" referent="65">
           <Properties>
             <string name="Name">Controllers</string>
           </Properties>
-          <Item class="ModuleScript" referent="65">
+          <Item class="ModuleScript" referent="66">
             <Properties>
               <string name="Name">CarryController</string>
               <string name="Source"><![CDATA[--!strict
@@ -14245,7 +14712,7 @@ return CarryController
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="66">
+          <Item class="ModuleScript" referent="67">
             <Properties>
               <string name="Name">CasPromptController</string>
               <string name="Source"><![CDATA[--!strict
@@ -14393,7 +14860,7 @@ return CasPromptController
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="67">
+          <Item class="ModuleScript" referent="68">
             <Properties>
               <string name="Name">CasualtyController</string>
               <string name="Source"><![CDATA[--!strict
@@ -14593,7 +15060,7 @@ return CasualtyController
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="68">
+          <Item class="ModuleScript" referent="69">
             <Properties>
               <string name="Name">ConnectController</string>
               <string name="Source"><![CDATA[--!strict
@@ -14863,7 +15330,7 @@ return ConnectController
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="69">
+          <Item class="ModuleScript" referent="70">
             <Properties>
               <string name="Name">DistributorPanelController</string>
               <string name="Source"><![CDATA[--!strict
@@ -15032,7 +15499,7 @@ return DistributorPanelController
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="70">
+          <Item class="ModuleScript" referent="71">
             <Properties>
               <string name="Name">DriveController</string>
               <string name="Source"><![CDATA[--!strict
@@ -15516,7 +15983,7 @@ return DriveController
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="71">
+          <Item class="ModuleScript" referent="72">
             <Properties>
               <string name="Name">EquipmentController</string>
               <string name="Source"><![CDATA[--!strict
@@ -15559,7 +16026,7 @@ local FULL = Color3.fromRGB(70, 76, 90)
 local WHITE = Color3.new(1, 1, 1)
 
 local TITLES: { [string]: string } = {
-	Left = "CAS, LEVÁ STRANA: hadice a armatury",
+	Left = "CAS, LEVÁ STRANA: hadice, armatury, hasicí přístroje",
 	Right = "CAS, PRAVÁ STRANA: technické vybavení",
 }
 
@@ -15634,7 +16101,7 @@ local function modelView(parent: Instance, id: string): ViewportFrame
 		local cam = Instance.new("Camera")
 		cam.FieldOfView = 30
 		-- Kotouč hadice se ukazuje ze strany, kde má půlspojky
-		local dir = (if string.sub(id, 1, 6) == "Hadice" then Vector3.new(1, 0.3, -0.65) else Vector3.new(0.85, 0.55, 0.75)).Unit
+		local dir = (if string.sub(id, 1, 6) == "Hadice" then Vector3.new(1, 0.3, -0.65) elseif string.sub(id, 1, 6) == "Hasici" then Vector3.new(1, 0.3, -0.5) else Vector3.new(0.85, 0.55, 0.75)).Unit
 		cam.CFrame = CFrame.lookAt(box.Position + dir * (size.Magnitude * 1.75 + 0.4), box.Position)
 		cam.Parent = view
 		view.CurrentCamera = cam
@@ -15663,11 +16130,13 @@ local function buildTile(parent: Instance, item: EquipmentCatalog.Item, x: numbe
 	local frame = Parts.Frame(parent, x, y, w, TILE_H, Theme.Colors.BgPanel, 8)
 	frame.Name = "Polozka_" .. item.Id
 	Theme.Stroke(frame)
-	local title = Parts.Text(frame, 10 + (w - 90) / 2, 16, w - 90, 20, item.Title, 15, Theme.Colors.TextMain)
+	local stateW = if item.Count then 38 else 68
+	local titleW = w - 22 - stateW
+	local title = Parts.Text(frame, 10 + titleW / 2, 16, titleW, 20, item.Title, if w < WIDTH / 2 then 14 else 15, Theme.Colors.TextMain)
 	title.TextXAlignment = Enum.TextXAlignment.Left
 	title.TextTruncate = Enum.TextTruncate.AtEnd
 	title.TextWrapped = false
-	local state = Parts.Text(frame, w - 45, 16, 74, 20, "", 14, Theme.Colors.TextMuted)
+	local state = Parts.Text(frame, w - 8 - stateW / 2, 16, stateW, 20, "", 14, Theme.Colors.TextMuted)
 	state.TextXAlignment = Enum.TextXAlignment.Right
 
 	local cells = {}
@@ -15907,7 +16376,277 @@ return EquipmentController
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="72">
+          <Item class="ModuleScript" referent="73">
+            <Properties>
+              <string name="Name">ExtinguisherController</string>
+              <string name="Source"><![CDATA[--!strict
+-- Ovládání práškového a CO2 hasicího přístroje: držením levého tlačítka stříká tam, kam míří střed kamery.
+-- Oblak hasiva kreslí každý klient všem hasičům podle atributů Spraying a SprayDir.
+
+local Workspace = game:GetService("Workspace")
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local CollectionService = game:GetService("CollectionService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("Config"))
+local Remotes = require(Shared:WaitForChild("Net"):WaitForChild("Remotes"))
+local Theme = require(script.Parent.Parent:WaitForChild("UI"):WaitForChild("Theme"))
+local NozzleController = require(script.Parent:WaitForChild("NozzleController"))
+
+local ExtinguisherController = {}
+
+local player = Players.LocalPlayer
+local SEND_SEC = 0.1
+
+type Look = { Title: string, Info: string, Color: Color3, Size: number, Rate: number, Life: number, Drag: number, Rise: number }
+
+local LOOKS: { [string]: Look } = {
+	HasiciPrasek = {
+		Title = "PRÁŠKOVÝ PŘÍSTROJ ABC, 6 kg",
+		Info = "Dosah asi 5 m. Sráží plamen u pevných látek, kapalin i plynů, ale nechladí: žhnoucí ohnisko dohaste vodou.",
+		Color = Color3.fromRGB(238, 234, 214),
+		Size = 3.6,
+		Rate = 130,
+		Life = 1.5,
+		Drag = 1.6,
+		Rise = -1.0,
+	},
+	HasiciCO2 = {
+		Title = "PŘÍSTROJ CO2, 5 kg",
+		Info = "Dosah asi 3 m. Na hořící kapaliny, elektrická zařízení a motor. Na pevné látky slabý, v uzavřeném prostoru jen s maskou.",
+		Color = Color3.fromRGB(235, 244, 252),
+		Size = 2.6,
+		Rate = 110,
+		Life = 0.8,
+		Drag = 2.2,
+		Rise = -3.0,
+	},
+}
+
+local active: Tool? = nil
+local pressed = false
+local gui: ScreenGui? = nil
+local sendAccum = 0.0
+
+local function label(parent: Instance, y: number, h: number, size: number, color: Color3): TextLabel
+	local l = Instance.new("TextLabel")
+	l.BackgroundTransparency = 1
+	l.Position = UDim2.fromOffset(12, y)
+	l.Size = UDim2.new(1, -24, 0, h)
+	l.Font = Enum.Font.SourceSansBold
+	l.TextSize = size
+	l.TextColor3 = color
+	l.TextXAlignment = Enum.TextXAlignment.Left
+	l.TextWrapped = true
+	l.Parent = parent
+	return l
+end
+
+local function release()
+	if pressed then
+		pressed = false
+		Remotes.Get("UseExtinguisher"):FireServer(nil)
+	end
+end
+
+local function hide()
+	if active then
+		active = nil
+		release()
+		NozzleController.FaceAim(nil, 0)
+	end
+	if gui then
+		gui:Destroy()
+		gui = nil
+	end
+end
+
+local function show(tool: Tool)
+	hide()
+	active = tool
+	local look = LOOKS[tool.Name]
+	local sg = Instance.new("ScreenGui")
+	sg.Name = "ExtinguisherHud"
+	sg.ResetOnSpawn = false
+	gui = sg
+
+	local frame = Instance.new("Frame")
+	frame.Name = "Panel"
+	frame.Size = UDim2.fromOffset(265, 150)
+	frame.Position = UDim2.new(1, -280, 1, -165)
+	frame.BackgroundColor3 = Theme.Colors.BgDark
+	frame.BackgroundTransparency = 0.1
+	frame.Parent = sg
+	Theme.Corner(frame, 10)
+	Theme.Stroke(frame, Theme.Colors.AccentRed, 2)
+	label(frame, 8, 18, 15, Theme.Colors.TextMain).Text = look.Title
+
+	local back = Instance.new("Frame")
+	back.Position = UDim2.fromOffset(12, 32)
+	back.Size = UDim2.new(1, -24, 0, 18)
+	back.BackgroundColor3 = Theme.Colors.BgButton
+	back.BorderSizePixel = 0
+	back.Parent = frame
+	Theme.Corner(back, 5)
+	local fill = Instance.new("Frame")
+	fill.BorderSizePixel = 0
+	fill.Parent = back
+	Theme.Corner(fill, 5)
+	local state = label(back, 0, 18, 13, Theme.Colors.TextMain)
+	state.Name = "Napln"
+	state.ZIndex = 2
+
+	label(frame, 54, 18, 14, Theme.Colors.AccentAmber).Text = "Držte levé tlačítko, miřte na spodek plamenů"
+	local info = label(frame, 74, 70, 14, Theme.Colors.TextMuted)
+	info.Font = Enum.Font.SourceSans
+	info.TextYAlignment = Enum.TextYAlignment.Top
+	info.Text = look.Info
+
+	local function refresh()
+		local charge = (tool:GetAttribute("Charge") or 0) :: number
+		fill.Size = UDim2.fromScale(math.clamp(charge / 100, 0, 1), 1)
+		fill.BackgroundColor3 = if charge > 30 then Theme.Colors.AccentGreen else Theme.Colors.AccentRed
+		state.Text = if charge > 0 then string.format("Náplň %d %%", math.ceil(charge)) else "Prázdný, v CAS ho vyměníte za plný"
+	end
+	refresh()
+	tool:GetAttributeChangedSignal("Charge"):Connect(refresh)
+	sg.Parent = player:WaitForChild("PlayerGui")
+end
+
+local function emitter(handle: BasePart, look: Look): (Attachment?, ParticleEmitter?)
+	local tip = handle:FindFirstChild("Usti")
+	if not tip or not tip:IsA("Attachment") then
+		return nil, nil
+	end
+	local pe = tip:FindFirstChild("Hasivo") :: ParticleEmitter?
+	if not pe then
+		local new = Instance.new("ParticleEmitter")
+		new.Name = "Hasivo"
+		new.Texture = "rbxasset://textures/particles/smoke_main.dds"
+		new.Color = ColorSequence.new(look.Color)
+		new.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.25),
+			NumberSequenceKeypoint.new(0.6, 0.55),
+			NumberSequenceKeypoint.new(1, 1),
+		})
+		new.LightInfluence = 0.7
+		new.EmissionDirection = Enum.NormalId.Front
+		new.SpreadAngle = Vector2.new(7, 7)
+		new.Rotation = NumberRange.new(0, 360)
+		new.RotSpeed = NumberRange.new(-40, 40)
+		new.Rate = look.Rate
+		new.Drag = look.Drag
+		new.Acceleration = Vector3.new(0, look.Rise, 0)
+		new.Enabled = false
+		new.Parent = tip
+		pe = new
+	end
+	return tip, pe
+end
+
+-- Volná vzdálenost před hubicí, ať oblak neprojde zdí
+local function freeDistance(origin: Vector3, dir: Vector3, reach: number, holder: Instance): number
+	local ignored: { Instance } = { holder }
+	for _, tag in ipairs({ "FireNode", "CompartmentZone", "LpgValve", "LadderTruss" }) do
+		for _, inst in ipairs(CollectionService:GetTagged(tag)) do
+			table.insert(ignored, inst)
+		end
+	end
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = ignored
+	local res = Workspace:Raycast(origin, dir * reach, params)
+	return if res then math.max(1, res.Distance) else reach
+end
+
+local function drawAgent(char: Model, tool: Instance, dir: Vector3?)
+	local look = LOOKS[tool.Name]
+	local handle = tool:FindFirstChild("Handle")
+	if not handle or not handle:IsA("BasePart") then
+		return
+	end
+	local tip, pe = emitter(handle, look)
+	if not tip or not pe then
+		return
+	end
+	if tool:GetAttribute("Spraying") ~= true or not dir then
+		pe.Enabled = false
+		return
+	end
+	local origin = tip.WorldPosition
+	tip.WorldCFrame = CFrame.lookAt(origin, origin + dir, if math.abs(dir.Y) > 0.98 then Vector3.xAxis else Vector3.yAxis)
+	local reach = Config.Extinguisher.Agents[tool.Name].Distance
+	local dist = freeDistance(origin, dir, reach, char)
+	-- Brzděná částice uletí za svůj život právě dosah přístroje, před překážkou skončí dřív
+	local k = look.Drag * math.log(2)
+	local speed = reach * k / (1 - math.exp(-k * look.Life))
+	local life = -math.log(1 - math.min(dist / reach, 1) * (1 - math.exp(-k * look.Life))) / k
+	pe.Speed = NumberRange.new(speed * 0.9, speed)
+	pe.Lifetime = NumberRange.new(math.max(0.08, life * 0.85), math.max(0.1, life))
+	pe.Size = NumberSequence.new(0.2, math.max(0.8, look.Size * dist / reach))
+	pe.Enabled = true
+end
+
+local function render(dt: number)
+	local tool = active
+	local own: Vector3? = nil
+	if tool then
+		local handle = tool:FindFirstChild("Handle")
+		if pressed and handle and handle:IsA("BasePart") and ((tool:GetAttribute("Charge") or 0) :: number) > 0 then
+			own = NozzleController.AimDirection(handle.Position)
+		end
+		NozzleController.FaceAim(own, dt)
+		sendAccum += dt
+		if own and sendAccum >= SEND_SEC then
+			sendAccum = 0
+			Remotes.Get("UseExtinguisher"):FireServer(own)
+		end
+	end
+	for _, p in ipairs(Players:GetPlayers()) do
+		local char = p.Character
+		if char then
+			for id in pairs(LOOKS) do
+				local bottle = char:FindFirstChild(id)
+				if bottle then
+					drawAgent(char, bottle, if p == player then own else bottle:GetAttribute("SprayDir") :: Vector3?)
+				end
+			end
+		end
+	end
+end
+
+function ExtinguisherController.Init()
+	local function bindChar(char: Model)
+		local function onTool(child: Instance)
+			if child:IsA("Tool") and LOOKS[child.Name] then
+				show(child)
+				child.Activated:Connect(function()
+					pressed = true
+				end)
+				child.Deactivated:Connect(release)
+			end
+		end
+		char.ChildAdded:Connect(onTool)
+		char.ChildRemoved:Connect(function(child)
+			if child == active then
+				hide()
+			end
+		end)
+	end
+	if player.Character then
+		bindChar(player.Character)
+	end
+	player.CharacterAdded:Connect(bindChar)
+	RunService.RenderStepped:Connect(render)
+end
+
+return ExtinguisherController
+]]></string>
+            </Properties>
+          </Item>
+          <Item class="ModuleScript" referent="74">
             <Properties>
               <string name="Name">FanController</string>
               <string name="Source"><![CDATA[--!strict
@@ -15981,7 +16720,7 @@ return FanController
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="73">
+          <Item class="ModuleScript" referent="75">
             <Properties>
               <string name="Name">FireEffectsController</string>
               <string name="Source"><![CDATA[--!strict
@@ -16199,7 +16938,7 @@ return FireEffectsController
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="74">
+          <Item class="ModuleScript" referent="76">
             <Properties>
               <string name="Name">HandToolController</string>
               <string name="Source"><![CDATA[--!strict
@@ -16255,7 +16994,7 @@ return HandToolController
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="75">
+          <Item class="ModuleScript" referent="77">
             <Properties>
               <string name="Name">HoseCarryController</string>
               <string name="Source"><![CDATA[--!strict
@@ -16827,7 +17566,7 @@ return HoseCarryController
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="76">
+          <Item class="ModuleScript" referent="78">
             <Properties>
               <string name="Name">HoseVisualController</string>
               <string name="Source"><![CDATA[--!strict
@@ -17135,7 +17874,7 @@ return HoseVisualController
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="77">
+          <Item class="ModuleScript" referent="79">
             <Properties>
               <string name="Name">NozzleController</string>
               <string name="Source"><![CDATA[--!strict
@@ -17587,6 +18326,10 @@ local function startHud(tool: Tool)
 	end)
 end
 
+-- Míření středem kamery a natočení hasiče používá i hasicí přístroj
+NozzleController.AimDirection = getAimDirection
+NozzleController.FaceAim = faceAim
+
 function NozzleController.Init()
 	Remotes.Get("WaterBeamFeedback").OnClientEvent:Connect(function(uid, dist, dir)
 		if typeof(uid) == "number" and typeof(dist) == "number" then
@@ -17682,7 +18425,7 @@ return NozzleController
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="78">
+          <Item class="ModuleScript" referent="80">
             <Properties>
               <string name="Name">ObjectiveController</string>
               <string name="Source"><![CDATA[--!strict
@@ -17741,6 +18484,17 @@ local HOUSE_STEPS: { Step } = {
 	end },
 }
 
+-- Trojitá ochrana na místě: voda, práškový a CO2 přístroj. Ukazuje, co ještě chybí
+local function coverText(model: Instance): string
+	local missing = {}
+	for _, part in ipairs({ { "CoverVoda", "voda" }, { "CoverPrasek", "prášek" }, { "CoverCO2", "CO2" } }) do
+		if model:GetAttribute(part[1]) ~= true then
+			table.insert(missing, part[2])
+		end
+	end
+	return if #missing == 0 then "Trojitá ochrana: voda, prášek, CO2" else "Trojitá ochrana, chybí: " .. table.concat(missing, ", ")
+end
+
 local INCIDENT_STEPS: { Step } = {
 	{ Attribute = "DistanceDone", Text = function(site)
 		return string.format("1. CAS aspoň 100 m daleko: %d m", num(site, "CasDistance"))
@@ -17766,17 +18520,20 @@ local INCIDENT_STEPS: { Step } = {
 	{ Attribute = "AroundDone", Text = function(site)
 		return string.format("8. Dům, vpusť, akumulátor: %d ze 3", num(site, "AroundCount"))
 	end },
+	{ Attribute = "CoverDone", Text = function(site)
+		return "9. " .. coverText(site)
+	end },
 	{ Attribute = "WindDone", Text = function()
-		return "9. Změna větru zkontrolovaná"
+		return "10. Změna větru zkontrolovaná"
 	end },
 	{ Attribute = "DeconDone", Text = function(site)
 		if site:GetAttribute("DeconBuilt") ~= true then
-			return "10. Dekontaminační stanoviště na hranici zóny"
+			return "11. Dekontaminace na hranici zóny"
 		end
-		return string.format("10. Dekontaminace: zbývá opláchnout %d", num(site, "DeconLeft"))
+		return string.format("11. Dekontaminace: zbývá opláchnout %d", num(site, "DeconLeft"))
 	end },
 	{ Attribute = "AllDone", Text = function(site)
-		return if site:GetAttribute("UnitHere") == true then "11. Předat místo předurčené jednotce" else "11. Předání: jednotka je na cestě"
+		return if site:GetAttribute("UnitHere") == true then "12. Předat místo předurčené jednotce" else "12. Předání: jednotka je na cestě"
 	end },
 }
 
@@ -17796,8 +18553,11 @@ local function carSteps(rest: { Step }): { Step }
 		{ Attribute = "WaterDone", Text = function()
 			return "4. Proud pod tlakem připravený u auta"
 		end },
+		{ Attribute = "CoverDone", Text = function(car)
+			return "5. " .. coverText(car)
+		end },
 		{ Attribute = "MaskDone", Text = function()
-			return "5. K autu s nasazenou maskou IDP"
+			return "6. K autu s nasazenou maskou IDP"
 		end },
 	}
 	for _, step in ipairs(rest) do
@@ -17808,10 +18568,10 @@ end
 
 local ICE_STEPS = carSteps({
 	{ Attribute = "HoodDone", Text = function()
-		return "6. Vypáčit kapotu Halliganem"
+		return "7. Vypáčit kapotu Halliganem"
 	end },
 	{ Attribute = "FiresDone", Text = function(car)
-		return string.format("7. Hašení: zbývá ohnisek %d", num(car, "FiresLeft"))
+		return string.format("8. Hašení: zbývá ohnisek %d", num(car, "FiresLeft"))
 	end },
 })
 
@@ -17819,46 +18579,46 @@ local LPG_STEPS = carSteps({
 	{ Attribute = "TankDone", Text = function(car)
 		local tank = car:FindFirstChild("LpgMultivalve")
 		if car:GetAttribute("TankRuptured") == true then
-			return "6. Nádrž LPG se bez chlazení roztrhla"
+			return "7. Nádrž LPG se bez chlazení roztrhla"
 		end
-		return string.format("6. Nádrž LPG chladit vodou: %d °C", if tank then num(tank, "SurfaceTemp") else 0)
+		return string.format("7. Nádrž LPG chladit vodou: %d °C", if tank then num(tank, "SurfaceTemp") else 0)
 	end },
 	{ Attribute = "GasDone", Text = function(car)
 		local tank, flame = car:FindFirstChild("LpgMultivalve"), car:FindFirstChild("LpgTankFire")
 		if car:GetAttribute("TankRuptured") == true then
-			return "7. Plyn unikl při roztržení nádrže"
+			return "8. Plyn unikl při roztržení nádrže"
 		elseif car:GetAttribute("GasDone") == true then
-			return "7. Plyn z nádrže už neuniká"
+			return "8. Plyn z nádrže už neuniká"
 		elseif flame and flame:GetAttribute("Active") ~= true then
-			return "7. Plyn uniká bez plamene: zavřít ventil"
+			return "8. Plyn uniká bez plamene: zavřít ventil"
 		end
-		return string.format("7. Plyn nechat vyhořet: zbývá %d %%", if tank then math.ceil(num(tank, "GasLeft")) else 0)
+		return string.format("8. Plyn nechat vyhořet: zbývá %d %%", if tank then math.ceil(num(tank, "GasLeft")) else 0)
 	end },
 	{ Attribute = "HoodDone", Text = function()
-		return "8. Vypáčit kapotu Halliganem"
+		return "9. Vypáčit kapotu Halliganem"
 	end },
 	{ Attribute = "FiresDone", Text = function(car)
-		return string.format("9. Hašení auta: zbývá ohnisek %d", num(car, "FiresLeft"))
+		return string.format("10. Hašení auta: zbývá ohnisek %d", num(car, "FiresLeft"))
 	end },
 })
 
 local EV_STEPS = carSteps({
 	{ Attribute = "ChargerDone", Text = function(car)
-		return if car:GetAttribute("EvChargerOn") == true then "6. Vypnout nabíjecí stanici" else "6. Odpojit nabíjecí kabel od auta"
+		return if car:GetAttribute("EvChargerOn") == true then "7. Vypnout nabíjecí stanici" else "7. Odpojit nabíjecí kabel od auta"
 	end },
 	{ Attribute = "HvDone", Text = function()
-		return "7. Odpojit HV část pod kapotou"
+		return "8. Odpojit HV část pod kapotou"
 	end },
 	{ Attribute = "FiresDone", Text = function(car)
-		return string.format("8. Hašení: zbývá ohnisek %d", num(car, "FiresLeft"))
+		return string.format("9. Hašení: zbývá ohnisek %d", num(car, "FiresLeft"))
 	end },
 	{ Attribute = "BatteryDone", Text = function(car)
 		local watch = num(car, "BatteryWatchSec")
 		if watch > 0 then
-			return string.format("9. Sledovat baterii: %d ze %d s", math.min(watch, Config.Ev.STABLE_WATCH_SEC), Config.Ev.STABLE_WATCH_SEC)
+			return string.format("10. Sledovat baterii: %d ze %d s", math.min(watch, Config.Ev.STABLE_WATCH_SEC), Config.Ev.STABLE_WATCH_SEC)
 		end
 		local battery = car:FindFirstChild("EvBatteryFire")
-		return string.format("9. Baterii chladit pod %d °C: %d °C", Config.Fire.TEMP_EV_SAFE, if battery then num(battery, "Heat") else 0)
+		return string.format("10. Baterii chladit pod %d °C: %d °C", Config.Fire.TEMP_EV_SAFE, if battery then num(battery, "Heat") else 0)
 	end },
 })
 
@@ -17980,7 +18740,7 @@ return ObjectiveController
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="79">
+          <Item class="ModuleScript" referent="81">
             <Properties>
               <string name="Name">PumpPanelController</string>
               <string name="Source"><![CDATA[--!strict
@@ -18561,7 +19321,7 @@ return PumpPanelController
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="80">
+          <Item class="ModuleScript" referent="82">
             <Properties>
               <string name="Name">RoleMenuController</string>
               <string name="Source"><![CDATA[--!strict
@@ -18688,7 +19448,7 @@ return RoleMenuController
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="81">
+          <Item class="ModuleScript" referent="83">
             <Properties>
               <string name="Name">ScbaController</string>
               <string name="Source"><![CDATA[--!strict
@@ -18874,7 +19634,7 @@ return ScbaController
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="82">
+          <Item class="ModuleScript" referent="84">
             <Properties>
               <string name="Name">SoundController</string>
               <string name="Source"><![CDATA[--!strict
@@ -19004,6 +19764,13 @@ local function stepPlayers()
 		local breathing = p:GetAttribute("ScbaMaskOn") == true and air > 0
 		loop(head, "ZvukDychani", IDS.Breathing, breathing, if p == Players.LocalPlayer then 0.35 else 0.25, 1, 3, 25)
 		loop(head, "ZvukPistalky", IDS.Whistle, breathing and air <= Config.SCBA.WARN_PRESSURE_BAR, 0.5, 1.15, 6, 70)
+		for id in pairs(Config.Extinguisher.Agents) do
+			local bottle = char:FindFirstChild(id)
+			local body = bottle and bottle:FindFirstChild("Handle")
+			if bottle and body then
+				loop(body, "ZvukHasiva", IDS.GasLeak, bottle:GetAttribute("Spraying") == true, 0.8, if id == "HasiciCO2" then 0.85 else 1.05, 6, 70)
+			end
+		end
 		local nozzle = char:FindFirstChild("Proudnice")
 		local handle = nozzle and nozzle:FindFirstChild("Handle")
 		if nozzle and handle then
@@ -19170,7 +19937,7 @@ return SoundController
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="83">
+          <Item class="ModuleScript" referent="85">
             <Properties>
               <string name="Name">StartMenuController</string>
               <string name="Source"><![CDATA[--!strict
@@ -19467,7 +20234,7 @@ return StartMenuController
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="84">
+          <Item class="ModuleScript" referent="86">
             <Properties>
               <string name="Name">StretcherController</string>
               <string name="Source"><![CDATA[--!strict
@@ -19649,7 +20416,7 @@ return StretcherController
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="85">
+          <Item class="ModuleScript" referent="87">
             <Properties>
               <string name="Name">ThermalCameraController</string>
               <string name="Source"><![CDATA[--!strict
@@ -19949,7 +20716,7 @@ return ThermalCameraController
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="86">
+          <Item class="ModuleScript" referent="88">
             <Properties>
               <string name="Name">ToastController</string>
               <string name="Source"><![CDATA[--!strict
@@ -20131,7 +20898,7 @@ return ToastController
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="87">
+          <Item class="ModuleScript" referent="89">
             <Properties>
               <string name="Name">TrafficController</string>
               <string name="Source"><![CDATA[--!strict
@@ -20216,7 +20983,7 @@ return TrafficController
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="88">
+          <Item class="ModuleScript" referent="90">
             <Properties>
               <string name="Name">VehicleLightsController</string>
               <string name="Source"><![CDATA[--!strict
@@ -20290,7 +21057,7 @@ return VehicleLightsController
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="89">
+          <Item class="ModuleScript" referent="91">
             <Properties>
               <string name="Name">WaterSpillController</string>
               <string name="Source"><![CDATA[--!strict
@@ -20503,11 +21270,11 @@ return WaterSpillController
             </Properties>
           </Item>
         </Item>
-        <Item class="Folder" referent="90">
+        <Item class="Folder" referent="92">
           <Properties>
             <string name="Name">UI</string>
           </Properties>
-          <Item class="ModuleScript" referent="91">
+          <Item class="ModuleScript" referent="93">
             <Properties>
               <string name="Name">PanelParts</string>
               <string name="Source"><![CDATA[--!strict
@@ -20715,7 +21482,7 @@ return PanelParts
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="92">
+          <Item class="ModuleScript" referent="94">
             <Properties>
               <string name="Name">Theme</string>
               <string name="Source"><![CDATA[--!strict
@@ -20753,7 +21520,7 @@ return Theme
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="93">
+          <Item class="ModuleScript" referent="95">
             <Properties>
               <string name="Name">ThermalScene</string>
               <string name="Source"><![CDATA[--!strict
@@ -21119,12 +21886,12 @@ return ThermalScene
       </Item>
     </Item>
   </Item>
-  <Item class="Workspace" referent="94">
+  <Item class="Workspace" referent="96">
     <Properties>
       <string name="Name">Workspace</string>
       <bool name="NeedsPivotMigration">false</bool>
     </Properties>
-    <Item class="Part" referent="95">
+    <Item class="Part" referent="97">
       <Properties>
         <string name="Name">Baseplate</string>
         <bool name="Anchored">true</bool>
@@ -21152,7 +21919,7 @@ return ThermalScene
         </Vector3>
       </Properties>
     </Item>
-    <Item class="SpawnLocation" referent="96">
+    <Item class="SpawnLocation" referent="98">
       <Properties>
         <string name="Name">SpawnLocation</string>
         <bool name="Anchored">true</bool>

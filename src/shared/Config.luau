@@ -107,6 +107,45 @@ Config.Fire = {
 	},
 }
 
+type ExtinguisherAgent = {
+	SPRAY_SEC: number,
+	Distance: number,
+	HalfAngleDeg: number,
+	HeatLoss: { [string]: number },
+	FuelLoss: { [string]: number },
+	ENCLOSED_HEAT_LOSS: number?,
+	REKINDLE_SEC: number,
+}
+
+-- Přenosné hasicí přístroje. HeatLoss (°C/s) a FuelLoss (jednotky paliva/s) podle druhu požáru.
+-- Prášek ani CO2 nechladí: pevná látka po sražení plamene žhne a bez vody se znovu rozhoří
+Config.Extinguisher = {
+	Agents = {
+		HasiciPrasek = {
+			SPRAY_SEC = 18.0, -- na jak dlouho vystačí celá náplň 6 kg
+			Distance = 5.5 * 2.8, -- studs, tedy 5,5 m
+			HalfAngleDeg = 11.0,
+			HeatLoss = { Solid = 120.0, Liquid = 120.0, GasLeak = 170.0, BatteryHV = 60.0 },
+			FuelLoss = { Solid = 2.0, Liquid = 13.0 },
+			REKINDLE_SEC = 25.0,
+		},
+		HasiciCO2 = {
+			SPRAY_SEC = 14.0, -- náplň 5 kg
+			Distance = 3.0 * 2.8, -- studs, tedy 3 m
+			HalfAngleDeg = 14.0,
+			HeatLoss = { Solid = 60.0, Liquid = 100.0, GasLeak = 40.0, BatteryHV = 40.0 },
+			FuelLoss = { Liquid = 9.0 },
+			ENCLOSED_HEAT_LOSS = 110.0, -- uzavřený motorový prostor, kde se plyn drží
+			REKINDLE_SEC = 12.0,
+		},
+	} :: { [string]: ExtinguisherAgent },
+	FLAME_FLOOR = 280.0, -- °C, níž hasivo nesrazí baterii (a CO2 ani hořící únik plynu)
+	GLOW_HEAT = 225.0, -- °C, teplota žhnoucího ohniska bez plamene
+	GLOW_SAFE = 120.0, -- °C, pod touto teplotou je ohnisko dohašené vodou
+	REKINDLE_HEAT = 330.0, -- °C po opětovném rozhoření
+	READY_DIST = 10.0, -- m od auta, kde musí přístroj ležet jako připravená ochrana
+}
+
 -- Nádrž LPG (BŘ ML D.5). Časy jsou zkrácené, aby se scénář stihl za jedno cvičení
 Config.Lpg = {
 	START_TEMP = 40.0, -- °C na začátku scénáře

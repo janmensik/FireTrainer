@@ -251,7 +251,9 @@ local function testLay()
 	shot("lezici zavrena proudnice", m:GetPivot().Position + Vector3.new(-2, 2, 1.5), m:GetPivot().Position)
 	cam.CameraType = Enum.CameraType.Custom
 	equip("HadiceC") act(finish, "AttachHose")
-	check("prodlouzeni proudnici odlozi vedle", not laid() and workspace.ActiveScenario:FindFirstChild("DroppedEquipment") ~= nil)
+	check("na konec s proudnici se dalsi hadice nepripoji", laid() ~= nil and char:FindFirstChild("HadiceC") ~= nil)
+	act(finish, "DetachNozzle") act(finish, "AttachHose")
+	check("odpojena proudnice lezi vedle, hadice jde prodlouzit", not laid() and not char:FindFirstChild("HadiceC") and workspace.ActiveScenario:FindFirstChild("DroppedEquipment") ~= nil)
 	-- Proudnice nasazená přímo na výstup rozdělovače nevytéká bokem
 	remotes.DropHoseEnd:FireServer(hrp.Position) task.wait(0.4)
 	local r = find("Distributor_%d+_R$")
@@ -285,14 +287,17 @@ local function testAdapter()
 	local n = char.Proudnice
 	check("proudnice na prechodu strika", waitFor(12, function() return n:GetAttribute("EffectiveFlow") > 100 end), n:GetAttribute("EffectiveFlow"))
 	local from = e.Position
-	hum:MoveTo(hrp.Position + Vector3.new(0, 0, -10)) task.wait(1.5)
+	-- Chůze jako klávesou: směr se zadává každý snímek až po ovládání Robloxu, které by ho jinak vynulovalo
+	local run = game:GetService("RunService")
+	run:BindToRenderStep("TestChuze", Enum.RenderPriority.Input.Value + 5, function() player:Move(Vector3.new(0, 0, -1), false) end)
+	task.wait(1.5) run:UnbindFromRenderStep("TestChuze")
 	check("proudnice tahne hadici B", (e.Position - from).Magnitude > 5 and n:GetAttribute("AttachedSocketId") == e:GetAttribute("SocketId"), (e.Position - from).Magnitude)
 	shot("proudnice na prechodu v ruce", hrp.Position + Vector3.new(-5, 3, 3), hrp.Position)
 	cam.CameraType = Enum.CameraType.Custom
 	remotes.UpdateNozzleControl:FireServer("Open", false) task.wait(0.4)
 	remotes.DropHoseEnd:FireServer(hrp.Position) task.wait(0.6)
 	noLeak("zavrena proudnice na prechodu")
-	equip("HadiceC") act(e, "AttachHose")
+	equip("HadiceC") act(e, "DetachNozzle") act(e, "AttachHose")
 	check("hadice C z prechodu", (e:GetAttribute("NextHoseId") or "") ~= "" and e:GetAttribute("HasNozzle") == false)
 	check("z neseneho konce C tece", waitFor(4, function() return (hrp:GetAttribute("SpillLpm") or 0) > 50 end), hrp:GetAttribute("SpillLpm"))
 	goto(ground(e.Position) + Vector3.new(-12, 0, 0)) remotes.DropHoseEnd:FireServer(hrp.Position) task.wait(0.6)
@@ -338,7 +343,8 @@ local function testModels()
 	check("osoba ma postavu", v:FindFirstChild("Postava") ~= nil and v.Transparency == 1)
 	empty() goto(ground(v.Position) + Vector3.new(2.5, 0, 0)) task.wait(0.4) press(v)
 	check("nesena osoba zmeni polohu", v:FindFirstChild("CarryWeld") ~= nil and v.Postava:GetAttribute("Pose") == "Carried")
-	press(workspace.ActiveScenario.Ambulance.Nositka) task.wait(0.4)
+	local bed = workspace.ActiveScenario.Ambulance.Nositka
+	goto(ground(bed.Position) + bed.CFrame.RightVector * 3) press(bed) task.wait(0.4)
 	check("predana osoba lezi", v:GetAttribute("Rescued") == true and v.Postava:GetAttribute("Pose") == "Lying")
 	local c = v.Position
 	shot("osoba shora", c + Vector3.new(4.5, 5, 1), c)

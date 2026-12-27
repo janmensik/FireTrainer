@@ -447,6 +447,10 @@ local function startHud(tool: Tool)
 	end)
 end
 
+-- Míření středem kamery a natočení hasiče používá i hasicí přístroj
+NozzleController.AimDirection = getAimDirection
+NozzleController.FaceAim = faceAim
+
 function NozzleController.Init()
 	Remotes.Get("WaterBeamFeedback").OnClientEvent:Connect(function(uid, dist, dir)
 		if typeof(uid) == "number" and typeof(dist) == "number" then

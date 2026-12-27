@@ -65,6 +65,7 @@ FireTrainer/
     │   │   ├── PumpService.luau          # Serverová smyčka WaterNetworkGraph, tlak, prasknutí hadic, hydrant
     │   │   ├── FireService.luau          # Multi-uzlový oheň, šíření, tepelná vrstva garáže, zpětné vzplanutí
     │   │   ├── NozzleServerService.luau  # Autorita míření (raycast+kužel+okluze), zásah ohně, zpětný ráz na serveru
+    │   │   ├── ExtinguisherService.luau  # Práškový a CO2 přístroj: náplň, dosah, trojitá ochrana u místa zásahu
     │   │   ├── HazardService.luau        # Sálavé teplo, dýchání bez IDP, elektřina EV, LPG BLEVE, AI provoz
     │   │   └── VentilationService.luau   # Přetlaková ventilace (PPV), proudění vzduchu, odvod kouře
     └── client/                   # StarterPlayer.StarterPlayerScripts.Client
@@ -85,6 +86,7 @@ FireTrainer/
         │   ├── FireEffectsController.luau # Plamen, pára a kouř při zásahu vodou (podle WaterLpm)
         │   ├── ThermalCameraController.luau # Displej termokamery, stupnice a bodový teploměr
         │   ├── ScbaController.luau       # HUD tlaku a stavu IDP, maska (M), zorník, akustický varovný signál, efekt kouře
+        │   ├── ExtinguisherController.luau # Hasicí přístroj: držení páky, náplň, oblak hasiva
         │   ├── EquipmentController.luau  # Roleta CAS s přehledem kusů, odložení nástroje na zem
         │   ├── CarryController.luau      # Paže hasiče při nošení a tažení osoby a nosítek, klávesa G
         │   ├── StretcherController.luau  # Vstup nosiče, vyhlazení polohy nosítek a nosičů, chůze nohou
@@ -212,6 +214,8 @@ Na rozdíl od jednoduchých proměnných v v1 řeší v2 vodní síť jako **ori
     * `CeilingGasTemp` (°C – teplota horké kouřové vrstvy pod stropem),
     * `SmokeDensity` (0–1),
     * `OxygenLevel` (pro simulaci dušení požáru vs. backdraftu při náhlém otevření vrat).
+
+* **Hasicí přístroje:** klient posílá remote `UseExtinguisher` se směrem, dokud hasič drží páku (10 Hz, bez zprávy se do 0,5 s uvolní). `ExtinguisherService` ubírá `Charge` (%) nástroje a zapisuje `Spraying` a `SprayDir`, podle nich kreslí oblak každý klient. Účinek počítá `FireService.ApplyAgentToPart` z `Config.Extinguisher`. Sražené ohnisko pevné látky má atribut `Glowing`; `FireService.IsBurning` ho počítá jako neuhašené.
 
 ### 3.4 Zásah vodou a termokamera (jen klient)
 * `FireService` zapisuje na zasažený díl `WaterLpm` (l/min, 0 = voda nedopadá) a `WaterPattern`. `FireEffectsController` podle nich sráží plamen, mění jeho barvu a pouští páru `VodniPara`, kouř `KourHaseni` a kapky `OdrazVody`. Velikost plamene počítá klient z `Heat` a `Fuel` (`FireLook.FlameSize`), server ji nenastavuje.

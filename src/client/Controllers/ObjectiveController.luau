@@ -54,6 +54,17 @@ local HOUSE_STEPS: { Step } = {
 	end },
 }
 
+-- Trojitá ochrana na místě: voda, práškový a CO2 přístroj. Ukazuje, co ještě chybí
+local function coverText(model: Instance): string
+	local missing = {}
+	for _, part in ipairs({ { "CoverVoda", "voda" }, { "CoverPrasek", "prášek" }, { "CoverCO2", "CO2" } }) do
+		if model:GetAttribute(part[1]) ~= true then
+			table.insert(missing, part[2])
+		end
+	end
+	return if #missing == 0 then "Trojitá ochrana: voda, prášek, CO2" else "Trojitá ochrana, chybí: " .. table.concat(missing, ", ")
+end
+
 local INCIDENT_STEPS: { Step } = {
 	{ Attribute = "DistanceDone", Text = function(site)
 		return string.format("1. CAS aspoň 100 m daleko: %d m", num(site, "CasDistance"))
@@ -79,17 +90,20 @@ local INCIDENT_STEPS: { Step } = {
 	{ Attribute = "AroundDone", Text = function(site)
 		return string.format("8. Dům, vpusť, akumulátor: %d ze 3", num(site, "AroundCount"))
 	end },
+	{ Attribute = "CoverDone", Text = function(site)
+		return "9. " .. coverText(site)
+	end },
 	{ Attribute = "WindDone", Text = function()
-		return "9. Změna větru zkontrolovaná"
+		return "10. Změna větru zkontrolovaná"
 	end },
 	{ Attribute = "DeconDone", Text = function(site)
 		if site:GetAttribute("DeconBuilt") ~= true then
-			return "10. Dekontaminační stanoviště na hranici zóny"
+			return "11. Dekontaminace na hranici zóny"
 		end
-		return string.format("10. Dekontaminace: zbývá opláchnout %d", num(site, "DeconLeft"))
+		return string.format("11. Dekontaminace: zbývá opláchnout %d", num(site, "DeconLeft"))
 	end },
 	{ Attribute = "AllDone", Text = function(site)
-		return if site:GetAttribute("UnitHere") == true then "11. Předat místo předurčené jednotce" else "11. Předání: jednotka je na cestě"
+		return if site:GetAttribute("UnitHere") == true then "12. Předat místo předurčené jednotce" else "12. Předání: jednotka je na cestě"
 	end },
 }
 
@@ -109,8 +123,11 @@ local function carSteps(rest: { Step }): { Step }
 		{ Attribute = "WaterDone", Text = function()
 			return "4. Proud pod tlakem připravený u auta"
 		end },
+		{ Attribute = "CoverDone", Text = function(car)
+			return "5. " .. coverText(car)
+		end },
 		{ Attribute = "MaskDone", Text = function()
-			return "5. K autu s nasazenou maskou IDP"
+			return "6. K autu s nasazenou maskou IDP"
 		end },
 	}
 	for _, step in ipairs(rest) do
@@ -121,10 +138,10 @@ end
 
 local ICE_STEPS = carSteps({
 	{ Attribute = "HoodDone", Text = function()
-		return "6. Vypáčit kapotu Halliganem"
+		return "7. Vypáčit kapotu Halliganem"
 	end },
 	{ Attribute = "FiresDone", Text = function(car)
-		return string.format("7. Hašení: zbývá ohnisek %d", num(car, "FiresLeft"))
+		return string.format("8. Hašení: zbývá ohnisek %d", num(car, "FiresLeft"))
 	end },
 })
 
@@ -132,46 +149,46 @@ local LPG_STEPS = carSteps({
 	{ Attribute = "TankDone", Text = function(car)
 		local tank = car:FindFirstChild("LpgMultivalve")
 		if car:GetAttribute("TankRuptured") == true then
-			return "6. Nádrž LPG se bez chlazení roztrhla"
+			return "7. Nádrž LPG se bez chlazení roztrhla"
 		end
-		return string.format("6. Nádrž LPG chladit vodou: %d °C", if tank then num(tank, "SurfaceTemp") else 0)
+		return string.format("7. Nádrž LPG chladit vodou: %d °C", if tank then num(tank, "SurfaceTemp") else 0)
 	end },
 	{ Attribute = "GasDone", Text = function(car)
 		local tank, flame = car:FindFirstChild("LpgMultivalve"), car:FindFirstChild("LpgTankFire")
 		if car:GetAttribute("TankRuptured") == true then
-			return "7. Plyn unikl při roztržení nádrže"
+			return "8. Plyn unikl při roztržení nádrže"
 		elseif car:GetAttribute("GasDone") == true then
-			return "7. Plyn z nádrže už neuniká"
+			return "8. Plyn z nádrže už neuniká"
 		elseif flame and flame:GetAttribute("Active") ~= true then
-			return "7. Plyn uniká bez plamene: zavřít ventil"
+			return "8. Plyn uniká bez plamene: zavřít ventil"
 		end
-		return string.format("7. Plyn nechat vyhořet: zbývá %d %%", if tank then math.ceil(num(tank, "GasLeft")) else 0)
+		return string.format("8. Plyn nechat vyhořet: zbývá %d %%", if tank then math.ceil(num(tank, "GasLeft")) else 0)
 	end },
 	{ Attribute = "HoodDone", Text = function()
-		return "8. Vypáčit kapotu Halliganem"
+		return "9. Vypáčit kapotu Halliganem"
 	end },
 	{ Attribute = "FiresDone", Text = function(car)
-		return string.format("9. Hašení auta: zbývá ohnisek %d", num(car, "FiresLeft"))
+		return string.format("10. Hašení auta: zbývá ohnisek %d", num(car, "FiresLeft"))
 	end },
 })
 
 local EV_STEPS = carSteps({
 	{ Attribute = "ChargerDone", Text = function(car)
-		return if car:GetAttribute("EvChargerOn") == true then "6. Vypnout nabíjecí stanici" else "6. Odpojit nabíjecí kabel od auta"
+		return if car:GetAttribute("EvChargerOn") == true then "7. Vypnout nabíjecí stanici" else "7. Odpojit nabíjecí kabel od auta"
 	end },
 	{ Attribute = "HvDone", Text = function()
-		return "7. Odpojit HV část pod kapotou"
+		return "8. Odpojit HV část pod kapotou"
 	end },
 	{ Attribute = "FiresDone", Text = function(car)
-		return string.format("8. Hašení: zbývá ohnisek %d", num(car, "FiresLeft"))
+		return string.format("9. Hašení: zbývá ohnisek %d", num(car, "FiresLeft"))
 	end },
 	{ Attribute = "BatteryDone", Text = function(car)
 		local watch = num(car, "BatteryWatchSec")
 		if watch > 0 then
-			return string.format("9. Sledovat baterii: %d ze %d s", math.min(watch, Config.Ev.STABLE_WATCH_SEC), Config.Ev.STABLE_WATCH_SEC)
+			return string.format("10. Sledovat baterii: %d ze %d s", math.min(watch, Config.Ev.STABLE_WATCH_SEC), Config.Ev.STABLE_WATCH_SEC)
 		end
 		local battery = car:FindFirstChild("EvBatteryFire")
-		return string.format("9. Baterii chladit pod %d °C: %d °C", Config.Fire.TEMP_EV_SAFE, if battery then num(battery, "Heat") else 0)
+		return string.format("10. Baterii chladit pod %d °C: %d °C", Config.Fire.TEMP_EV_SAFE, if battery then num(battery, "Heat") else 0)
 	end },
 })
 

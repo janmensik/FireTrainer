@@ -73,6 +73,21 @@ local function clearOldHits()
 	end
 end
 
+-- Ohniska sražená hasicím přístrojem: plamen nemají, ale žhnou a po uplynutí času se znovu rozhoří.
+-- Atribut Glowing čtou přehledy kroků, takové ohnisko ještě není uhašené
+-- Tabulka drží ohniska pevně: ze slabé by je úklid paměti smazal dřív, než se rozhoří. Zrušená ohniska maže Init
+local glowing: { [BasePart]: number } = {}
+
+local function setGlow(part: BasePart, seconds: number?)
+	glowing[part] = seconds
+	part:SetAttribute("Glowing", if seconds then true else nil)
+end
+
+-- Hoří ohnisko, nebo pod sraženým plamenem ještě žhne?
+function FireService.IsBurning(node: Instance): boolean
+	return node:GetAttribute("Active") == true or node:GetAttribute("Glowing") == true
+end
+
 -- Velikost plamene kreslí klient (FireEffectsController)
 local function setFireVisuals(part: BasePart, active: boolean, heat: number)
 	local fire = part:FindFirstChildOfClass("Fire")
@@ -143,7 +158,7 @@ function FireService.ApplyWaterToPart(
 	local fuel = (hitPart:GetAttribute("Fuel") or 0) :: number
 	local fuelClass = (hitPart:GetAttribute("FuelClass") or "Solid") :: Types.FuelClass
 
-	if shooter and hitPart:GetAttribute("Active") == true then
+	if shooter and FireService.IsBurning(hitPart) then
 		lastHosing[shooter] = os.clock()
 	end
 
@@ -218,6 +233,63 @@ function FireService.ApplyWaterToPart(
 	local isActive = nextHeat > Config.Fire.TEMP_IGNITION and nextFuel > 2.0
 	hitPart:SetAttribute("Active", isActive)
 	setFireVisuals(hitPart, isActive, nextHeat)
+	if glowing[hitPart] and (nextHeat <= Config.Extinguisher.GLOW_SAFE or nextFuel <= 2.0) then
+		setGlow(hitPart, nil) -- dohašeno vodou
+	end
+end
+
+-- Zásah ohniska hasicím přístrojem (volá ExtinguisherService). Hasivo sráží plamen, ale nechladí,
+-- nevede proud a na plochu kolem ohniska nemá účinek
+function FireService.ApplyAgentToPart(node: BasePart, agentId: string, dt: number, shooter: Player)
+	local cfg = Config.Extinguisher
+	local agent = cfg.Agents[agentId]
+	if not agent or not CollectionService:HasTag(node, "FireNode") then
+		return
+	end
+	if glowing[node] then
+		setGlow(node, agent.REKINDLE_SEC) -- vrstva hasiva rozhoření jen oddálí
+		return
+	end
+	if node:GetAttribute("Active") ~= true then
+		return
+	end
+	lastHosing[shooter] = os.clock()
+	local house = node:FindFirstAncestor("ScenarioHouse")
+	if house then
+		checkRescueFirst(house, shooter)
+	end
+
+	local heat = (node:GetAttribute("Heat") or Config.Fire.TEMP_AMBIENT) :: number
+	local fuel = (node:GetAttribute("Fuel") or 0) :: number
+	local fuelClass = (node:GetAttribute("FuelClass") or "Solid") :: Types.FuelClass
+	local heatLoss = agent.HeatLoss[fuelClass] or 0
+	if fuelClass == "Solid" and node:GetAttribute("BlockedBy") and agent.ENCLOSED_HEAT_LOSS then
+		heatLoss = agent.ENCLOSED_HEAT_LOSS
+	end
+	local floor = Config.Fire.TEMP_AMBIENT
+	if fuelClass == "BatteryHV" then
+		floor = cfg.FLAME_FLOOR
+		InstructorService.TriggerRule("EXT_BATTERY", shooter)
+	elseif fuelClass == "GasLeak" and agentId == "HasiciCO2" and node:GetAttribute("Leaking") == true then
+		floor = cfg.FLAME_FLOOR
+		InstructorService.TriggerRule("EXT_CO2_GAS", shooter)
+	end
+	heat = math.min(heat, math.max(floor, heat - heatLoss * dt))
+	fuel = math.max(0, fuel - (agent.FuelLoss[fuelClass] or 0) * dt)
+
+	local active = heat > Config.Fire.TEMP_IGNITION and fuel > 2.0
+	if not active and fuel > 2.0 and fuelClass == "Solid" then
+		heat = cfg.GLOW_HEAT
+		setGlow(node, agent.REKINDLE_SEC)
+		InstructorService.TriggerRule("EXT_GLOWING", shooter)
+	elseif not active and fuelClass == "Liquid" then
+		fuel = 0 -- souvislá vrstva hasiva hořící kapalinu udusí úplně
+	end
+	node:SetAttribute("Heat", heat)
+	node:SetAttribute("SurfaceTemp", heat)
+	node:SetAttribute("Fuel", fuel)
+	node:SetAttribute("Active", active)
+	setFireVisuals(node, active, heat)
 end
 
 function FireService.Init()
@@ -233,6 +305,11 @@ function FireService.Init()
 		if Arrival.EnRoute() then
 			return -- požár se vyvíjí až od příjezdu
 		end
+		for part in pairs(glowing) do
+			if not part.Parent then
+				glowing[part] = nil -- scénář skončil
+			end
+		end
 
 		for _, inst in ipairs(CollectionService:GetTagged("FireNode")) do
 			if not inst:IsA("BasePart") then
@@ -242,6 +319,20 @@ function FireService.Init()
 			local fuel = (inst:GetAttribute("Fuel") or 0) :: number
 			local fuelClass = (inst:GetAttribute("FuelClass") or "Solid") :: Types.FuelClass
 			local active = inst:GetAttribute("Active") == true
+
+			local glow = glowing[inst]
+			if glow then
+				if active or fuel <= 2.0 then
+					setGlow(inst, nil)
+				elseif glow > stepDt then
+					glowing[inst] = glow - stepDt
+					continue -- žhne pod vrstvou hasiva, samo nechladne
+				else
+					setGlow(inst, nil)
+					heat, active = Config.Extinguisher.REKINDLE_HEAT, true
+					InstructorService.TriggerRule("EXT_REKINDLED")
+				end
+			end
 
 			if active and fuel > 0 then
 				-- Přirozené hoření udržuje vysokou teplotu

@@ -14,6 +14,7 @@ local Zones = require(Shared:WaitForChild("Zones"))
 local Core = script.Parent.Parent:WaitForChild("Core")
 local InstructorService = require(Core:WaitForChild("InstructorService"))
 
+local FireService = require(script.Parent:WaitForChild("FireService"))
 local LadderService = require(script.Parent:WaitForChild("LadderService"))
 local NozzleServerService = require(script.Parent:WaitForChild("NozzleServerService"))
 
@@ -269,7 +270,7 @@ end
 local function stepFires(house: Model)
 	local left = 0
 	for _, node in ipairs(house:GetChildren()) do
-		if node:HasTag("FireNode") and node:GetAttribute("Active") == true then
+		if node:HasTag("FireNode") and FireService.IsBurning(node) then
 			left += 1
 		end
 	end

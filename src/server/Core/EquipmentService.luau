@@ -34,6 +34,8 @@ local TOOL_DEFS: { [string]: { Color: Color3, Size: Vector3, Desc: string } } = 
 	Rozdelovac = { Color = Color3.fromRGB(190, 35, 35), Size = Vector3.new(0.4, 0.4, 0.4), Desc = "Rozdělovač B-CBC (klikněte na zem a položte)" },
 	Proudnice = { Color = Color3.fromRGB(45, 48, 55), Size = Vector3.new(0.45, 0.45, 2.0), Desc = "Kombinovaná proudnice C52" },
 	Prechod = { Color = Color3.fromRGB(196, 200, 205), Size = Vector3.new(0.6, 0.6, 0.8), Desc = "Přechod B-C (připojte na konec hadice B)" },
+	HasiciPrasek = { Color = Color3.fromRGB(200, 24, 24), Size = Vector3.new(0.5, 1.5, 0.5), Desc = "Práškový hasicí přístroj 6 kg (držte levé tlačítko a miřte na spodek plamenů)" },
+	HasiciCO2 = { Color = Color3.fromRGB(200, 24, 24), Size = Vector3.new(0.42, 1.75, 0.42), Desc = "Hasicí přístroj CO2 5 kg (držte levé tlačítko a miřte na spodek plamenů)" },
 	Termokamera = { Color = Color3.fromRGB(230, 110, 20), Size = Vector3.new(0.6, 0.8, 0.9), Desc = "Termokamera (TIC)" },
 	Halligan = { Color = Color3.fromRGB(150, 155, 165), Size = Vector3.new(0.3, 0.3, 2.6), Desc = "Páčidlo Halligan" },
 	Kuzel = { Color = Color3.fromRGB(245, 105, 20), Size = Vector3.new(1.1, 1.6, 1.1), Desc = "Výstražný kužel (klikněte na zem a položte)" },
@@ -95,6 +97,9 @@ local function decorateTool(toolName: string, handle: BasePart)
 	elseif toolName == "Halligan" then
 		handle.Transparency = 1
 		HandToolBuilder.Halligan(handle)
+	elseif toolName == "HasiciPrasek" or toolName == "HasiciCO2" then
+		handle.Transparency = 1
+		HandToolBuilder.HasiciPristroj(handle, toolName == "HasiciCO2")
 	elseif toolName == "Zebrik" then
 		-- Složené díly žebříku nesené na boku ve směru chůze
 		handle.Transparency = 1
@@ -159,6 +164,10 @@ local function buildToolInstance(toolName: string): Tool
 	decorateTool(toolName, handle)
 	tool.Grip = HandToolBuilder.Grips[toolName] or tool.Grip
 
+	if Config.Extinguisher.Agents[toolName] then
+		tool:SetAttribute("Charge", 100) -- zbývající náplň v %
+		tool:SetAttribute("Spraying", false)
+	end
 	if toolName == "Proudnice" then
 		local tip = Instance.new("Attachment")
 		tip.Name = "TipAttachment"
@@ -239,13 +248,18 @@ local function holdCarried(player: Player)
 	end
 end
 
--- Dá hráči nástroj mimo sklad CAS (ze země, po smotání hadice); false, když má plné ruce
-function EquipmentService.GiveTool(player: Player, toolName: string): boolean
+-- Dá hráči nástroj mimo sklad CAS (ze země, po smotání hadice); false, když má plné ruce.
+-- charge je zbývající náplň hasicího přístroje sebraného ze země
+function EquipmentService.GiveTool(player: Player, toolName: string, charge: number?): boolean
 	local backpack = player:FindFirstChildOfClass("Backpack")
 	if not EquipmentCatalog.Find(toolName) or not TOOL_DEFS[toolName] or not backpack or EquipmentService.HandsFull(player) then
 		return false
 	end
-	buildToolInstance(toolName).Parent = backpack
+	local tool = buildToolInstance(toolName)
+	if charge then
+		tool:SetAttribute("Charge", charge)
+	end
+	tool.Parent = backpack
 	-- Volající ještě může nástroji nastavit atributy
 	task.defer(holdCarried, player)
 	return true
@@ -303,7 +317,7 @@ function EquipmentService.Take(player: Player, toolName: string): boolean
 	return true
 end
 
--- Vrátí nesený kus do CAS
+-- Vrátí nesený kus do CAS. Hasicí přístroj se tím vymění za plný, stejně jako tlaková láhev IDP
 function EquipmentService.Return(player: Player, toolName: string): boolean
 	local tool = carriedTools(player, toolName)[1]
 	if not tool then
@@ -349,8 +363,8 @@ local LYING: { [string]: CFrame } = {
 	Paska = CFrame.Angles(0, 0, math.rad(90)),
 }
 
--- Položí kus vybavení na zem; sebrat ho může kdokoli
-function EquipmentService.LayOnGround(toolName: string, pos: Vector3, yaw: number)
+-- Položí kus vybavení na zem; sebrat ho může kdokoli. Hasicímu přístroji zůstane zbývající náplň (charge)
+function EquipmentService.LayOnGround(toolName: string, pos: Vector3, yaw: number, charge: number?)
 	local item = EquipmentCatalog.Find(toolName)
 	if not item then
 		return
@@ -363,6 +377,7 @@ function EquipmentService.LayOnGround(toolName: string, pos: Vector3, yaw: numbe
 	local model = buildModel(toolName)
 	model.Name = "DroppedEquipment"
 	model:SetAttribute("Item", toolName)
+	model:SetAttribute("Charge", charge)
 	local ground = Ground.Snap(pos)
 	model:PivotTo(CFrame.new(ground) * CFrame.Angles(0, yaw, 0) * (LYING[toolName] or CFrame.identity))
 	-- Nejnižší viditelný bod dosedne na zem
@@ -380,7 +395,7 @@ function EquipmentService.LayOnGround(toolName: string, pos: Vector3, yaw: numbe
 
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.ActionText = "Sebrat"
-	prompt.ObjectText = item.Title
+	prompt.ObjectText = if charge then string.format("%s, náplň %d %%", item.Title, math.ceil(charge)) else item.Title
 	prompt.KeyboardKeyCode = Enum.KeyCode.F
 	prompt.HoldDuration = 0.3
 	prompt.MaxActivationDistance = 6
@@ -393,7 +408,7 @@ function EquipmentService.LayOnGround(toolName: string, pos: Vector3, yaw: numbe
 		local full = EquipmentService.HandsFull(player)
 		if full then
 			notifyFull(player, full)
-		elseif EquipmentService.GiveTool(player, toolName) then
+		elseif EquipmentService.GiveTool(player, toolName, charge) then
 			model:Destroy()
 		end
 	end)
@@ -411,7 +426,7 @@ local function dropHeld(player: Player)
 	if tool.Name == "Proudnice" and tool:GetAttribute("AttachedSocketId") ~= "" then
 		return -- proudnice připojená na hadici se pokládá i s ní
 	end
-	local name = tool.Name
+	local name, charge = tool.Name, tool:GetAttribute("Charge") :: number?
 	local look = root.CFrame.LookVector * Vector3.new(1, 0, 1)
 	local ahead = look.Unit * 2.2
 	-- Těsně u zdi by kus skončil za ní
@@ -422,7 +437,7 @@ local function dropHeld(player: Player)
 		ahead = Vector3.zero
 	end
 	tool:Destroy()
-	EquipmentService.LayOnGround(name, root.Position + ahead, math.atan2(-look.X, -look.Z))
+	EquipmentService.LayOnGround(name, root.Position + ahead, math.atan2(-look.X, -look.Z), charge)
 end
 
 -- Vybavení padlého nebo odpojeného hasiče zůstane na zemi, aby se nikomu neztratilo
@@ -431,6 +446,7 @@ local function dropAll(player: Player)
 	local n = 0
 	for _, item in ipairs(EquipmentCatalog.Items) do
 		for _, tool in ipairs(carriedTools(player, item.Id)) do
+			local charge = tool:GetAttribute("Charge") :: number?
 			tool:Destroy()
 			if not item.Count then
 				continue
@@ -438,7 +454,7 @@ local function dropAll(player: Player)
 			if root and root.Position.Y > -20 then
 				local a = n * 1.1
 				n += 1
-				EquipmentService.LayOnGround(item.Id, root.Position + Vector3.new(math.cos(a), 0, math.sin(a)) * 2, a)
+				EquipmentService.LayOnGround(item.Id, root.Position + Vector3.new(math.cos(a), 0, math.sin(a)) * 2, a, charge)
 			else
 				changeStock(item.Id, 1)
 			end

@@ -410,7 +410,131 @@ local function testControls()
 	c1:Disconnect() c2:Disconnect()
 end
 
-local ALL = { OVLADANI = testControls, SKLAD = testStock, ZEM = testGround, HADICE = testHoses, IDP = testScba, SANITKA = testAmbulance, ZEBRIK = testLadder, VENTILATOR = testFan, NESENI = testCarry, KLIN = testChocks }
+-- Práškový a CO2 přístroj: roleta, náplň, hašení podle druhu požáru, trojitá ochrana
+local function testExtinguishers()
+	local POWDER, CO2 = "HasiciPrasek", "HasiciCO2"
+	local function set(inst, name, v) srv:InvokeServer("set", inst, name, v) end
+	local function waitFor(limit, fn)
+		local t0 = os.clock()
+		while os.clock() - t0 < limit do
+			if fn() then return true end
+			task.wait(0.1)
+		end
+		return false
+	end
+	local function hud() return player.PlayerGui:FindFirstChild("ExtinguisherHud") end
+	-- Míří kamerou na ohnisko a drží páku, dokud neplatí fn nebo neuplyne čas
+	local function spray(tool, node, limit, fn, photo)
+		cam.CameraType = Enum.CameraType.Scriptable
+		local back = (hrp.Position - node.Position) * Vector3.new(1, 0, 1)
+		cam.CFrame = CFrame.lookAt(hrp.Position + back.Unit * 7 + Vector3.new(0, 4, 0), node.Position)
+		task.wait(0.2)
+		tool:Activate()
+		if photo then task.wait(1) log("FOTO " .. photo) end
+		local ok = waitFor(limit, fn)
+		tool:Deactivate() task.wait(0.4)
+		cam.CameraType = Enum.CameraType.Custom
+		return ok
+	end
+	local function beside(node, dist) goto(ground(node.Position) + Vector3.new(-dist, 0, 0)) end
+	local function row(text)
+		for _, l in player.PlayerGui.ObjectiveGui:GetDescendants() do
+			if l:IsA("TextLabel") and l.Visible and string.find(l.Text, text, 1, true) then return l end
+		end
+	end
+	local function drop(name, at)
+		goto(at) equip(name) remotes.DropTool:FireServer() task.wait(0.4)
+	end
+
+	load("Car", "ICE")
+	check("v CAS je po jednom", stock:GetAttribute(POWDER) == 1 and stock:GetAttribute(CO2) == 1)
+	atShutter("Shutter_Hoses", -1) press(cas.Shutter_Hoses)
+	local shelf = lockerGui().Panel.Skrin
+	check("oba jsou v leve rolete", shelf:FindFirstChild("Polozka_" .. POWDER) ~= nil and shelf:FindFirstChild("Polozka_" .. CO2) ~= nil)
+	for _, t in shelf:GetChildren() do
+		for _, l in t:GetChildren() do
+			if l:IsA("TextLabel") then check("text se vejde: " .. l.Text, l.TextFits) end
+		end
+	end
+	log("FOTO leva roleta s pristroji") task.wait(PHOTO)
+	take(POWDER) take(CO2)
+	check("v ruce je jen jeden", have(POWDER) == 1 and have(CO2) == 0 and hud() ~= nil)
+	goto(Vector3.new(-24, 0, 34)) portrait(POWDER, { 35, -60 })
+	equip(CO2) portrait(CO2, { 35, -60 })
+
+	-- Zbývající náplň přežije odložení, v CAS se přístroj vymění za plný
+	set(char[CO2], "Charge", 40) remotes.DropTool:FireServer() task.wait(0.4)
+	local laid = lying(CO2)[1]
+	check("na zemi zustane napln", laid ~= nil and laid:GetAttribute("Charge") == 40)
+	goto(ground(laid.PrimaryPart.Position) + Vector3.new(-1.5, 0, 1)) press(laid.PrimaryPart)
+	check("po sebrani take", char:FindFirstChild(CO2) ~= nil and char[CO2]:GetAttribute("Charge") == 40)
+	equip(nil)
+	check("vraceny je zase plny", equip(CO2):GetAttribute("Charge") == 100)
+
+	-- Hašení
+	local car = active.ScenarioCar
+	local spill, engine, cabin = car.SpillFire, car.EngineFire, car.CabinFire
+	local function on(node) return node:GetAttribute("Active") == true end
+	local tool = equip(POWDER)
+	beside(spill, 30) spray(tool, spill, 2, function() return false end)
+	check("z dalky prasek nedosahne", on(spill) and tool:GetAttribute("Charge") < 95, tool:GetAttribute("Charge"))
+	beside(spill, 9)
+	check("prasek uhasi rozlite palivo", spray(tool, spill, 9, function() return not on(spill) end, "prasek na palivo") and spill:GetAttribute("Fuel") == 0, tool:GetAttribute("Charge"))
+	check("po pusteni paky nestrika", tool:GetAttribute("Spraying") == false)
+	set(tool, "Charge", 100) beside(cabin, 9)
+	check("prasek srazi plamen v kabine", spray(tool, cabin, 12, function() return not on(cabin) end), cabin:GetAttribute("Heat"))
+	check("kabina dal zhne a pocita se jako ohnisko", cabin:GetAttribute("Glowing") == true and waitFor(1, function() return car:GetAttribute("FiresLeft") == 2 end), car:GetAttribute("FiresLeft"))
+	srv:InvokeServer("water", cabin, 6)
+	check("voda ohnisko dohasi", cabin:GetAttribute("Glowing") == nil and not on(cabin), cabin:GetAttribute("Heat"))
+
+	tool = equip(CO2) beside(engine, 6)
+	local heat = engine:GetAttribute("Heat")
+	spray(tool, engine, 2, function() return false end)
+	check("pres zavrenou kapotu CO2 neucinkuje", on(engine) and engine:GetAttribute("Heat") >= heat - 15, engine:GetAttribute("Heat"))
+	set(car.Hood, "IsOpen", true) set(tool, "Charge", 100) task.wait(0.5)
+	check("CO2 srazi plamen motoru", spray(tool, engine, 12, function() return not on(engine) end, "CO2 na motor"), engine:GetAttribute("Heat"))
+	check("motor se bez vody znovu rozhori", waitFor(20, function() return on(engine) end))
+	set(tool, "Charge", 4) spray(tool, engine, 2, function() return false end)
+	check("napln dojde", tool:GetAttribute("Charge") == 0 and tool:GetAttribute("Spraying") == false and string.find(hud().Panel:FindFirstChild("Napln", true).Text, "Prázdný") ~= nil)
+
+	-- Trojitá ochrana u auta
+	load("Car", "ICE") car = active.ScenarioCar
+	local mid = ground(car.PrimaryPart.Position)
+	check("ochrana na zacatku chybi cela", waitFor(2, function() return row("chybí: voda, prášek, CO2") ~= nil end))
+	drop(POWDER, mid + Vector3.new(-40, 0, 0)) task.wait(0.5)
+	check("daleko od auta se nepocita", car:GetAttribute("CoverPrasek") ~= true)
+	drop(CO2, mid + Vector3.new(-20, 0, 3)) task.wait(0.5)
+	check("lezici CO2 u auta plati", car:GetAttribute("CoverCO2") == true)
+	local far = lying(POWDER)[1]
+	goto(ground(far.PrimaryPart.Position) + Vector3.new(-1.5, 0, 1)) press(far.PrimaryPart)
+	goto(mid + Vector3.new(-20, 0, 0)) task.wait(0.5)
+	check("prasek v ruce u auta plati", car:GetAttribute("CoverPrasek") == true and car:GetAttribute("CoverDone") ~= true)
+	set(car, "WaterDone", true)
+	check("s vodou je ochrana trojita", waitFor(2, function() return car:GetAttribute("CoverDone") == true end) and waitFor(1, function() return row("Trojitá ochrana: voda, prášek, CO2") ~= nil end))
+	log("FOTO prehled auta") task.wait(3)
+
+	-- Baterie elektromobilu
+	load("Car", "EV") car = active.ScenarioCar
+	tool = equip(POWDER) local battery = car.EvBatteryFire
+	beside(battery, 8) spray(tool, battery, 8, function() return not on(battery) end)
+	check("prasek baterii neuhasi", on(battery) and battery:GetAttribute("Heat") >= 240, battery:GetAttribute("Heat"))
+
+	-- Únik nebezpečné látky
+	load("Incident", "Standard")
+	local site = active.ScenarioIncident
+	local o, wind = ground(site.PrimaryPart.Position), active:GetAttribute("WindDirection")
+	check("krok je i u uniku latky", waitFor(3, function() return row("9. Trojitá ochrana, chybí: voda, prášek, CO2") ~= nil end))
+	for _, l in player.PlayerGui.ObjectiveGui:GetDescendants() do
+		if l:IsA("TextLabel") and l.Visible then check("text se vejde: " .. l.Text, l.TextBounds.X <= l.AbsoluteSize.X) end
+	end
+	drop(POWDER, o - wind * 52) drop(CO2, o - wind * 52 + Vector3.new(4, 0, 0)) task.wait(0.5)
+	check("pristroje u hranice zony plati, voda chybi", site:GetAttribute("CoverPrasek") == true and site:GetAttribute("CoverCO2") == true and site:GetAttribute("CoverDone") ~= true)
+	set(site, "CoverVoda", true)
+	check("trojita ochrana splnena", waitFor(2, function() return site:GetAttribute("CoverDone") == true end))
+	log("FOTO prehled uniku latky") task.wait(3)
+end
+
+local ALL = { PRISTROJE = testExtinguishers, OVLADANI = testControls, SKLAD = testStock, ZEM = testGround, HADICE = testHoses, IDP = testScba, SANITKA = testAmbulance, ZEBRIK = testLadder, VENTILATOR = testFan, NESENI = testCarry, KLIN = testChocks }
 for _, name in string.split(RS:WaitForChild("TestPlan").Value, " ") do
 	log("== " .. name)
 	local ok, err = xpcall(ALL[name], debug.traceback)

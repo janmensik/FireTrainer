@@ -189,7 +189,7 @@ local function buildBody(k: ModelKit.Kit)
 			gear.MaxActivationDistance = 7
 			CollectionService:AddTag(second, "CAS_Shutter")
 			second:SetAttribute("Side", "Left")
-			addPrompt(second, "Otevřít roletu", "Hadice, rozdělovač, proudnice").MaxActivationDistance = 7
+			addPrompt(second, "Otevřít roletu", "Hadice, proudnice, hasicí přístroje").MaxActivationDistance = 7
 		else
 			CollectionService:AddTag(second, "CAS_Shutter")
 			second:SetAttribute("Side", "Right")

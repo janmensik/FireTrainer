@@ -20,10 +20,13 @@ local InstructorService = require(Core:WaitForChild("InstructorService"))
 local DeconBuilder = require(Core:WaitForChild("DeconBuilder"))
 local UnitTruckBuilder = require(Core:WaitForChild("UnitTruckBuilder"))
 
+local ExtinguisherService = require(script.Parent:WaitForChild("ExtinguisherService"))
+local NozzleServerService = require(script.Parent:WaitForChild("NozzleServerService"))
+
 local IncidentService = {}
 
 local STEP = 0.25
-local STEPS = { "DistanceDone", "UpwindDone", "RearDone", "RoadDone", "ZoneDone", "RescueDone", "DriverDone", "AroundDone", "WindDone", "DeconDone" }
+local STEPS = { "DistanceDone", "UpwindDone", "RearDone", "RoadDone", "ZoneDone", "RescueDone", "DriverDone", "AroundDone", "CoverDone", "WindDone", "DeconDone" }
 local MESSAGES: { [string]: string } = {
 	DistanceDone = "CAS stojí v odstupu aspoň 100 m.",
 	UpwindDone = "CAS stojí na návětrné straně.",
@@ -33,6 +36,7 @@ local MESSAGES: { [string]: string } = {
 	RescueDone = "Řidič je mimo nebezpečnou zónu.",
 	DriverDone = "Řidič je předaný zdravotnické záchranné službě.",
 	AroundDone = "Obyvatelé jsou varovaní, vpusť utěsněná a akumulátor odpojený.",
+	CoverDone = "Trojitá ochrana je připravená: voda, práškový a CO2 hasicí přístroj.",
 	WindDone = "Změna větru je zkontrolovaná.",
 	DeconDone = "Hasiči, kteří byli v zóně, prošli dekontaminačním stanovištěm.",
 	AllDone = "Místo zásahu převzala předurčená jednotka, která zastaví únik.",
@@ -47,6 +51,7 @@ local MISSING: { [string]: string } = {
 	RescueDone = "záchrana řidiče",
 	DriverDone = "předání řidiče",
 	AroundDone = "ochrana okolí",
+	CoverDone = "trojitá ochrana (voda, práškový a CO2 přístroj)",
 	WindDone = "kontrola větru",
 	DeconDone = "dekontaminační stanoviště a oplach hasičů ze zóny",
 }
@@ -321,6 +326,11 @@ local function step(model: Model, center: Vector3)
 	stepDriver(model)
 	stepWind(model)
 	stepDecon(model, center)
+	-- Hasební prostředky pro případ vznícení úniku čekají u hranice zóny (BŘ ML L.1)
+	if model:GetAttribute("CoverDone") ~= true then
+		local reach = (Config.Incident.ZONE_RADIUS + Config.Incident.DECON_BAND) * Config.STUDS_PER_METER
+		setStep(model, "CoverDone", ExtinguisherService.StepCover(model, center, reach, NozzleServerService.IsChargedLineNear(center, reach)))
+	end
 	if elapsed >= Config.Incident.UNIT_SEC and model:GetAttribute("UnitComing") ~= true then
 		task.spawn(unitArrives, model, center)
 	end
