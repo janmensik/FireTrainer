@@ -57,7 +57,7 @@ FireTrainer/
     │   │   ├── StretcherService.luau     # Nosítka: střecha CAS, naložení osoby, nesení ve dvou, předání
     │   │   ├── HouseService.luau         # Požár domu: obhlídka, elektřina, plyn, vstup, plnění kroků
     │   │   ├── IncidentService.luau      # Únik látky: CAS, zóna, řidič, okolí, vítr, předání
-    │   │   ├── ChecklistService.luau     # Kroky zásahu u hořícího auta (benzin, LPG, elektromobil) a garáže
+    │   │   ├── ChecklistService.luau     # Kroky zásahu u hořícího auta (benzin, LPG, elektromobil), garáže a část kroků domu
     │   │   ├── LadderService.luau        # Ustavení a odnesení nastavovacího žebříku
     │   │   ├── DriveService.luau         # Posádka v kabině CAS, jízda na místo zásahu, zařazení P
     │   │   ├── StagingService.luau       # Postavení CAS na scénu, hodnocení místa po dojezdu, klíny, majáky

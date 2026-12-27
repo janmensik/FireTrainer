@@ -1,6 +1,7 @@
 --!strict
 -- Požár rodinného domu: obhlídka, elektřina a plyn, vstup, žebřík a plnění kroků zásahu
 -- (BŘ ML O.6, P.2, P.12, N.14). Stav kroků je v atributech modelu ScenarioHouse, čte je ObjectiveController.
+-- CasDone, WaterDone a AirDone hodnotí společně s garáží ChecklistService.
 
 local Workspace = game:GetService("Workspace")
 local Players = game:GetService("Players")
@@ -288,14 +289,14 @@ local function stepFires(house: Model)
 		complete(house, "EnergyDone", "Elektřina i plyn jsou vypnuté.")
 	end
 	if house:GetAttribute("AllDone") ~= true then
-		for _, step in ipairs({ "SurveyDone", "EnergyDone", "LadderDone", "EntryDone", "RescueDone", "FiresDone" }) do
+		for _, step in ipairs({ "CasDone", "SurveyDone", "EnergyDone", "LadderDone", "WaterDone", "EntryDone", "RescueDone", "FiresDone", "AirDone" }) do
 			if house:GetAttribute(step) ~= true then
 				return
 			end
 		end
-		complete(house, "AllDone", "Zásah splněn. Dům odvětrejte a místo zásahu předejte.")
+		complete(house, "AllDone", "Zásah splněn. Místo zásahu předejte.")
 		for _, p in ipairs(Players:GetPlayers()) do
-			InstructorService.Notify(p, "Zásah splněn", "Všechny úkoly jsou hotové. Zbývá dům odvětrat a předat. Průběh najdete v deníku (Tab).")
+			InstructorService.Notify(p, "Zásah splněn", "Všechny úkoly jsou hotové. Místo zásahu předejte. Průběh najdete v deníku (Tab).")
 		end
 	end
 end

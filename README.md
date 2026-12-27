@@ -156,15 +156,24 @@ Pro začátek zvolte **Požár auta: benzin**.
 1. V menu klikněte na funkci **Strojník**, vyberte scénář a dejte **ZAHÁJIT ZÁSAH**.
 2. Dojeďte k místu zásahu a zastavte aspoň 10 m před hořícím autem, ne po větru. Stiskněte `P` a pak `E`.
 3. U levého zadního kola CAS založte klíny (`U`), majáky se zapnou s nimi. Z pravé rolety (`E`) vezměte kužely a postavte je na silnici v obou směrech. První auto přijede asi za 40 sekund.
-4. U skříně na levém boku si oblečte IDP (`P`) a klávesou `M` nasaďte masku.
-5. Z levé rolety vezměte rozdělovač a položte ho mezi CAS a auto.
-6. Vezměte hadici B, připojte ji na výtlak CAS a druhý konec doneste ke vstupu rozdělovače.
-7. Vezměte hadici C, připojte ji na výstup rozdělovače a na její konec nasaďte proudnici.
-8. Zapněte čerpadlo a otevřete výstup rozdělovače.
-9. Z levé rolety přineste práškový a CO2 přístroj a položte je (`G`) do 10 m od auta.
-10. S proudnicí v ruce zamiřte na oheň a klikněte levým tlačítkem. Motor hasí proud až po otevření kapoty Halliganem z pravé rolety.
+4. U skříně na levém boku si oblečte IDP (`P`) a klávesou `M` nasaďte masku. K autu se jde už s ní.
+5. Projděte kolem auta z obou stran a zjistěte druh pohonu a jestli v něm někdo není.
+6. Z levé rolety vezměte rozdělovač a položte ho mezi CAS a auto.
+7. Vezměte hadici B, připojte ji na výtlak CAS a druhý konec doneste ke vstupu rozdělovače.
+8. Vezměte hadici C, připojte ji na výstup rozdělovače a na její konec nasaďte proudnici.
+9. Zapněte čerpadlo a otevřete výstup rozdělovače.
+10. Z levé rolety přineste práškový a CO2 přístroj a položte je (`G`) do 10 m od auta.
+11. S proudnicí v ruce zamiřte na oheň a klikněte levým tlačítkem. Motor hasí proud až po otevření kapoty Halliganem z pravé rolety.
 
 Další kroky ukazuje přehled vlevo na obrazovce. Ve více lidech si práci rozdělte podle funkcí.
+
+### Na co myslet v dalších scénářích
+
+Kroky v přehledu jsou v doporučeném pořadí podle Bojového řádu.
+
+- **Rodinný dům:** zajistěte CAS a obejděte dům ze všech čtyř stran. Než otevřete dveře, vypněte elektřinu a plyn a mějte u vchodu proud pod tlakem. Zásah skončí až po odvětrání: prorazte okno a ke vchodu postavte ventilátor.
+- **Garáž:** nejdřív ji prohlédněte zvenku od vrat i od zadního okna. Před otevřením vrat mějte proud pod tlakem a proražené zadní okno.
+- **Únik nebezpečné látky:** dekontaminační stanoviště a trojitou ochranu připravte dřív, než kdokoli vstoupí do zóny. Do zóny jen s maskou. Kdo v ní byl, nakonec se opláchne.
 
 ## Když něco nejde
 

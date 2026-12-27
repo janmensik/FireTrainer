@@ -707,7 +707,7 @@ local function testHouse()
 	local order = {}
 	for _, l in panel:GetChildren() do if l:IsA("TextLabel") then table.insert(order, l) end end
 	table.sort(order, function(a, b) return a.Position.Y.Offset < b.Position.Y.Offset end)
-	check("zachrana osoby je pred hasenim", string.find(order[6].Text, "Záchrana") ~= nil and string.find(order[7].Text, "Hašení") ~= nil, order[6].Text .. " / " .. order[7].Text)
+	check("zachrana osoby je pred hasenim", string.find(order[8].Text, "Záchrana") ~= nil and string.find(order[9].Text, "Hašení") ~= nil, order[8].Text .. " / " .. order[9].Text)
 	log("FOTO ukoly") task.wait(4)
 
 	-- Obhlídka ze čtyř stran a vypnutí energií
@@ -767,7 +767,11 @@ local function testHouse()
 	end
 	check("vsechna ohniska uhasena", waitFor(3, function() return h:GetAttribute("FiresDone") == true end), h:GetAttribute("FiresLeft"))
 	check("haseni az po zachrane osoby je bez chyby", rules("HOUSE_RESCUE_FIRST") == 0, rules("HOUSE_RESCUE_FIRST"))
-	check("zasah splnen", h:GetAttribute("AllDone") == true)
+	check("bez odvetrani zasah nekonci", h:GetAttribute("AllDone") ~= true and h:GetAttribute("AirDone") ~= true)
+	empty() goto(at(0, 20)) equip("PPV") remotes.PlaceEquipment:FireServer("PPV", CFrame.new(at(0, 16))) task.wait(0.8)
+	press(active.PlacedPPV.PrimaryPart)
+	check("dum odvetrany", waitFor(30, function() return h:GetAttribute("AirDone") == true end), h:GetAttribute("Smoke"))
+	check("zasah splnen", waitFor(3, function() return h:GetAttribute("AllDone") == true end))
 end
 
 local function testIncident()
@@ -819,6 +823,7 @@ local function testIncident()
 	empty()
 	-- Řidič
 	local driver = site.Victim
+	mask(true)
 	goto(ground(driver.Position) + Vector3.new(-3, 0, 0)) press(driver)
 	check("ridic nalozen", driver:FindFirstChild("CarryWeld") ~= nil)
 	goto(ground(driver.Position) + Vector3.new(-3, 0, 0))
@@ -835,6 +840,8 @@ local function testIncident()
 	check("vpust bez ucpavky nejde", site:GetAttribute("AroundCount") == 2, site:GetAttribute("AroundCount"))
 	equip("Ucpavka") press(site.Drain)
 	check("okoli ochranene", site:GetAttribute("AroundDone") == true)
+	check("vstup do zony s maskou", site:GetAttribute("MaskDone") == true)
+	mask(false)
 	-- Dekontaminační stanoviště
 	equip("Dekontaminace")
 	local w = active:GetAttribute("WindDirection")
@@ -920,6 +927,14 @@ local function testSteps()
 		for i, l in lines() do if i > 1 then check(name .. ": text se vejde", l.TextBounds.X <= l.AbsoluteSize.X, `{l.Text} ({math.floor(l.TextBounds.X)} px)`) end end
 		log("FOTO kroky " .. name) task.wait(3)
 	end
+	-- Pořadí řádků podle postupu a souvislé číslování
+	local function order(name, words)
+		local ok, bad = true, ""
+		for i, l in lines() do
+			if i > 1 and not (string.find(l.Text, `  {i - 1}. `, 1, true) and string.find(l.Text, words[i - 1], 1, true)) then ok = false bad ..= l.Text .. " / " end
+		end
+		check(name .. ": poradi kroku", ok, bad)
+	end
 	local function done(m, step, limit) return (waitFor(limit or 2, function() return m:GetAttribute(step) == true end)) end
 	local function finished(name, m)
 		check(name .. ": zasah splnen", done(m, "AllDone", 4) and waitFor(2, function() return lines()[1].Text == "ZÁSAH SPLNĚN" end), lines()[1].Text)
@@ -955,6 +970,7 @@ local function testSteps()
 	if RS.SimulationState:GetAttribute("Phase") == "Lobby" then check("za uvodnim menu prehled neni", not panel.Visible) end
 	-- Benzin: skutečné vedení a zajištění CAS
 	start("Car", "ICE") title("BENZIN", "POŽÁR AUTA: BENZIN", 8)
+	order("BENZIN", { "CAS", "Silnice", "maskou IDP", "Průzkum", "Proud", "Trojitá", "kapotu", "Hašení" })
 	check("BENZIN: nezajistena CAS krok neplni", car:GetAttribute("CasDone") ~= true, car:GetAttribute("CasDistance"))
 	survey("BENZIN") closeRoad("BENZIN")
 	check("BENZIN: bez vody krok neplati", car:GetAttribute("WaterDone") ~= true)
@@ -969,6 +985,7 @@ local function testSteps()
 
 	-- LPG: nádrž, hořící a nehořící plyn
 	start("Car", "LPG") title("LPG", "POŽÁR AUTA: LPG", 10)
+	order("LPG", { "CAS", "Silnice", "maskou IDP", "Průzkum", "Proud", "Trojitá", "Nádrž", "Plyn", "kapotu", "Hašení" })
 	local tank, flame = car.LpgMultivalve, car.LpgTankFire
 	check("LPG: nechlazena nadrz krok neplni", car:GetAttribute("TankDone") ~= true)
 	set(flame, "Active", false) task.wait(0.8)
@@ -986,6 +1003,7 @@ local function testSteps()
 
 	-- Elektromobil: jezdí se jen jedním směrem, končí se sledováním baterie
 	start("Car", "EV") title("EV", "POŽÁR AUTA: ELEKTROMOBIL", 10)
+	order("EV", { "CAS", "Silnice", "maskou IDP", "Průzkum", "Proud", "Trojitá", "nabíjecí", "HV", "Hašení", "Baterii" })
 	survey("EV") closeRoad("EV") maskOn("EV") cover()
 	set(cas, "ChocksPlaced", true) set(cas, "HandbrakeSet", true) set(cas, "BeaconsOn", true) set(car, "WaterDone", true)
 	set(car, "EvChargerOn", false) task.wait(0.6)
@@ -996,8 +1014,43 @@ local function testSteps()
 	check("EV: baterie se jeste sleduje", car:GetAttribute("BatteryDone") ~= true and string.find(lines()[11].Text, "Sledovat") ~= nil, lines()[11].Text)
 	check("EV: baterie stabilni", done(car, "BatteryDone", 40)) finished("EV", car)
 	mask(false) remotes.EquipGear:FireServer("SCBA") task.wait(0.5) goto(Vector3.new(-23, 0, 26))
-	-- Průchod garáží ověřuje plán GARAZ
-	load("Garage", "Standard") title("GARAZ", "POŽÁR V GARÁŽI", 8)
+	-- Garáž: průzkum zvenku od vrat i zezadu. Celý průchod ověřuje plán GARAZ
+	load("Garage", "Standard") title("GARAZ", "POŽÁR V GARÁŽI", 9)
+	local g = active.ScenarioGarage
+	order("GARAZ", { "CAS", "Průzkum", "Proud", "Odvod kouře", "Otevřít vrata", "maskou IDP", "Záchrana", "Hašení", "Odvětrání" })
+	check("GARAZ: pruzkum na zacatku chybi", g:GetAttribute("SurveySeen") == 0, g:GetAttribute("SurveySeen"))
+	goto(Vector3.new(26, 0, -12)) task.wait(0.5)
+	check("GARAZ: pohled na vrata nestaci", g:GetAttribute("SurveyFront") == true and g:GetAttribute("SurveyDone") ~= true)
+	goto(Vector3.new(24, 0, -43))
+	check("GARAZ: pruzkum z obou stran", done(g, "SurveyDone"))
+
+	-- Dům: tři nové kroky, bez nich zásah nekončí. Celý průchod ověřuje plán DUM
+	goto(Vector3.new(-23, 0, 26)) load("House", "Standard") title("DUM", "POŽÁR RODINNÉHO DOMU", 9)
+	local h = active.ScenarioHouse
+	order("DUM", { "CAS", "Obhlídka", "Elektřina", "Žebříkem", "Proud", "maskou IDP", "Záchrana", "Hašení", "Odvětrání" })
+	for _, a in { "SurveyDone", "EnergyDone", "LadderDone", "EntryDone", "RescueDone" } do set(h, a, true) end
+	set(h, "GasOn", false) burnOut(h)
+	check("DUM: ohniska uhasena", done(h, "FiresDone", 4))
+	check("DUM: zakoureny dum neni hotovy", h:GetAttribute("AirDone") ~= true and h:GetAttribute("AllDone") ~= true, h:GetAttribute("Smoke"))
+	set(h.ZoneGround, "SmokeDensity", 0) task.wait(0.6)
+	check("DUM: kour v patre jeste vadi", h:GetAttribute("AirDone") ~= true, h:GetAttribute("Smoke"))
+	set(h.ZoneUpper, "SmokeDensity", 0)
+	check("DUM: odvetrano", done(h, "AirDone"))
+	check("DUM: bez CAS a proudu zasah nekonci", h:GetAttribute("AllDone") ~= true)
+	set(cas, "ChocksPlaced", true) set(cas, "HandbrakeSet", true) set(cas, "BeaconsOn", true)
+	check("DUM: CAS zajistena", done(h, "CasDone"), h:GetAttribute("CasDistance"))
+	set(h, "WaterDone", true) finished("DUM", h)
+
+	-- Únik látky: příprava před vstupem do zóny. Celý průchod ověřuje plán UNIK
+	mask(false) load("Incident", "Standard") title("UNIK", "ÚNIK NEBEZPEČNÉ LÁTKY", 14)
+	local site = active.ScenarioIncident
+	order("UNIK", { "100 m", "návětrné", "zádí", "Silnice", "Zóna", "Dekontaminace", "Trojitá", "maskou IDP", "vynesený", "předaný", "akumulátor", "větru", "Oplach", "Před" })
+	local o = ground(site.PrimaryPart.Position)
+	goto(o + Vector3.new(-12, 0, 0)) task.wait(0.6)
+	check("UNIK: vstup bez masky krok neplni", site:GetAttribute("MaskDone") ~= true and site:GetAttribute("DeconLeft") == 1)
+	mask(true)
+	check("UNIK: v zone s maskou", done(site, "MaskDone"))
+	mask(false) goto(Vector3.new(-23, 0, 26))
 end
 
 local ALL = {

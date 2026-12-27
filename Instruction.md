@@ -71,10 +71,10 @@ Vozidlo stojí na pozemní komunikaci s projíždějícím AI provozem (dokud ne
 * **Kroky zásahu (přehled vlevo, doporučené pořadí):**
   1. **CAS** aspoň 10 m od auta, zajištěná klíny, brzdou a majáky (`ML O.5`).
   2. **Uzavření silnice** v obou směrech, u elektromobilu v tom jediném, kterým se jezdí (`ML N.10`, `ML O.14`).
-  3. **Průzkum** z obou boků auta: druh pohonu a osoby v autě (`ML O.6`, `ML D.5`, `ML D.7`).
-  4. **Proud pod tlakem** připravený u auta.
-  5. **Trojitá ochrana:** kromě proudu také práškový a CO2 hasicí přístroj do 10 m od auta, na zemi nebo v ruce.
-  6. **Maska IDP** nasazená dřív, než hasič k autu přistoupí.
+  3. **Maska IDP** nasazená dřív, než hasič k autu přistoupí, tedy už k průzkumu (`ML N.3`, `ML N.13`, `ML O.6`).
+  4. **Průzkum** z obou boků auta: druh pohonu a osoby v autě (`ML O.6`, `ML D.5`, `ML D.7`).
+  5. **Proud pod tlakem** připravený u auta.
+  6. **Trojitá ochrana:** kromě proudu také práškový a CO2 hasicí přístroj do 10 m od auta, na zemi nebo v ruce.
   7. Dál podle pohonu:
      * benzin: vypáčit kapotu, uhasit všechna ohniska,
      * LPG: chladit nádrž vodou, plyn nechat vyhořet (nehořící únik zavřít ventilem), vypáčit kapotu, uhasit zbytek auta,
@@ -91,34 +91,38 @@ Samostatná nebo řadová zděná garáž s hlavními výklopnými/dvoukřídlý
      * Hráč vybere přetlakový ventilátor z CAS, postaví jej před přiváděcí otvor (vrata) tak, aby kužel pokryl vstup, a spustí ho.
      * **Klíčové pravidlo `ML P.9`:** Nejprve musí být připraven zavodněný proud a **vytvořen odváděcí otvor** (otevřeno/vylomeno zadní okno nebo dveře). Spuštění PPV bez odváděcího otvoru nebo hašení zvenčí proti odváděcímu otvoru zatlačí kouř a plameny zpět na hasiče!
 
-* **Kroky zásahu (přehled vlevo, doporučené pořadí):** CAS aspoň 10 m od garáže a zajištěná, proud pod tlakem u vrat, okno vzadu jako odváděcí otvor, vrata otevřená mimo jejich osu, vstup s maskou IDP, záchrana osoby a její předání, hašení, odvětrání ventilátorem PPV (`ML P.8`, `ML P.14`, `ML O.7`, `ML P.10`).
+* **Kroky zásahu (přehled vlevo, doporučené pořadí):** CAS aspoň 10 m od garáže a zajištěná, průzkum zvenku od vrat i od zadního okna, proud pod tlakem u vrat, okno vzadu jako odváděcí otvor, vrata otevřená mimo jejich osu, vstup s maskou IDP, záchrana osoby a její předání, hašení, odvětrání ventilátorem PPV (`ML O.6`, `ML P.8`, `ML P.14`, `ML O.7`, `ML P.10`).
 
 ### Scénář C: Požár rodinného domu (`ML O.6`, `ML P.12`, `ML P.2`, `ML N.14`)
 Dvoupodlažní dům u silnice. V přízemí hoří kuchyň s unikajícím plynem a obývák, v patře dětský pokoj. V ložnici v patře leží osoba.
 
 * **Přednost:** nejdřív záchrana osob, pak zvířat a nakonec majetku (`ML O.7`). Hašení ve chvíli, kdy je v domě osoba a nikdo pro ni nejde, je chyba.
 * **Kroky zásahu (doporučené pořadí, chyby mají následky):**
-  1. **Obhlídka okolí:** obejít dům ze všech čtyř stran ještě před vstupem.
-  2. **Vypnutí energií:** hlavní vypínač na pravé straně domu, hlavní uzávěr plynu (HUP) na levé straně. Hašení vodou při zapnuté elektřině zraňuje, sražení plamene při otevřeném HUP vede k výbuchu nahromaděného plynu.
-  3. **Žebřík:** vzít ho ze střechy CAS a ustavit k oknu v patře mimo plameny z okna pod ním, kolega jistí patku. Žebřík s hasičem nelze odnést.
-  4. **Vstup:** připravit zavodněný proud, vypáčit dveře Halliganem, vstupovat s maskou IDP a nejméně ve dvou. Dveře jdou otevřít i bez zavodněného proudu, hra to ale zapíše jako chybu (`ML P.8`).
-  5. **Záchrana osoby** z ložnice v patře: odnést ji až na nosítka k přistavenému vozu záchranné služby.
-  6. **Hašení:** všechna čtyři ohniska v obou podlažích.
-* Navíc: odvětrání domu ventilátorem PPV.
+  1. **CAS** aspoň 10 m od domu, zajištěná klíny, brzdou a majáky (`ML O.5`).
+  2. **Obhlídka okolí:** obejít dům ze všech čtyř stran ještě před vstupem.
+  3. **Vypnutí energií:** hlavní vypínač na pravé straně domu, hlavní uzávěr plynu (HUP) na levé straně. Hašení vodou při zapnuté elektřině zraňuje, sražení plamene při otevřeném HUP vede k výbuchu nahromaděného plynu.
+  4. **Žebřík:** vzít ho ze střechy CAS a ustavit k oknu v patře mimo plameny z okna pod ním, kolega jistí patku. Žebřík s hasičem nelze odnést.
+  5. **Proud pod tlakem** připravený u vchodu ještě před otevřením dveří (`ML P.8`).
+  6. **Vstup:** vypáčit dveře Halliganem, vstupovat s maskou IDP a nejméně ve dvou. Dveře jdou otevřít i bez zavodněného proudu, hra to ale zapíše jako chybu (`ML P.8`).
+  7. **Záchrana osoby** z ložnice v patře: odnést ji až na nosítka k přistavenému vozu záchranné služby.
+  8. **Hašení:** všechna čtyři ohniska v obou podlažích.
+  9. **Odvětrání:** prorazit okno a vyfoukat kouř z obou podlaží ventilátorem PPV od vchodu (`ML P.10`, `ML P.12`).
 
 ### Scénář D: Únik nebezpečné látky (`ML L.1`) – rozpracovaný
 Nehoda valníku na vzdáleném konci silnice, ze kterého vypadl IBC kontejner a vytéká z něj látka. Hotové je zajištění místa, záchrana řidiče, ochrana okolí a předání.
 
-* **Kroky zásahu (lze plnit v libovolném pořadí):**
+* **Kroky zásahu (doporučené pořadí podle `ML L.1`, příprava je před vstupem do zóny):**
   1. **Ustavení CAS:** aspoň 100 m od místa úniku, na návětrné straně, zádí k úniku. Hodnotí se po zařazení P, při dalším přejetí znovu.
   2. **Uzavření silnice** v obou směrech: v každém aspoň 2 kužely nebo sloupky kdekoli před zónou.
   3. **Vytyčení zóny:** páska kolem dokola, aspoň 15 m od místa úniku.
-  4. **Řidič:** vynést mimo zónu a odnést až na nosítka k přistavenému vozu záchranné služby.
-  5. **Okolí:** varovat obyvatele domu, odpojit akumulátor vozidla, utěsnit kanálovou vpusť rychloucpávkou.
-  6. **Trojitá ochrana:** proud pod tlakem, práškový a CO2 přístroj připravené u hranice zóny, nejdál 23 m od úniku.
-  7. **Vítr:** po 4 minutách se stočí, směr ukazuje větrný rukáv u silnice.
-  8. **Dekontaminace:** z technické rolety vzít soupravu a postavit improvizované stanoviště na hranici zóny (15 až 23 m od úniku) na návětrné straně. Každý, kdo byl v zóně, se na něm opláchne.
-  9. **Předání:** po 6 minutách přijede předurčená jednotka a zastaví za první CAS. Místo převezme, až je vše ostatní splněné.
+  4. **Dekontaminace:** z technické rolety vzít soupravu a postavit improvizované stanoviště na hranici zóny (15 až 23 m od úniku) na návětrné straně. Musí stát dřív, než někdo vstoupí do zóny.
+  5. **Trojitá ochrana:** proud pod tlakem, práškový a CO2 přístroj připravené u hranice zóny, nejdál 23 m od úniku (`ML L.4`).
+  6. **Maska IDP:** do zóny se vstupuje jen s ní.
+  7. **Řidič:** vynést mimo zónu a odnést až na nosítka k přistavenému vozu záchranné služby.
+  8. **Okolí:** varovat obyvatele domu, odpojit akumulátor vozidla, utěsnit kanálovou vpusť rychloucpávkou.
+  9. **Vítr:** po 4 minutách se stočí, směr ukazuje větrný rukáv u silnice.
+  10. **Oplach:** každý, kdo byl v zóně, se na dekontaminačním stanovišti opláchne.
+  11. **Předání:** po 6 minutách přijede předurčená jednotka a zastaví za první CAS. Místo převezme, až je vše ostatní splněné.
 * **Zatím chybí:** účinky látky a měření, její rozpoznání a hlášení, následky chyb v zóně, jištění a hlídání vzduchu.
 
 ### Záchrana osob, padlí hasiči a Game Over

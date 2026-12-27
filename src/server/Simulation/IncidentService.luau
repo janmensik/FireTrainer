@@ -26,13 +26,14 @@ local NozzleServerService = require(script.Parent:WaitForChild("NozzleServerServ
 local IncidentService = {}
 
 local STEP = 0.25
-local STEPS = { "DistanceDone", "UpwindDone", "RearDone", "RoadDone", "ZoneDone", "RescueDone", "DriverDone", "AroundDone", "CoverDone", "WindDone", "DeconDone" }
+local STEPS = { "DistanceDone", "UpwindDone", "RearDone", "RoadDone", "ZoneDone", "CoverDone", "MaskDone", "RescueDone", "DriverDone", "AroundDone", "WindDone", "DeconDone" }
 local MESSAGES: { [string]: string } = {
 	DistanceDone = "CAS stojí v odstupu aspoň 100 m.",
 	UpwindDone = "CAS stojí na návětrné straně.",
 	RearDone = "CAS stojí zádí k místu úniku.",
 	RoadDone = "Silnice je uzavřená v obou směrech.",
 	ZoneDone = "Předběžná nebezpečná zóna 15 m je vytyčená páskou.",
+	MaskDone = "Hasič vstoupil do zóny s nasazenou maskou IDP.",
 	RescueDone = "Řidič je mimo nebezpečnou zónu.",
 	DriverDone = "Řidič je předaný zdravotnické záchranné službě.",
 	AroundDone = "Obyvatelé jsou varovaní, vpusť utěsněná a akumulátor odpojený.",
@@ -48,10 +49,11 @@ local MISSING: { [string]: string } = {
 	RearDone = "natočení CAS",
 	RoadDone = "uzavření silnice",
 	ZoneDone = "vytyčení zóny",
+	CoverDone = "trojitá ochrana (voda, práškový a CO2 přístroj)",
+	MaskDone = "vstup do zóny s maskou IDP",
 	RescueDone = "záchrana řidiče",
 	DriverDone = "předání řidiče",
 	AroundDone = "ochrana okolí",
-	CoverDone = "trojitá ochrana (voda, práškový a CO2 přístroj)",
 	WindDone = "kontrola větru",
 	DeconDone = "dekontaminační stanoviště a oplach hasičů ze zóny",
 }
@@ -243,6 +245,11 @@ local function stepDecon(model: Model, center: Vector3)
 		local root = player.Character and player.Character.PrimaryPart
 		if root and flatDistance(root.Position, center) < radius then
 			exposed[player] = true
+			-- Nejmenší přípustná ochrana v zóně je dýchací přístroj (BŘ ML L.1, L.4)
+			local air = player:GetAttribute("ScbaAirBar")
+			if model:GetAttribute("MaskDone") ~= true and player:GetAttribute("ScbaMaskOn") == true and typeof(air) == "number" and air > 0 then
+				setStep(model, "MaskDone", true)
+			end
 		end
 		-- Na padlého se nečeká, po obnovení nastoupí s čistou výstrojí
 		if player:GetAttribute("Down") == true then

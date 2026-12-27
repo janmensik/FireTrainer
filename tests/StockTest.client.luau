@@ -523,7 +523,7 @@ local function testExtinguishers()
 	load("Incident", "Standard")
 	local site = active.ScenarioIncident
 	local o, wind = ground(site.PrimaryPart.Position), active:GetAttribute("WindDirection")
-	check("krok je i u uniku latky", waitFor(3, function() return row("9. Trojitá ochrana, chybí: voda, prášek, CO2") ~= nil end))
+	check("krok je i u uniku latky", waitFor(3, function() return row("7. Trojitá ochrana, chybí: voda, prášek, CO2") ~= nil end))
 	for _, l in player.PlayerGui.ObjectiveGui:GetDescendants() do
 		if l:IsA("TextLabel") and l.Visible then check("text se vejde: " .. l.Text, l.TextBounds.X <= l.AbsoluteSize.X) end
 	end

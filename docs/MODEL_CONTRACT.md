@@ -92,7 +92,7 @@ Každý spuštěný scénář je zabalen do jednoho kontejneru `Workspace.Active
 * **Kompartment (`CompartmentZone`, neviditelný objemový `BasePart`):**
   * Tag `CompartmentZone`.
   * Atributy: `CeilingGasTemp` (`number`, °C), `SmokeDensity` (`number`, `0..1`), `BackdraftRisk` (`number`, `0..1`, počítá `GarageService`), `BackdraftHappened` (`boolean`), `IsVentilated` (`boolean`).
-* **Kroky zásahu (`ChecklistService`, atributy modelu, `boolean`):** `CasDone`, `WaterDone`, `VentDone`, `DoorDone`, `EntryDone`, `RescueDone`, `FiresDone`, `AirDone`, `AllDone`. Doplňují je `CasDistance` (m), `VictimOut` a `FiresLeft`.
+* **Kroky zásahu (`ChecklistService`, atributy modelu, `boolean`):** `CasDone`, `SurveyDone`, `WaterDone`, `VentDone`, `DoorDone`, `EntryDone`, `RescueDone`, `FiresDone`, `AirDone`, `AllDone`. Doplňují je `CasDistance` (m), `SurveyFront`, `SurveyBack`, `SurveySeen` (0 až 2), `VictimOut` a `FiresLeft`.
 * **Otvory (přiváděcí / odváděcí):**
   * `MainDoor` (garážová vrata): tag `GarageDoor`, atributy `IsOpen` (`boolean`), `SurfaceTemp` (`number`), `OpeningRole="Intake"`.
     * Vnější senzor `DoorApproachZone` před vraty kontroluje, zda hráč při otevírání stojí bezpečně **mimo osu vrat** (`ML P.14`).
@@ -105,7 +105,7 @@ Každý spuštěný scénář je zabalen do jednoho kontejneru `Workspace.Active
 ### 2.4 Rodinný dům (`ScenarioHouse`)
 Staví ho `HouseBuilder.luau`, pravidla řídí `HouseService.luau` a `LadderService.luau`. Místní osa +Z domu míří k silnici.
 
-* **Kroky zásahu (atributy modelu, `boolean`):** `SurveyDone`, `EnergyDone`, `LadderDone`, `EntryDone`, `RescueDone`, `FiresDone`, `AllDone`. Lze je plnit v libovolném pořadí, chybný postup má následky a upozornění. Doplňují je `SurveySeen` (0 až 4) a `FiresLeft`.
+* **Kroky zásahu (atributy modelu, `boolean`):** `CasDone`, `SurveyDone`, `EnergyDone`, `LadderDone`, `WaterDone`, `EntryDone`, `RescueDone`, `FiresDone`, `AirDone`, `AllDone`. `CasDone`, `WaterDone` a `AirDone` počítá `ChecklistService`, ostatní `HouseService`. Lze je plnit v libovolném pořadí, chybný postup má následky a upozornění. Doplňují je `SurveySeen` (0 až 4), `CasDistance` (m), `Smoke` (`0..1`, zakouřenější podlaží) a `FiresLeft`.
 * **Energie:** `PowerBox` a `GasBox` mají tag `HouseSafetyPoint` a atributy `PointKind` (`"Power"` | `"Gas"`), `Done`. Stav domu je v `PowerOn`, `GasOn` a `GasCloud` (`0..1`, nahromaděný plyn po sražení plamene při otevřeném HUP).
 * **Obhlídka:** čtyři body s tagem `SurveyPoint`, atributy `Side` (`"A"` až `"D"`) a `Seen`.
 * **Vchod:** `HouseDoor` s tagem `HouseDoor`, `IsOpen`, `OpeningRole="Intake"`, otevírá se Halliganem.
@@ -117,7 +117,7 @@ Staví ho `HouseBuilder.luau`, pravidla řídí `HouseService.luau` a `LadderSer
 ### 2.4a Únik nebezpečné látky (`ScenarioIncident`)
 Staví ho `IncidentBuilder.luau`, pravidla řídí `IncidentService.luau`, konstanty jsou v `Config.Incident`. `PrimaryPart` je neviditelný díl `AccidentPoint`, od kterého se měří odstup CAS i zóna.
 
-* **Kroky (atributy modelu, `boolean`):** `DistanceDone`, `UpwindDone`, `RearDone`, `RoadDone`, `ZoneDone`, `RescueDone`, `DriverDone`, `AroundDone`, `WindDone`, `DeconDone`, `AllDone`. Prvních pět platí jen po dobu, kdy stav trvá. Doplňují je `CasDistance` (m), `RoadClosed` (0 až 2), `ZonePercent` (0 až 100), `AroundCount` (0 až 3), `WindShifted`, `DeconBuilt`, `DeconLeft` (kolik hasičů čeká na oplach), `UnitComing` a `UnitHere`.
+* **Kroky (atributy modelu, `boolean`):** `DistanceDone`, `UpwindDone`, `RearDone`, `RoadDone`, `ZoneDone`, `CoverDone`, `MaskDone`, `RescueDone`, `DriverDone`, `AroundDone`, `WindDone`, `DeconDone`, `AllDone`. Prvních pět platí jen po dobu, kdy stav trvá. Doplňují je `CasDistance` (m), `RoadClosed` (0 až 2), `ZonePercent` (0 až 100), `AroundCount` (0 až 3), `WindShifted`, `DeconBuilt`, `DeconLeft` (kolik hasičů čeká na oplach), `UnitComing` a `UnitHere`.
 * **Zóna:** `DeployedTape` má atributy `From` a `To` (`Vector3`). Uzavření obvodu počítá `Cordon.luau`.
 * **Řidič:** `Victim` s atributy `DangerCenter` a `DangerRadius`. Za tímto poloměrem dostane `OutOfDanger`, předání viz 2.4b.
 * **Náklad:** jeden IBC kontejner stojí na valníku, druhý leží za ním a vytéká z něj látka (díly `Ibc…`, `Vytok`, `Louze`). Je to jen vzhled, bez měření a účinků.

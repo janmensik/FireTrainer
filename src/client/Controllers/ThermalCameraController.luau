@@ -162,9 +162,20 @@ local function openTic()
 	ratio.AspectRatio = 1.25
 	ratio.Parent = body
 	local limit = Instance.new("UISizeConstraint")
-	limit.MinSize = Vector2.new(300, 240)
-	limit.MaxSize = Vector2.new(475, 380)
 	limit.Parent = body
+	-- Přístroj se zmenší, aby nezakryl přehled kroků nad ním
+	local function fit()
+		local steps = playerGui:FindFirstChild("ObjectiveGui")
+		local panel = steps and steps:FindFirstChildOfClass("Frame")
+		local height = 380
+		if panel and panel.Visible then
+			local bottom = sg.AbsolutePosition.Y + sg.AbsoluteSize.Y - 14
+			height = math.clamp(bottom - 8 - (panel.AbsolutePosition.Y + panel.AbsoluteSize.Y), 150, 380)
+		end
+		limit.MinSize = Vector2.new(1.25, 1) * math.min(240, height)
+		limit.MaxSize = Vector2.new(1.25, 1) * height
+	end
+	fit()
 
 	local vp = Instance.new("ViewportFrame")
 	vp.Name = "Displej"
@@ -231,6 +242,7 @@ local function openTic()
 		end
 		local stepDt = accum
 		accum = 0.0
+		fit()
 
 		local rc = RaycastParams.new()
 		rc.FilterType = Enum.RaycastFilterType.Exclude

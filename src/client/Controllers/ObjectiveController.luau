@@ -1,5 +1,5 @@
 --!strict
--- Přehled kroků zásahu vlevo na obrazovce, každý scénář a každý pohon auta má vlastní (BŘ ML D.5, D.7, L.1, O.7, P.14).
+-- Přehled kroků zásahu vlevo na obrazovce, každý scénář a každý pohon auta má vlastní (BŘ ML D.5, D.7, L.1, L.4, O.6, O.7, P.8, P.12, P.14).
 -- Pořadí odpovídá doporučenému postupu, plnit je lze v libovolném pořadí. Splnění hodnotí HouseService, IncidentService a ChecklistService.
 
 local Workspace = game:GetService("Workspace")
@@ -11,7 +11,7 @@ local Theme = require(script.Parent.Parent:WaitForChild("UI"):WaitForChild("Them
 
 local ObjectiveController = {}
 
-local ROW = 24
+local ROW = 20
 
 type Step = { Attribute: string, Text: (Instance) -> string }
 
@@ -32,25 +32,34 @@ local function casText(model: Instance, what: string): string
 end
 
 local HOUSE_STEPS: { Step } = {
+	{ Attribute = "CasDone", Text = function(house)
+		return casText(house, "domu")
+	end },
 	{ Attribute = "SurveyDone", Text = function(house)
-		return string.format("1. Obhlídka domu: %d ze 4 stran", num(house, "SurveySeen"))
+		return string.format("2. Obhlídka domu: %d ze 4 stran", num(house, "SurveySeen"))
 	end },
 	{ Attribute = "EnergyDone", Text = function(house)
 		local power = if house:GetAttribute("PowerOn") == true then "zapnutá" else "vypnutá"
 		local gas = if house:GetAttribute("GasOn") == true then "otevřený" else "zavřený"
-		return string.format("2. Elektřina %s, plyn %s", power, gas)
+		return string.format("3. Elektřina %s, plyn %s", power, gas)
 	end },
 	{ Attribute = "LadderDone", Text = function()
-		return "3. Žebříkem k oknu v patře"
+		return "4. Žebříkem k oknu v patře"
+	end },
+	{ Attribute = "WaterDone", Text = function()
+		return "5. Proud pod tlakem připravený u dveří"
 	end },
 	{ Attribute = "EntryDone", Text = function()
-		return "4. Vstup do domu s maskou IDP"
+		return "6. Vstup do domu s maskou IDP"
 	end },
 	{ Attribute = "RescueDone", Text = function(house)
-		return if house:GetAttribute("VictimOut") == true then "5. Záchrana: předat osobu záchrance" else "5. Záchrana osoby z patra"
+		return if house:GetAttribute("VictimOut") == true then "7. Záchrana: předat osobu záchrance" else "7. Záchrana osoby z patra"
 	end },
 	{ Attribute = "FiresDone", Text = function(house)
-		return string.format("6. Hašení: zbývá ohnisek %d", num(house, "FiresLeft"))
+		return string.format("8. Hašení: zbývá ohnisek %d", num(house, "FiresLeft"))
+	end },
+	{ Attribute = "AirDone", Text = function(house)
+		return string.format("9. Odvětrání ventilátorem: kouř %d %%", math.round(num(house, "Smoke") * 100))
 	end },
 }
 
@@ -81,29 +90,32 @@ local INCIDENT_STEPS: { Step } = {
 	{ Attribute = "ZoneDone", Text = function(site)
 		return string.format("5. Zóna 15 m vytyčená páskou: %d %%", num(site, "ZonePercent"))
 	end },
-	{ Attribute = "RescueDone", Text = function()
-		return "6. Řidič vynesený mimo zónu"
-	end },
-	{ Attribute = "DriverDone", Text = function()
-		return "7. Řidič předaný záchrance"
-	end },
-	{ Attribute = "AroundDone", Text = function(site)
-		return string.format("8. Dům, vpusť, akumulátor: %d ze 3", num(site, "AroundCount"))
+	{ Attribute = "DeconBuilt", Text = function()
+		return "6. Dekontaminace připravená předem"
 	end },
 	{ Attribute = "CoverDone", Text = function(site)
-		return "9. " .. coverText(site)
+		return "7. " .. coverText(site)
+	end },
+	{ Attribute = "MaskDone", Text = function()
+		return "8. Do zóny jen s maskou IDP"
+	end },
+	{ Attribute = "RescueDone", Text = function()
+		return "9. Řidič vynesený mimo zónu"
+	end },
+	{ Attribute = "DriverDone", Text = function()
+		return "10. Řidič předaný záchrance"
+	end },
+	{ Attribute = "AroundDone", Text = function(site)
+		return string.format("11. Dům, vpusť, akumulátor: %d ze 3", num(site, "AroundCount"))
 	end },
 	{ Attribute = "WindDone", Text = function()
-		return "10. Změna větru zkontrolovaná"
+		return "12. Změna větru zkontrolovaná"
 	end },
 	{ Attribute = "DeconDone", Text = function(site)
-		if site:GetAttribute("DeconBuilt") ~= true then
-			return "11. Dekontaminace na hranici zóny"
-		end
-		return string.format("11. Dekontaminace: zbývá opláchnout %d", num(site, "DeconLeft"))
+		return string.format("13. Oplach po odchodu ze zóny: zbývá %d", num(site, "DeconLeft"))
 	end },
 	{ Attribute = "AllDone", Text = function(site)
-		return if site:GetAttribute("UnitHere") == true then "12. Předat místo předurčené jednotce" else "12. Předání: jednotka je na cestě"
+		return if site:GetAttribute("UnitHere") == true then "14. Předat místo předurčené jednotce" else "14. Předání: jednotka je na cestě"
 	end },
 }
 
@@ -117,17 +129,17 @@ local function carSteps(rest: { Step }): { Step }
 			local needed = num(car, "RoadNeeded")
 			return string.format("2. Silnice uzavřená kužely: %d %s %d", num(car, "RoadClosed"), if needed == 1 then "z" else "ze", needed)
 		end },
+		{ Attribute = "MaskDone", Text = function()
+			return "3. K autu s nasazenou maskou IDP"
+		end },
 		{ Attribute = "SurveyDone", Text = function(car)
-			return string.format("3. Průzkum, druh pohonu: %d ze 2 boků", num(car, "SurveySeen"))
+			return string.format("4. Průzkum, druh pohonu: %d ze 2 boků", num(car, "SurveySeen"))
 		end },
 		{ Attribute = "WaterDone", Text = function()
-			return "4. Proud pod tlakem připravený u auta"
+			return "5. Proud pod tlakem připravený u auta"
 		end },
 		{ Attribute = "CoverDone", Text = function(car)
-			return "5. " .. coverText(car)
-		end },
-		{ Attribute = "MaskDone", Text = function()
-			return "6. K autu s nasazenou maskou IDP"
+			return "6. " .. coverText(car)
 		end },
 	}
 	for _, step in ipairs(rest) do
@@ -196,27 +208,30 @@ local GARAGE_STEPS: { Step } = {
 	{ Attribute = "CasDone", Text = function(garage)
 		return casText(garage, "garáže")
 	end },
+	{ Attribute = "SurveyDone", Text = function(garage)
+		return string.format("2. Průzkum od vrat a zezadu: %d ze 2", num(garage, "SurveySeen"))
+	end },
 	{ Attribute = "WaterDone", Text = function()
-		return "2. Proud pod tlakem připravený u vrat"
+		return "3. Proud pod tlakem připravený u vrat"
 	end },
 	{ Attribute = "VentDone", Text = function()
-		return "3. Odvod kouře: prorazit okno vzadu"
+		return "4. Odvod kouře: prorazit okno vzadu"
 	end },
 	{ Attribute = "DoorDone", Text = function()
-		return "4. Otevřít vrata, stát mimo jejich osu"
+		return "5. Otevřít vrata, stát mimo jejich osu"
 	end },
 	{ Attribute = "EntryDone", Text = function()
-		return "5. Vstup do garáže s maskou IDP"
+		return "6. Vstup do garáže s maskou IDP"
 	end },
 	{ Attribute = "RescueDone", Text = function(garage)
-		return if garage:GetAttribute("VictimOut") == true then "6. Záchrana: předat osobu záchrance" else "6. Záchrana osoby z garáže"
+		return if garage:GetAttribute("VictimOut") == true then "7. Záchrana: předat osobu záchrance" else "7. Záchrana osoby z garáže"
 	end },
 	{ Attribute = "FiresDone", Text = function(garage)
-		return string.format("7. Hašení: zbývá ohnisek %d", num(garage, "FiresLeft"))
+		return string.format("8. Hašení: zbývá ohnisek %d", num(garage, "FiresLeft"))
 	end },
 	{ Attribute = "AirDone", Text = function(garage)
 		local zone = garage:FindFirstChild("CompartmentZone")
-		return string.format("8. Odvětrání ventilátorem: kouř %d %%", if zone then math.round(num(zone, "SmokeDensity") * 100) else 0)
+		return string.format("9. Odvětrání ventilátorem: kouř %d %%", if zone then math.round(num(zone, "SmokeDensity") * 100) else 0)
 	end },
 }
 

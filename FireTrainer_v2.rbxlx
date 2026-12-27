@@ -7130,7 +7130,7 @@ return CasualtyService
             <string name="Source"><![CDATA[--!strict
 -- Kroky zásahu u hořícího auta (benzin, LPG, elektromobil) a garáže podle BŘ ML D.5, D.7, P.8, P.9, P.14, O.5, O.6, N.10.
 -- Stav jen čte z ostatních služeb a ukládá do atributů modelu scénáře, zobrazuje ho ObjectiveController.
--- Rodinný dům a únik látky mají vlastní kroky v HouseService a IncidentService.
+-- U rodinného domu hodnotí jen CAS, připravený proud a odvětrání, zbytek je v HouseService. Únik látky má IncidentService.
 
 local Workspace = game:GetService("Workspace")
 local Players = game:GetService("Players")
@@ -7155,12 +7155,13 @@ local STEP = 0.25
 local SURVEY_NEAR, SURVEY_FAR = 3.0, 20.0 -- studs od osy auta, odkud je bok auta vidět
 local SURVEY_ALONG = 10.0 -- studs před a za středem auta
 local CAR_DIST = 16.0 -- studs od středu auta, kde už hasič musí mít masku
-local CLEAR_SMOKE = 0.1 -- zbytkové zakouření odvětrané garáže
+local GARAGE_SIDE = 14.0 -- studs do strany od osy garáže, odkud je vidět na vrata nebo na zadní okno
+local CLEAR_SMOKE = 0.1 -- zbytkové zakouření odvětraného objektu
 
 local MESSAGES: { [string]: string } = {
 	CasDone = "CAS stojí v bezpečném odstupu a je zajištěná.",
 	RoadDone = "Silnice u místa zásahu je uzavřená.",
-	SurveyDone = "Průzkum auta z obou boků je hotový.",
+	SurveyDone = "Průzkum z obou stran je hotový.",
 	WaterDone = "Útočný proud je připravený a pod tlakem.",
 	CoverDone = "Trojitá ochrana je připravená: voda, práškový a CO2 hasicí přístroj.",
 	MaskDone = "Hasič zasahuje u auta s nasazenou maskou IDP.",
@@ -7170,21 +7171,21 @@ local MESSAGES: { [string]: string } = {
 	ChargerDone = "Elektromobil je odpojený od nabíjecí stanice.",
 	HvDone = "Vysokonapěťová část elektromobilu je odpojená.",
 	FiresDone = "Ohniska jsou uhašená.",
-	BatteryDone = "Baterie je ochlazená a její teplota se nezvyšuje.",
+	BatteryDone = "Baterie je ochlazená a její teplota se nezvyšuje. Ve skutečnosti se sleduje nejméně 45 minut.",
 	VentDone = "Odváděcí otvor pro kouř je vytvořený.",
 	DoorDone = "Garážová vrata jsou otevřená.",
 	EntryDone = "Hasič vstoupil do garáže v dýchací technice.",
 	RescueDone = "Osobu z garáže převzala záchranná služba.",
-	AirDone = "Garáž je odvětraná.",
+	AirDone = "Objekt je odvětraný.",
 	AllDone = "Zásah splněn. Místo zásahu předejte.",
 }
 
 local CAR_STEPS: { [string]: { string } } = {
-	ICE = { "CasDone", "RoadDone", "SurveyDone", "WaterDone", "CoverDone", "MaskDone", "HoodDone", "FiresDone" },
-	LPG = { "CasDone", "RoadDone", "SurveyDone", "WaterDone", "CoverDone", "MaskDone", "TankDone", "GasDone", "HoodDone", "FiresDone" },
-	EV = { "CasDone", "RoadDone", "SurveyDone", "WaterDone", "CoverDone", "MaskDone", "ChargerDone", "HvDone", "FiresDone", "BatteryDone" },
+	ICE = { "CasDone", "RoadDone", "MaskDone", "SurveyDone", "WaterDone", "CoverDone", "HoodDone", "FiresDone" },
+	LPG = { "CasDone", "RoadDone", "MaskDone", "SurveyDone", "WaterDone", "CoverDone", "TankDone", "GasDone", "HoodDone", "FiresDone" },
+	EV = { "CasDone", "RoadDone", "MaskDone", "SurveyDone", "WaterDone", "CoverDone", "ChargerDone", "HvDone", "FiresDone", "BatteryDone" },
 }
-local GARAGE_STEPS = { "CasDone", "WaterDone", "VentDone", "DoorDone", "EntryDone", "RescueDone", "FiresDone", "AirDone" }
+local GARAGE_STEPS = { "CasDone", "SurveyDone", "WaterDone", "VentDone", "DoorDone", "EntryDone", "RescueDone", "FiresDone", "AirDone" }
 
 local SURVEY_TEXT: { [string]: { Left: string, Right: string } } = {
 	ICE = {
@@ -7200,6 +7201,13 @@ local SURVEY_TEXT: { [string]: { Left: string, Right: string } } = {
 		Right = "Průzkum zprava: auto stojí u nabíjecí stanice. Před hašením ji vypněte a odpojte kabel.",
 	},
 }
+local GARAGE_SURVEY = {
+	Front = "Průzkum zepředu: vrata jsou horká, uvnitř hoří. V garáži má být osoba, v kouři ji hledejte termokamerou.",
+	Back = "Průzkum zezadu: v zadní stěně je okno, po proražení jím odejde kouř.",
+}
+local DONE_TEXT = "Všechny úkoly jsou hotové. Místo zásahu předejte. Průběh najdete v deníku (Tab)."
+-- Opatření při předání elektromobilu (BŘ ML D.7)
+local EV_DONE_TEXT = "Všechny úkoly jsou hotové. Při předání nařiďte odstavit auto na 48 hodin aspoň 15 m od budov, s nepřetržitým dohledem stačí 5 m."
 
 local logged: { [string]: boolean } = {}
 local current: Model? = nil
@@ -7284,29 +7292,54 @@ local function stepRoad(car: Model)
 	setStep(car, "RoadDone", closed >= needed)
 end
 
+-- Vyjmenované strany, které už někdo obhlédl (atributy Survey…)
+local function finishSurvey(model: Model, sides: { string })
+	local seen = 0
+	for _, side in ipairs(sides) do
+		if model:GetAttribute("Survey" .. side) == true then
+			seen += 1
+		end
+	end
+	model:SetAttribute("SurveySeen", seen)
+	setStep(model, "SurveyDone", seen == #sides)
+end
+
+local function reportSurvey(model: Model, side: string, player: Player, text: string)
+	model:SetAttribute("Survey" .. side, true)
+	InstructorService.LogEvent(text)
+	InstructorService.Notify(player, "Průzkum", text)
+end
+
 -- Druh pohonu a stav auta se zjišťuje z boku, ne zepředu nebo zezadu (BŘ ML D.5, D.7)
 local function stepSurvey(car: Model, body: BasePart, drive: string, people: { Crew })
 	for _, side in ipairs({ "Left", "Right" }) do
-		local flag = "Survey" .. side
-		if car:GetAttribute(flag) == true then
+		if car:GetAttribute("Survey" .. side) == true then
 			continue
 		end
 		for _, who in ipairs(people) do
 			local rel = body.CFrame:PointToObjectSpace(who.Root.Position)
 			local out = if side == "Left" then -rel.X else rel.X
 			if out > SURVEY_NEAR and out < SURVEY_FAR and math.abs(rel.Z) < SURVEY_ALONG then
-				car:SetAttribute(flag, true)
 				local texts = SURVEY_TEXT[drive]
-				local text = if side == "Left" then texts.Left else texts.Right
-				InstructorService.LogEvent(text)
-				InstructorService.Notify(who.Player, "Průzkum", text)
+				reportSurvey(car, side, who.Player, if side == "Left" then texts.Left else texts.Right)
 				break
 			end
 		end
 	end
-	local seen = (if car:GetAttribute("SurveyLeft") == true then 1 else 0) + (if car:GetAttribute("SurveyRight") == true then 1 else 0)
-	car:SetAttribute("SurveySeen", seen)
-	setStep(car, "SurveyDone", seen == 2)
+	finishSurvey(car, { "Left", "Right" })
+end
+
+-- Garáž se obhlédne zvenku od vrat i od zadního okna, ještě než se cokoli otevře (BŘ ML P.14, O.6)
+local function stepGarageSurvey(garage: Model, floor: BasePart, people: { Crew })
+	for _, who in ipairs(people) do
+		local rel = floor.CFrame:PointToObjectSpace(who.Root.Position)
+		local out = math.abs(rel.Z) - floor.Size.Z / 2
+		local side = if rel.Z > 0 then "Front" else "Back"
+		if out > 0 and out < SURVEY_FAR and math.abs(rel.X) < GARAGE_SIDE and garage:GetAttribute("Survey" .. side) ~= true then
+			reportSurvey(garage, side, who.Player, if side == "Front" then GARAGE_SURVEY.Front else GARAGE_SURVEY.Back)
+		end
+	end
+	finishSurvey(garage, { "Front", "Back" })
 end
 
 local function stepLpg(car: Model)
@@ -7347,6 +7380,20 @@ local function stepCar(car: Model, body: BasePart, drive: string, people: { Crew
 	end
 end
 
+-- Společné kroky domu, ostatní hodnotí HouseService a podle všech dohromady zásah ukončí
+local function stepHouse(house: Model)
+	local door = house:FindFirstChild("HouseDoor")
+	if door and door:IsA("BasePart") then
+		latch(house, "WaterDone", NozzleServerService.IsChargedLineNear(door.Position))
+	end
+	local smoke = 0.0
+	for _, name in ipairs({ "ZoneGround", "ZoneUpper" }) do
+		smoke = math.max(smoke, num(house:FindFirstChild(name), "SmokeDensity"))
+	end
+	house:SetAttribute("Smoke", smoke)
+	setStep(house, "AirDone", house:GetAttribute("FiresDone") == true and smoke <= CLEAR_SMOKE)
+end
+
 local function stepGarage(garage: Model, people: { Crew })
 	local door, window = garage:FindFirstChild("MainDoor"), garage:FindFirstChild("BackWindow")
 	local zone, victim = garage:FindFirstChild("CompartmentZone"), garage:FindFirstChild("Victim")
@@ -7370,7 +7417,7 @@ local function stepGarage(garage: Model, people: { Crew })
 	end
 end
 
-local function finish(model: Model, steps: { string })
+local function finish(model: Model, steps: { string }, text: string)
 	for _, step in ipairs(steps) do
 		if model:GetAttribute(step) ~= true then
 			return
@@ -7378,13 +7425,13 @@ local function finish(model: Model, steps: { string })
 	end
 	setStep(model, "AllDone", true)
 	for _, p in ipairs(Players:GetPlayers()) do
-		InstructorService.Notify(p, "Zásah splněn", "Všechny úkoly jsou hotové. Místo zásahu předejte. Průběh najdete v deníku (Tab).")
+		InstructorService.Notify(p, "Zásah splněn", text)
 	end
 end
 
 local function step()
 	local active = Workspace:FindFirstChild("ActiveScenario")
-	local model = active and (active:FindFirstChild("ScenarioCar") or active:FindFirstChild("ScenarioGarage"))
+	local model = active and (active:FindFirstChild("ScenarioCar") or active:FindFirstChild("ScenarioGarage") or active:FindFirstChild("ScenarioHouse"))
 	if not model or not model:IsA("Model") then
 		return
 	end
@@ -7396,23 +7443,29 @@ local function step()
 	if model:GetAttribute("AllDone") == true then
 		return
 	end
-	local isCar = model.Name == "ScenarioCar"
-	local base: Instance? = if isCar then model.PrimaryPart else model:FindFirstChild("GarageFloor")
+	local isCar, isHouse = model.Name == "ScenarioCar", model.Name == "ScenarioHouse"
+	-- U domu se odstup CAS měří od průčelí
+	local base: Instance? = if isCar then model.PrimaryPart else model:FindFirstChild(if isHouse then "FireFront" else "GarageFloor")
 	if not base or not base:IsA("BasePart") then
 		return
 	end
-	local people = living()
 	stepCas(model, base.Position)
+	if isHouse then
+		stepHouse(model)
+		return
+	end
+	local people = living()
 	local left = countFires(model)
 	model:SetAttribute("FiresLeft", left)
 	setStep(model, "FiresDone", left == 0)
 	if isCar then
 		local drive = (model:GetAttribute("DriveType") or "ICE") :: string
 		stepCar(model, base, drive, people)
-		finish(model, CAR_STEPS[drive])
+		finish(model, CAR_STEPS[drive], if drive == "EV" then EV_DONE_TEXT else DONE_TEXT)
 	else
+		stepGarageSurvey(model, base, people)
 		stepGarage(model, people)
-		finish(model, GARAGE_STEPS)
+		finish(model, GARAGE_STEPS, DONE_TEXT)
 	end
 end
 
@@ -10910,6 +10963,7 @@ return HoseService
             <string name="Source"><![CDATA[--!strict
 -- Požár rodinného domu: obhlídka, elektřina a plyn, vstup, žebřík a plnění kroků zásahu
 -- (BŘ ML O.6, P.2, P.12, N.14). Stav kroků je v atributech modelu ScenarioHouse, čte je ObjectiveController.
+-- CasDone, WaterDone a AirDone hodnotí společně s garáží ChecklistService.
 
 local Workspace = game:GetService("Workspace")
 local Players = game:GetService("Players")
@@ -11197,14 +11251,14 @@ local function stepFires(house: Model)
 		complete(house, "EnergyDone", "Elektřina i plyn jsou vypnuté.")
 	end
 	if house:GetAttribute("AllDone") ~= true then
-		for _, step in ipairs({ "SurveyDone", "EnergyDone", "LadderDone", "EntryDone", "RescueDone", "FiresDone" }) do
+		for _, step in ipairs({ "CasDone", "SurveyDone", "EnergyDone", "LadderDone", "WaterDone", "EntryDone", "RescueDone", "FiresDone", "AirDone" }) do
 			if house:GetAttribute(step) ~= true then
 				return
 			end
 		end
-		complete(house, "AllDone", "Zásah splněn. Dům odvětrejte a místo zásahu předejte.")
+		complete(house, "AllDone", "Zásah splněn. Místo zásahu předejte.")
 		for _, p in ipairs(Players:GetPlayers()) do
-			InstructorService.Notify(p, "Zásah splněn", "Všechny úkoly jsou hotové. Zbývá dům odvětrat a předat. Průběh najdete v deníku (Tab).")
+			InstructorService.Notify(p, "Zásah splněn", "Všechny úkoly jsou hotové. Místo zásahu předejte. Průběh najdete v deníku (Tab).")
 		end
 	end
 end
@@ -11281,13 +11335,14 @@ local NozzleServerService = require(script.Parent:WaitForChild("NozzleServerServ
 local IncidentService = {}
 
 local STEP = 0.25
-local STEPS = { "DistanceDone", "UpwindDone", "RearDone", "RoadDone", "ZoneDone", "RescueDone", "DriverDone", "AroundDone", "CoverDone", "WindDone", "DeconDone" }
+local STEPS = { "DistanceDone", "UpwindDone", "RearDone", "RoadDone", "ZoneDone", "CoverDone", "MaskDone", "RescueDone", "DriverDone", "AroundDone", "WindDone", "DeconDone" }
 local MESSAGES: { [string]: string } = {
 	DistanceDone = "CAS stojí v odstupu aspoň 100 m.",
 	UpwindDone = "CAS stojí na návětrné straně.",
 	RearDone = "CAS stojí zádí k místu úniku.",
 	RoadDone = "Silnice je uzavřená v obou směrech.",
 	ZoneDone = "Předběžná nebezpečná zóna 15 m je vytyčená páskou.",
+	MaskDone = "Hasič vstoupil do zóny s nasazenou maskou IDP.",
 	RescueDone = "Řidič je mimo nebezpečnou zónu.",
 	DriverDone = "Řidič je předaný zdravotnické záchranné službě.",
 	AroundDone = "Obyvatelé jsou varovaní, vpusť utěsněná a akumulátor odpojený.",
@@ -11303,10 +11358,11 @@ local MISSING: { [string]: string } = {
 	RearDone = "natočení CAS",
 	RoadDone = "uzavření silnice",
 	ZoneDone = "vytyčení zóny",
+	CoverDone = "trojitá ochrana (voda, práškový a CO2 přístroj)",
+	MaskDone = "vstup do zóny s maskou IDP",
 	RescueDone = "záchrana řidiče",
 	DriverDone = "předání řidiče",
 	AroundDone = "ochrana okolí",
-	CoverDone = "trojitá ochrana (voda, práškový a CO2 přístroj)",
 	WindDone = "kontrola větru",
 	DeconDone = "dekontaminační stanoviště a oplach hasičů ze zóny",
 }
@@ -11498,6 +11554,11 @@ local function stepDecon(model: Model, center: Vector3)
 		local root = player.Character and player.Character.PrimaryPart
 		if root and flatDistance(root.Position, center) < radius then
 			exposed[player] = true
+			-- Nejmenší přípustná ochrana v zóně je dýchací přístroj (BŘ ML L.1, L.4)
+			local air = player:GetAttribute("ScbaAirBar")
+			if model:GetAttribute("MaskDone") ~= true and player:GetAttribute("ScbaMaskOn") == true and typeof(air) == "number" and air > 0 then
+				setStep(model, "MaskDone", true)
+			end
 		end
 		-- Na padlého se nečeká, po obnovení nastoupí s čistou výstrojí
 		if player:GetAttribute("Down") == true then
@@ -18708,7 +18769,7 @@ return NozzleController
             <Properties>
               <string name="Name">ObjectiveController</string>
               <string name="Source"><![CDATA[--!strict
--- Přehled kroků zásahu vlevo na obrazovce, každý scénář a každý pohon auta má vlastní (BŘ ML D.5, D.7, L.1, O.7, P.14).
+-- Přehled kroků zásahu vlevo na obrazovce, každý scénář a každý pohon auta má vlastní (BŘ ML D.5, D.7, L.1, L.4, O.6, O.7, P.8, P.12, P.14).
 -- Pořadí odpovídá doporučenému postupu, plnit je lze v libovolném pořadí. Splnění hodnotí HouseService, IncidentService a ChecklistService.
 
 local Workspace = game:GetService("Workspace")
@@ -18720,7 +18781,7 @@ local Theme = require(script.Parent.Parent:WaitForChild("UI"):WaitForChild("Them
 
 local ObjectiveController = {}
 
-local ROW = 24
+local ROW = 20
 
 type Step = { Attribute: string, Text: (Instance) -> string }
 
@@ -18741,25 +18802,34 @@ local function casText(model: Instance, what: string): string
 end
 
 local HOUSE_STEPS: { Step } = {
+	{ Attribute = "CasDone", Text = function(house)
+		return casText(house, "domu")
+	end },
 	{ Attribute = "SurveyDone", Text = function(house)
-		return string.format("1. Obhlídka domu: %d ze 4 stran", num(house, "SurveySeen"))
+		return string.format("2. Obhlídka domu: %d ze 4 stran", num(house, "SurveySeen"))
 	end },
 	{ Attribute = "EnergyDone", Text = function(house)
 		local power = if house:GetAttribute("PowerOn") == true then "zapnutá" else "vypnutá"
 		local gas = if house:GetAttribute("GasOn") == true then "otevřený" else "zavřený"
-		return string.format("2. Elektřina %s, plyn %s", power, gas)
+		return string.format("3. Elektřina %s, plyn %s", power, gas)
 	end },
 	{ Attribute = "LadderDone", Text = function()
-		return "3. Žebříkem k oknu v patře"
+		return "4. Žebříkem k oknu v patře"
+	end },
+	{ Attribute = "WaterDone", Text = function()
+		return "5. Proud pod tlakem připravený u dveří"
 	end },
 	{ Attribute = "EntryDone", Text = function()
-		return "4. Vstup do domu s maskou IDP"
+		return "6. Vstup do domu s maskou IDP"
 	end },
 	{ Attribute = "RescueDone", Text = function(house)
-		return if house:GetAttribute("VictimOut") == true then "5. Záchrana: předat osobu záchrance" else "5. Záchrana osoby z patra"
+		return if house:GetAttribute("VictimOut") == true then "7. Záchrana: předat osobu záchrance" else "7. Záchrana osoby z patra"
 	end },
 	{ Attribute = "FiresDone", Text = function(house)
-		return string.format("6. Hašení: zbývá ohnisek %d", num(house, "FiresLeft"))
+		return string.format("8. Hašení: zbývá ohnisek %d", num(house, "FiresLeft"))
+	end },
+	{ Attribute = "AirDone", Text = function(house)
+		return string.format("9. Odvětrání ventilátorem: kouř %d %%", math.round(num(house, "Smoke") * 100))
 	end },
 }
 
@@ -18790,29 +18860,32 @@ local INCIDENT_STEPS: { Step } = {
 	{ Attribute = "ZoneDone", Text = function(site)
 		return string.format("5. Zóna 15 m vytyčená páskou: %d %%", num(site, "ZonePercent"))
 	end },
-	{ Attribute = "RescueDone", Text = function()
-		return "6. Řidič vynesený mimo zónu"
-	end },
-	{ Attribute = "DriverDone", Text = function()
-		return "7. Řidič předaný záchrance"
-	end },
-	{ Attribute = "AroundDone", Text = function(site)
-		return string.format("8. Dům, vpusť, akumulátor: %d ze 3", num(site, "AroundCount"))
+	{ Attribute = "DeconBuilt", Text = function()
+		return "6. Dekontaminace připravená předem"
 	end },
 	{ Attribute = "CoverDone", Text = function(site)
-		return "9. " .. coverText(site)
+		return "7. " .. coverText(site)
+	end },
+	{ Attribute = "MaskDone", Text = function()
+		return "8. Do zóny jen s maskou IDP"
+	end },
+	{ Attribute = "RescueDone", Text = function()
+		return "9. Řidič vynesený mimo zónu"
+	end },
+	{ Attribute = "DriverDone", Text = function()
+		return "10. Řidič předaný záchrance"
+	end },
+	{ Attribute = "AroundDone", Text = function(site)
+		return string.format("11. Dům, vpusť, akumulátor: %d ze 3", num(site, "AroundCount"))
 	end },
 	{ Attribute = "WindDone", Text = function()
-		return "10. Změna větru zkontrolovaná"
+		return "12. Změna větru zkontrolovaná"
 	end },
 	{ Attribute = "DeconDone", Text = function(site)
-		if site:GetAttribute("DeconBuilt") ~= true then
-			return "11. Dekontaminace na hranici zóny"
-		end
-		return string.format("11. Dekontaminace: zbývá opláchnout %d", num(site, "DeconLeft"))
+		return string.format("13. Oplach po odchodu ze zóny: zbývá %d", num(site, "DeconLeft"))
 	end },
 	{ Attribute = "AllDone", Text = function(site)
-		return if site:GetAttribute("UnitHere") == true then "12. Předat místo předurčené jednotce" else "12. Předání: jednotka je na cestě"
+		return if site:GetAttribute("UnitHere") == true then "14. Předat místo předurčené jednotce" else "14. Předání: jednotka je na cestě"
 	end },
 }
 
@@ -18826,17 +18899,17 @@ local function carSteps(rest: { Step }): { Step }
 			local needed = num(car, "RoadNeeded")
 			return string.format("2. Silnice uzavřená kužely: %d %s %d", num(car, "RoadClosed"), if needed == 1 then "z" else "ze", needed)
 		end },
+		{ Attribute = "MaskDone", Text = function()
+			return "3. K autu s nasazenou maskou IDP"
+		end },
 		{ Attribute = "SurveyDone", Text = function(car)
-			return string.format("3. Průzkum, druh pohonu: %d ze 2 boků", num(car, "SurveySeen"))
+			return string.format("4. Průzkum, druh pohonu: %d ze 2 boků", num(car, "SurveySeen"))
 		end },
 		{ Attribute = "WaterDone", Text = function()
-			return "4. Proud pod tlakem připravený u auta"
+			return "5. Proud pod tlakem připravený u auta"
 		end },
 		{ Attribute = "CoverDone", Text = function(car)
-			return "5. " .. coverText(car)
-		end },
-		{ Attribute = "MaskDone", Text = function()
-			return "6. K autu s nasazenou maskou IDP"
+			return "6. " .. coverText(car)
 		end },
 	}
 	for _, step in ipairs(rest) do
@@ -18905,27 +18978,30 @@ local GARAGE_STEPS: { Step } = {
 	{ Attribute = "CasDone", Text = function(garage)
 		return casText(garage, "garáže")
 	end },
+	{ Attribute = "SurveyDone", Text = function(garage)
+		return string.format("2. Průzkum od vrat a zezadu: %d ze 2", num(garage, "SurveySeen"))
+	end },
 	{ Attribute = "WaterDone", Text = function()
-		return "2. Proud pod tlakem připravený u vrat"
+		return "3. Proud pod tlakem připravený u vrat"
 	end },
 	{ Attribute = "VentDone", Text = function()
-		return "3. Odvod kouře: prorazit okno vzadu"
+		return "4. Odvod kouře: prorazit okno vzadu"
 	end },
 	{ Attribute = "DoorDone", Text = function()
-		return "4. Otevřít vrata, stát mimo jejich osu"
+		return "5. Otevřít vrata, stát mimo jejich osu"
 	end },
 	{ Attribute = "EntryDone", Text = function()
-		return "5. Vstup do garáže s maskou IDP"
+		return "6. Vstup do garáže s maskou IDP"
 	end },
 	{ Attribute = "RescueDone", Text = function(garage)
-		return if garage:GetAttribute("VictimOut") == true then "6. Záchrana: předat osobu záchrance" else "6. Záchrana osoby z garáže"
+		return if garage:GetAttribute("VictimOut") == true then "7. Záchrana: předat osobu záchrance" else "7. Záchrana osoby z garáže"
 	end },
 	{ Attribute = "FiresDone", Text = function(garage)
-		return string.format("7. Hašení: zbývá ohnisek %d", num(garage, "FiresLeft"))
+		return string.format("8. Hašení: zbývá ohnisek %d", num(garage, "FiresLeft"))
 	end },
 	{ Attribute = "AirDone", Text = function(garage)
 		local zone = garage:FindFirstChild("CompartmentZone")
-		return string.format("8. Odvětrání ventilátorem: kouř %d %%", if zone then math.round(num(zone, "SmokeDensity") * 100) else 0)
+		return string.format("9. Odvětrání ventilátorem: kouř %d %%", if zone then math.round(num(zone, "SmokeDensity") * 100) else 0)
 	end },
 }
 
@@ -20862,9 +20938,20 @@ local function openTic()
 	ratio.AspectRatio = 1.25
 	ratio.Parent = body
 	local limit = Instance.new("UISizeConstraint")
-	limit.MinSize = Vector2.new(300, 240)
-	limit.MaxSize = Vector2.new(475, 380)
 	limit.Parent = body
+	-- Přístroj se zmenší, aby nezakryl přehled kroků nad ním
+	local function fit()
+		local steps = playerGui:FindFirstChild("ObjectiveGui")
+		local panel = steps and steps:FindFirstChildOfClass("Frame")
+		local height = 380
+		if panel and panel.Visible then
+			local bottom = sg.AbsolutePosition.Y + sg.AbsoluteSize.Y - 14
+			height = math.clamp(bottom - 8 - (panel.AbsolutePosition.Y + panel.AbsoluteSize.Y), 150, 380)
+		end
+		limit.MinSize = Vector2.new(1.25, 1) * math.min(240, height)
+		limit.MaxSize = Vector2.new(1.25, 1) * height
+	end
+	fit()
 
 	local vp = Instance.new("ViewportFrame")
 	vp.Name = "Displej"
@@ -20931,6 +21018,7 @@ local function openTic()
 		end
 		local stepDt = accum
 		accum = 0.0
+		fit()
 
 		local rc = RaycastParams.new()
 		rc.FilterType = Enum.RaycastFilterType.Exclude

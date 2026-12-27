@@ -1,7 +1,7 @@
 --!strict
 -- Kroky zásahu u hořícího auta (benzin, LPG, elektromobil) a garáže podle BŘ ML D.5, D.7, P.8, P.9, P.14, O.5, O.6, N.10.
 -- Stav jen čte z ostatních služeb a ukládá do atributů modelu scénáře, zobrazuje ho ObjectiveController.
--- Rodinný dům a únik látky mají vlastní kroky v HouseService a IncidentService.
+-- U rodinného domu hodnotí jen CAS, připravený proud a odvětrání, zbytek je v HouseService. Únik látky má IncidentService.
 
 local Workspace = game:GetService("Workspace")
 local Players = game:GetService("Players")
@@ -26,12 +26,13 @@ local STEP = 0.25
 local SURVEY_NEAR, SURVEY_FAR = 3.0, 20.0 -- studs od osy auta, odkud je bok auta vidět
 local SURVEY_ALONG = 10.0 -- studs před a za středem auta
 local CAR_DIST = 16.0 -- studs od středu auta, kde už hasič musí mít masku
-local CLEAR_SMOKE = 0.1 -- zbytkové zakouření odvětrané garáže
+local GARAGE_SIDE = 14.0 -- studs do strany od osy garáže, odkud je vidět na vrata nebo na zadní okno
+local CLEAR_SMOKE = 0.1 -- zbytkové zakouření odvětraného objektu
 
 local MESSAGES: { [string]: string } = {
 	CasDone = "CAS stojí v bezpečném odstupu a je zajištěná.",
 	RoadDone = "Silnice u místa zásahu je uzavřená.",
-	SurveyDone = "Průzkum auta z obou boků je hotový.",
+	SurveyDone = "Průzkum z obou stran je hotový.",
 	WaterDone = "Útočný proud je připravený a pod tlakem.",
 	CoverDone = "Trojitá ochrana je připravená: voda, práškový a CO2 hasicí přístroj.",
 	MaskDone = "Hasič zasahuje u auta s nasazenou maskou IDP.",
@@ -41,21 +42,21 @@ local MESSAGES: { [string]: string } = {
 	ChargerDone = "Elektromobil je odpojený od nabíjecí stanice.",
 	HvDone = "Vysokonapěťová část elektromobilu je odpojená.",
 	FiresDone = "Ohniska jsou uhašená.",
-	BatteryDone = "Baterie je ochlazená a její teplota se nezvyšuje.",
+	BatteryDone = "Baterie je ochlazená a její teplota se nezvyšuje. Ve skutečnosti se sleduje nejméně 45 minut.",
 	VentDone = "Odváděcí otvor pro kouř je vytvořený.",
 	DoorDone = "Garážová vrata jsou otevřená.",
 	EntryDone = "Hasič vstoupil do garáže v dýchací technice.",
 	RescueDone = "Osobu z garáže převzala záchranná služba.",
-	AirDone = "Garáž je odvětraná.",
+	AirDone = "Objekt je odvětraný.",
 	AllDone = "Zásah splněn. Místo zásahu předejte.",
 }
 
 local CAR_STEPS: { [string]: { string } } = {
-	ICE = { "CasDone", "RoadDone", "SurveyDone", "WaterDone", "CoverDone", "MaskDone", "HoodDone", "FiresDone" },
-	LPG = { "CasDone", "RoadDone", "SurveyDone", "WaterDone", "CoverDone", "MaskDone", "TankDone", "GasDone", "HoodDone", "FiresDone" },
-	EV = { "CasDone", "RoadDone", "SurveyDone", "WaterDone", "CoverDone", "MaskDone", "ChargerDone", "HvDone", "FiresDone", "BatteryDone" },
+	ICE = { "CasDone", "RoadDone", "MaskDone", "SurveyDone", "WaterDone", "CoverDone", "HoodDone", "FiresDone" },
+	LPG = { "CasDone", "RoadDone", "MaskDone", "SurveyDone", "WaterDone", "CoverDone", "TankDone", "GasDone", "HoodDone", "FiresDone" },
+	EV = { "CasDone", "RoadDone", "MaskDone", "SurveyDone", "WaterDone", "CoverDone", "ChargerDone", "HvDone", "FiresDone", "BatteryDone" },
 }
-local GARAGE_STEPS = { "CasDone", "WaterDone", "VentDone", "DoorDone", "EntryDone", "RescueDone", "FiresDone", "AirDone" }
+local GARAGE_STEPS = { "CasDone", "SurveyDone", "WaterDone", "VentDone", "DoorDone", "EntryDone", "RescueDone", "FiresDone", "AirDone" }
 
 local SURVEY_TEXT: { [string]: { Left: string, Right: string } } = {
 	ICE = {
@@ -71,6 +72,13 @@ local SURVEY_TEXT: { [string]: { Left: string, Right: string } } = {
 		Right = "Průzkum zprava: auto stojí u nabíjecí stanice. Před hašením ji vypněte a odpojte kabel.",
 	},
 }
+local GARAGE_SURVEY = {
+	Front = "Průzkum zepředu: vrata jsou horká, uvnitř hoří. V garáži má být osoba, v kouři ji hledejte termokamerou.",
+	Back = "Průzkum zezadu: v zadní stěně je okno, po proražení jím odejde kouř.",
+}
+local DONE_TEXT = "Všechny úkoly jsou hotové. Místo zásahu předejte. Průběh najdete v deníku (Tab)."
+-- Opatření při předání elektromobilu (BŘ ML D.7)
+local EV_DONE_TEXT = "Všechny úkoly jsou hotové. Při předání nařiďte odstavit auto na 48 hodin aspoň 15 m od budov, s nepřetržitým dohledem stačí 5 m."
 
 local logged: { [string]: boolean } = {}
 local current: Model? = nil
@@ -155,29 +163,54 @@ local function stepRoad(car: Model)
 	setStep(car, "RoadDone", closed >= needed)
 end
 
+-- Vyjmenované strany, které už někdo obhlédl (atributy Survey…)
+local function finishSurvey(model: Model, sides: { string })
+	local seen = 0
+	for _, side in ipairs(sides) do
+		if model:GetAttribute("Survey" .. side) == true then
+			seen += 1
+		end
+	end
+	model:SetAttribute("SurveySeen", seen)
+	setStep(model, "SurveyDone", seen == #sides)
+end
+
+local function reportSurvey(model: Model, side: string, player: Player, text: string)
+	model:SetAttribute("Survey" .. side, true)
+	InstructorService.LogEvent(text)
+	InstructorService.Notify(player, "Průzkum", text)
+end
+
 -- Druh pohonu a stav auta se zjišťuje z boku, ne zepředu nebo zezadu (BŘ ML D.5, D.7)
 local function stepSurvey(car: Model, body: BasePart, drive: string, people: { Crew })
 	for _, side in ipairs({ "Left", "Right" }) do
-		local flag = "Survey" .. side
-		if car:GetAttribute(flag) == true then
+		if car:GetAttribute("Survey" .. side) == true then
 			continue
 		end
 		for _, who in ipairs(people) do
 			local rel = body.CFrame:PointToObjectSpace(who.Root.Position)
 			local out = if side == "Left" then -rel.X else rel.X
 			if out > SURVEY_NEAR and out < SURVEY_FAR and math.abs(rel.Z) < SURVEY_ALONG then
-				car:SetAttribute(flag, true)
 				local texts = SURVEY_TEXT[drive]
-				local text = if side == "Left" then texts.Left else texts.Right
-				InstructorService.LogEvent(text)
-				InstructorService.Notify(who.Player, "Průzkum", text)
+				reportSurvey(car, side, who.Player, if side == "Left" then texts.Left else texts.Right)
 				break
 			end
 		end
 	end
-	local seen = (if car:GetAttribute("SurveyLeft") == true then 1 else 0) + (if car:GetAttribute("SurveyRight") == true then 1 else 0)
-	car:SetAttribute("SurveySeen", seen)
-	setStep(car, "SurveyDone", seen == 2)
+	finishSurvey(car, { "Left", "Right" })
+end
+
+-- Garáž se obhlédne zvenku od vrat i od zadního okna, ještě než se cokoli otevře (BŘ ML P.14, O.6)
+local function stepGarageSurvey(garage: Model, floor: BasePart, people: { Crew })
+	for _, who in ipairs(people) do
+		local rel = floor.CFrame:PointToObjectSpace(who.Root.Position)
+		local out = math.abs(rel.Z) - floor.Size.Z / 2
+		local side = if rel.Z > 0 then "Front" else "Back"
+		if out > 0 and out < SURVEY_FAR and math.abs(rel.X) < GARAGE_SIDE and garage:GetAttribute("Survey" .. side) ~= true then
+			reportSurvey(garage, side, who.Player, if side == "Front" then GARAGE_SURVEY.Front else GARAGE_SURVEY.Back)
+		end
+	end
+	finishSurvey(garage, { "Front", "Back" })
 end
 
 local function stepLpg(car: Model)
@@ -218,6 +251,20 @@ local function stepCar(car: Model, body: BasePart, drive: string, people: { Crew
 	end
 end
 
+-- Společné kroky domu, ostatní hodnotí HouseService a podle všech dohromady zásah ukončí
+local function stepHouse(house: Model)
+	local door = house:FindFirstChild("HouseDoor")
+	if door and door:IsA("BasePart") then
+		latch(house, "WaterDone", NozzleServerService.IsChargedLineNear(door.Position))
+	end
+	local smoke = 0.0
+	for _, name in ipairs({ "ZoneGround", "ZoneUpper" }) do
+		smoke = math.max(smoke, num(house:FindFirstChild(name), "SmokeDensity"))
+	end
+	house:SetAttribute("Smoke", smoke)
+	setStep(house, "AirDone", house:GetAttribute("FiresDone") == true and smoke <= CLEAR_SMOKE)
+end
+
 local function stepGarage(garage: Model, people: { Crew })
 	local door, window = garage:FindFirstChild("MainDoor"), garage:FindFirstChild("BackWindow")
 	local zone, victim = garage:FindFirstChild("CompartmentZone"), garage:FindFirstChild("Victim")
@@ -241,7 +288,7 @@ local function stepGarage(garage: Model, people: { Crew })
 	end
 end
 
-local function finish(model: Model, steps: { string })
+local function finish(model: Model, steps: { string }, text: string)
 	for _, step in ipairs(steps) do
 		if model:GetAttribute(step) ~= true then
 			return
@@ -249,13 +296,13 @@ local function finish(model: Model, steps: { string })
 	end
 	setStep(model, "AllDone", true)
 	for _, p in ipairs(Players:GetPlayers()) do
-		InstructorService.Notify(p, "Zásah splněn", "Všechny úkoly jsou hotové. Místo zásahu předejte. Průběh najdete v deníku (Tab).")
+		InstructorService.Notify(p, "Zásah splněn", text)
 	end
 end
 
 local function step()
 	local active = Workspace:FindFirstChild("ActiveScenario")
-	local model = active and (active:FindFirstChild("ScenarioCar") or active:FindFirstChild("ScenarioGarage"))
+	local model = active and (active:FindFirstChild("ScenarioCar") or active:FindFirstChild("ScenarioGarage") or active:FindFirstChild("ScenarioHouse"))
 	if not model or not model:IsA("Model") then
 		return
 	end
@@ -267,23 +314,29 @@ local function step()
 	if model:GetAttribute("AllDone") == true then
 		return
 	end
-	local isCar = model.Name == "ScenarioCar"
-	local base: Instance? = if isCar then model.PrimaryPart else model:FindFirstChild("GarageFloor")
+	local isCar, isHouse = model.Name == "ScenarioCar", model.Name == "ScenarioHouse"
+	-- U domu se odstup CAS měří od průčelí
+	local base: Instance? = if isCar then model.PrimaryPart else model:FindFirstChild(if isHouse then "FireFront" else "GarageFloor")
 	if not base or not base:IsA("BasePart") then
 		return
 	end
-	local people = living()
 	stepCas(model, base.Position)
+	if isHouse then
+		stepHouse(model)
+		return
+	end
+	local people = living()
 	local left = countFires(model)
 	model:SetAttribute("FiresLeft", left)
 	setStep(model, "FiresDone", left == 0)
 	if isCar then
 		local drive = (model:GetAttribute("DriveType") or "ICE") :: string
 		stepCar(model, base, drive, people)
-		finish(model, CAR_STEPS[drive])
+		finish(model, CAR_STEPS[drive], if drive == "EV" then EV_DONE_TEXT else DONE_TEXT)
 	else
+		stepGarageSurvey(model, base, people)
 		stepGarage(model, people)
-		finish(model, GARAGE_STEPS)
+		finish(model, GARAGE_STEPS, DONE_TEXT)
 	end
 end
 
