@@ -165,6 +165,9 @@ local function applyJet(
 	-- Za překážkou se dráha prodlužuje jen o tloušťku karoserie, průchod ověří isPathClear
 	local spread = math.tan(math.rad(Config.Fire.COOLING.Compact.HalfAngleDeg))
 	local function touches(part: BasePart, radius: number): boolean
+		if part:GetAttribute("FuelClass") == "Liquid" then
+			return WaterJet.HitsPool(trace, part, hitDist)
+		end
 		local miss, length, point = WaterJet.Closest(trace, part.Position, hitDist + CAR_SHELL_DEPTH)
 		if miss > radius + 0.4 + length * spread then
 			return false

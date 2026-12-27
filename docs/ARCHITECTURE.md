@@ -83,6 +83,7 @@ FireTrainer/
         │   ├── CasPromptController.luau  # Bok CAS: nabízí jen výzvu, před kterou hasič stojí; dveře jen s prázdnýma rukama
         │   ├── ConnectController.luau    # Nabídka připojení (E, výběr místa V) pro vše, co má hadicovou spojku
         │   ├── NozzleController.luau     # HUD proudnice, míření kamerou, částice proudu, kamerový ráz
+        │   ├── WaterAimController.luau   # U hořícího auta: kroužek v místě dopadu vody a řádek, co proud zasahuje
         │   ├── FireEffectsController.luau # Plamen, pára a kouř při zásahu vodou (podle WaterLpm)
         │   ├── ThermalCameraController.luau # Displej termokamery, stupnice a bodový teploměr
         │   ├── ScbaController.luau       # HUD tlaku a stavu IDP, maska (M), zorník, akustický varovný signál, efekt kouře
@@ -219,6 +220,7 @@ Na rozdíl od jednoduchých proměnných v v1 řeší v2 vodní síť jako **ori
 
 ### 3.4 Zásah vodou a termokamera (jen klient)
 * `FireService` zapisuje na zasažený díl `WaterLpm` (l/min, 0 = voda nedopadá) a `WaterPattern`. `FireEffectsController` podle nich sráží plamen, mění jeho barvu a pouští páru `VodniPara`, kouř `KourHaseni` a kapky `OdrazVody`. Velikost plamene počítá klient z `Heat` a `Fuel` (`FireLook.FlameSize`), server ji nenastavuje.
+* `WaterAimController` ukazuje u scénářů s autem místo dopadu proudu a text: před otevřením ventilu, na co hasič míří, při stříkání jestli voda oheň zasahuje, nedosáhne, brání jí kapota nebo jde mimo. Zásah čte z `WaterLpm`, ve více hráčích ho proto může potvrdit i proud kolegy na stejné ohnisko.
 * `ThermalScene` zrcadlí do `ViewportFrame` viditelné díly do 110 studs (nejvýš 1200, podle úhlové velikosti) a barví je podle teploty: odstíny šedi, od 150 °C žlutá, od 320 °C oranžová, od 430 °C červená. Díly bez teplotního atributu mají odhad z materiálu, blízkosti ohniska a horké vrstvy pod stropem. Kouř se nekreslí, sklo je neprůhledné.
 * Bodový teploměr měří raycastem od hlavy hasiče do středu displeje. Nádrž LPG a trakční baterii pozná i těsně za plechem.
 

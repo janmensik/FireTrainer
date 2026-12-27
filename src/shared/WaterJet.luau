@@ -91,4 +91,33 @@ function WaterJet.Closest(trace: Trace, point: Vector3, maxLength: number): (num
 	return best, bestLength, bestPoint
 end
 
+-- Dopadne proud do louže? Louže je plochá: proud, který nad ní jen přeletí, ji nezasáhne
+function WaterJet.HitsPool(trace: Trace, pool: BasePart, maxLength: number): boolean
+	local half = pool.Size / 2
+	local spread = math.tan(math.rad(Config.Fire.COOLING.Compact.HalfAngleDeg))
+	for i = 2, #trace.Points do
+		local a, b = trace.Points[i - 1], trace.Points[i]
+		local from, to = trace.Lengths[i - 1], trace.Lengths[i]
+		if from >= maxLength then
+			break
+		end
+		local steps = math.max(1, math.ceil((to - from) / 0.5))
+		for n = 1, steps do
+			local length = from + (to - from) * n / steps
+			if length > maxLength then
+				length = maxLength
+			end
+			local p = pool.CFrame:PointToObjectSpace(a:Lerp(b, (length - from) / math.max(to - from, 1e-4)))
+			local gap = Vector3.new(math.max(math.abs(p.X) - half.X, 0), math.max(math.abs(p.Y) - half.Y, 0), math.max(math.abs(p.Z) - half.Z, 0))
+			if gap.Magnitude <= 0.4 + length * spread then
+				return true
+			end
+			if length >= maxLength then
+				break
+			end
+		end
+	end
+	return false
+end
+
 return WaterJet

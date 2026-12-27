@@ -26,6 +26,7 @@ type Effect = {
 	Steam: ParticleEmitter,
 	Smoke: ParticleEmitter?,
 	Spray: ParticleEmitter?,
+	Pool: ParticleEmitter?, -- plameny po celé hladině hořící louže
 	Wet: number,
 	WasActive: boolean,
 	Seed: number,
@@ -105,6 +106,28 @@ local function create(part: BasePart): Effect
 		spray.Acceleration = Vector3.new(0, -40, 0)
 		spray.Lifetime = NumberRange.new(0.25, 0.5)
 		fx.Spray = spray
+
+		-- Hořící kapalina: nízké plameny z celé plochy louže, ne z jednoho místa
+		if part:GetAttribute("FuelClass") == "Liquid" then
+			local pool = emitter(part, "PlamenLouze")
+			pool.Texture = "rbxasset://textures/particles/fire_main.dds"
+			pool.Color = ColorSequence.new(Color3.fromRGB(255, 205, 120), Color3.fromRGB(255, 90, 25))
+			pool.LightEmission = 0.9
+			pool.Size = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 1.3),
+				NumberSequenceKeypoint.new(0.3, 2),
+				NumberSequenceKeypoint.new(1, 0.4),
+			})
+			pool.Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 0.5),
+				NumberSequenceKeypoint.new(0.2, 0.15),
+				NumberSequenceKeypoint.new(1, 1),
+			})
+			pool.Speed = NumberRange.new(2.5, 5)
+			pool.SpreadAngle = Vector2.new(12, 12)
+			pool.Lifetime = NumberRange.new(0.5, 0.95)
+			fx.Pool = pool
+		end
 	end
 	return fx
 end
@@ -125,7 +148,7 @@ local function surfaceHeat(part: BasePart): number
 	return math.max(num(part, "Heat"), num(part, "SurfaceTemp"))
 end
 
-local function stepFlame(node: BasePart, wet: number, seed: number, now: number)
+local function stepFlame(node: BasePart, pool: ParticleEmitter?, wet: number, seed: number, now: number)
 	local flicker = 1 + 0.1 * math.noise(now * 3, seed)
 	local boil = FireLook.IsBoilover(node)
 	-- Vzkypělé palivo vyšlehne, jinak voda plamen srazí a roztrhá
@@ -133,10 +156,16 @@ local function stepFlame(node: BasePart, wet: number, seed: number, now: number)
 	local fire = node:FindFirstChildOfClass("Fire")
 	if fire and fire.Enabled then
 		local cool = if boil then 0 else wet
-		fire.Size = math.clamp(FireLook.FlameSize(node) * scale * flicker, 2, 26)
+		-- U louže nese hlavní část ohně plocha plamenů, prostřední plamen je proto menší
+		fire.Size = math.clamp(FireLook.FlameSize(node) * (if pool then 0.65 else 1) * scale * flicker, 2, 26)
 		fire.Heat = 12 - 6 * cool
 		fire.Color = FLAME:Lerp(FLAME_WET, cool)
 		fire.SecondaryColor = FLAME_EDGE:Lerp(FLAME_EDGE_WET, cool)
+	end
+	if pool then
+		local area = node.Size.X * node.Size.Z
+		local burning = node:GetAttribute("Active") == true
+		setRate(pool, if burning then area * 2.4 * math.clamp(FireLook.FlameSize(node) / 9, 0.3, 1.2) * math.max(scale, 0.3) else 0)
 	end
 	local smoke = node:FindFirstChildOfClass("Smoke")
 	if smoke and smoke.Enabled then
@@ -178,7 +207,7 @@ local function step(part: BasePart, fx: Effect, dt: number, now: number)
 		if fx.WasActive and not active and fx.Wet > 0.15 then
 			fx.Steam:Emit(28) -- poslední oblak páry ve chvíli, kdy plamen zhasne
 		end
-		stepFlame(part, fx.Wet, fx.Seed, now)
+		stepFlame(part, fx.Pool, fx.Wet, fx.Seed, now)
 	end
 	fx.WasActive = active
 end

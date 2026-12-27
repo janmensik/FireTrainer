@@ -118,6 +118,8 @@ Prázdná nosítka unese jeden hasič. S osobou je nesou dva, každý na jednom 
 
 Voda míří na střed obrazovky. Směr měníte otáčením pohledu. Kompaktní proud letí obloukem a klesá, na větší dálku proto miřte trochu výš. Roztříštěný proud dosáhne asi 9 m.
 
+U hořícího auta kroužek ukazuje, kam voda dopadne, a řádek pod ním, na co míříte a jestli voda oheň zasahuje. Zelený text znamená, že voda zasahuje oheň, oranžový, že k ohni nedojde, a červený, že proud rozstřikuje hořící benzin. Do hořící louže benzinu vedle auta nestříkejte kompaktním proudem, použijte roztříštěný.
+
 ### Hasicí přístroje
 
 V levé roletě CAS s hadicemi je jeden práškový a jeden CO2 přístroj.

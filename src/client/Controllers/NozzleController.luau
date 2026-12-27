@@ -447,7 +447,8 @@ local function startHud(tool: Tool)
 	end)
 end
 
--- Míření středem kamery a natočení hasiče používá i hasicí přístroj
+-- Míření středem kamery a natočení hasiče používá i hasicí přístroj, osu proudu WaterAimController
+NozzleController.StreamOrigin = streamOrigin
 NozzleController.AimDirection = getAimDirection
 NozzleController.FaceAim = faceAim
 

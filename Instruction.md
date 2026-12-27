@@ -47,7 +47,7 @@ Scénáře se spouštějí ze společného lobby / nabídky scénáře. Každý 
 Vozidlo stojí na pozemní komunikaci s projíždějícím AI provozem (dokud není provoz usměrněn/zastaven). Hráči mohou zvolit nebo náhodně dostat jednu ze tří variant pohonu:
 
 1. **Spalovací motor – benzín/nafta (`ICE`)**
-   * Ohniska: motorový prostor (krytý kapotou), kola/pneumatiky, interiér kabiny, případně unikající kapalné palivo na vozovce pod nádrží.
+   * Ohniska: motorový prostor (krytý kapotou), kola/pneumatiky, interiér kabiny, kapalné palivo vyteklé na vozovku. Hořící louže sahá zřetelně i vedle auta, aby bylo vidět, že se do ní nesmí stříkat kompaktním proudem.
    * Specifika:
      * Zavřená kapota blokuje přímý zásah kompaktním proudem do motoru – je nutné kapotu vypáčit/otevřít ručním nářadím (Halligan/páčidlo) z bezpečného úhlu (ne přímo před čumákem kvůli riziku vystřelení plynových vzpěr/tlumičů nárazníku).
      * Kapalné palivo při teplotě nad 250 °C reaguje na přímý kompaktní proud **vzkypěním a výšlehem páry/plamene** (`ML N.5`, `ML P.2`); správný postup je roztříštěný/mlhový proud nebo chlazení z bezpečné vzdálenosti.

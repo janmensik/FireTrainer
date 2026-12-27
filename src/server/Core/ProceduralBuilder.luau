@@ -148,6 +148,46 @@ local function addFireNode(
 	return part
 end
 
+-- Louže benzinu: tmavá skvrna z překrývajících se kruhů, kolem ní světlejší mokrý okraj.
+-- Kruhy jsou neprůhledné a bez odrazu: jinak se obkreslí každý zvlášť a hladina je modrá jako voda
+local function addPetrolPool(car: Instance, center: CFrame)
+	local model = Instance.new("Model")
+	model.Name = "LouzeBenzinu"
+	local spots = {
+		-- x, z od středu louže, průměr
+		{ -0.6, 0.0, 5.6 },
+		{ 2.2, 0.5, 4.4 },
+		{ -2.6, -0.8, 3.4 },
+		{ -2.3, 1.3, 3.0 },
+		{ 1.1, -1.4, 3.0 },
+		{ 4.0, 0.9, 2.6 },
+	}
+	for i, spot in ipairs(spots) do
+		for layer, look in ipairs({
+			{ Grow = 0.7, Color = Color3.fromRGB(44, 38, 32) },
+			{ Grow = 0.0, Color = Color3.fromRGB(14, 12, 11) },
+		}) do
+			-- Každý kruh leží o kousek výš, ať se plochy neperou o stejnou výšku
+			local y = -0.09 + (layer - 1) * 0.05 + i * 0.004
+			local disc = makeCylinder(
+				if layer == 1 then "LouzeOkraj" else "Louze",
+				0.04,
+				spot[3] + look.Grow,
+				center * CFrame.new(spot[1], y, spot[2]) * CFrame.Angles(0, 0, math.rad(90)),
+				look.Color,
+				Enum.Material.SmoothPlastic,
+				model,
+				true,
+				false
+			)
+			disc.CastShadow = false
+			disc.CanQuery = false
+			disc.CanTouch = false
+		end
+	end
+	model.Parent = car
+end
+
 -- Ohrožená osoba (37 °C pro TIC): neviditelná obálka, na které je postava z VictimBuilderu
 local function addVictim(cframe: CFrame, parent: Instance, look: VictimBuilder.Look?): Part
 	local victim = makePart("Victim", Vector3.new(1.8, 1.0, 4.0), cframe, Color3.fromRGB(200, 150, 120), Enum.Material.SmoothPlastic, parent)
@@ -314,7 +354,10 @@ function ProceduralBuilder.BuildCarScenario(container: Instance, driveType: Type
 		addFireNode("EngineFire", Vector3.new(3.8, 1.4, 3.0), carCenter * CFrame.new(0, 1.85, -4.3), "Solid", 650, 100, "Hood", car)
 	end
 	if driveType == "ICE" then
-		addFireNode("SpillFire", Vector3.new(4.5, 0.4, 4.5), carCenter * CFrame.new(-3.2, 0.3, -1.5), "Liquid", 480, 75, nil, car)
+		-- Benzin vytekl zpod auta doleva na vozovku: většina hořící louže leží vedle auta a je vidět z dálky
+		local poolCenter = carCenter * CFrame.new(-5.3, 0.3, -1.5)
+		addFireNode("SpillFire", Vector3.new(8.5, 0.4, 6), poolCenter, "Liquid", 480, 75, nil, car).Transparency = 1
+		addPetrolPool(car, poolCenter)
 	end
 
 	-- Specifika LPG: nádrž s multiventilem v zavazadlovém prostoru

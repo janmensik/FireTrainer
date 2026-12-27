@@ -79,7 +79,7 @@ Každý spuštěný scénář je zabalen do jednoho kontejneru `Workspace.Active
 * **Ohniska (`FireNode`, CollectionService tag `FireNode`):**
   * `EngineFire`: pod `Hood`, `FuelClass="Solid"`, `Heat=650`, `Fuel=100`, `BlockedBy="Hood"`.
   * `CabinFire`: uvnitř kabiny, `FuelClass="Solid"`, `Heat=550`, `Fuel=80`.
-  * `SpillFire` (pouze `ICE`): na zemi pod autem, `FuelClass="Liquid"`, `Heat=500`, `Fuel=70` (citlivé na vzkypění kompaktním proudem > 250 °C).
+  * `SpillFire` (pouze `ICE`): neviditelný díl 8,5 × 6 studs na vozovce, z větší části vlevo vedle auta, `FuelClass="Liquid"`, `Heat=480`, `Fuel=75` (citlivé na vzkypění kompaktním proudem > 250 °C). Skvrnu benzinu kreslí model `LouzeBenzinu`, plameny po hladině klient (`PlamenLouze`). Plný proud louži zasáhne, jen když do ní dopadne, ne když nad ní přeletí (`WaterJet.HitsPool`).
   * `LpgTankFire` (pouze `LPG`): v kufru/podvozku, `FuelClass="GasLeak"`, `Leaking` (`boolean`). Stav nádrže nese `LpgMultivalve`: `SurfaceTemp`, `GasLeft` (0..100), `ReliefOpen`, `GasCloud` (0..1). Počítá ho `GasTankService`.
   * `EvBatteryFire` (pouze `EV`): v podvozku, `FuelClass="BatteryHV"`, `Heat=750`, `ThermalRunaway` (`boolean`), vyžaduje sražení pod `60 °C`.
 * **Speciální interakční body:**
