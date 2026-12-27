@@ -10,6 +10,15 @@ export type ScenarioInfo = {
 	Desc: string,
 	LogTitle: string,
 	Color: Color3,
+	GroupTitle: string?,
+	VariantLabel: string?,
+}
+
+export type ScenarioGroup = {
+	Id: Types.ScenarioId,
+	Title: string,
+	Color: Color3,
+	Variants: { ScenarioInfo },
 }
 
 local ScenarioCatalog = {}
@@ -18,14 +27,28 @@ ScenarioCatalog.List = {
 	{
 		Id = "House",
 		Variant = "Standard",
+		GroupTitle = "Požár rodinného domu",
+		VariantLabel = "Bez FVE",
 		Title = "Požár rodinného domu",
 		Desc = "V patře je osoba. Obhlídka domu, vypnutí energií, vstup s IDP, záchrana osoby a potom hašení.",
 		LogTitle = "požár rodinného domu",
 		Color = Color3.fromRGB(205, 45, 45),
 	},
 	{
+		Id = "House",
+		Variant = "FVE",
+		GroupTitle = "Požár rodinného domu",
+		VariantLabel = "S FVE",
+		Title = "Požár domu s FVE",
+		Desc = "Na střeše je fotovoltaika. Panely zůstávají pod napětím i po vypnutí střídače (ML P.47).",
+		LogTitle = "požár rodinného domu s FVE",
+		Color = Color3.fromRGB(205, 45, 45),
+	},
+	{
 		Id = "Car",
 		Variant = "ICE",
+		GroupTitle = "Požár automobilu",
+		VariantLabel = "Benzin",
 		Title = "Požár auta: benzin",
 		Desc = "Hořící motor, kabina a rozlité palivo na silnici s provozem.",
 		LogTitle = "požár benzinového auta",
@@ -34,42 +57,70 @@ ScenarioCatalog.List = {
 	{
 		Id = "Car",
 		Variant = "LPG",
+		GroupTitle = "Požár automobilu",
+		VariantLabel = "LPG",
 		Title = "Požár auta: LPG",
 		Desc = "Hořící plyn nechat kontrolovaně vyhořet, chladit nádrž a uhasit zbytek auta.",
 		LogTitle = "požár auta na LPG",
-		Color = Color3.fromRGB(70, 160, 90),
+		Color = Color3.fromRGB(225, 155, 35),
 	},
 	{
 		Id = "Car",
 		Variant = "EV",
+		GroupTitle = "Požár automobilu",
+		VariantLabel = "EV",
 		Title = "Požár auta: elektromobil",
 		Desc = "Odpojení od nabíječky, vypnutí HV části a dlouhé chlazení baterie.",
 		LogTitle = "požár elektromobilu",
-		Color = Color3.fromRGB(45, 130, 215),
+		Color = Color3.fromRGB(225, 155, 35),
 	},
 	{
 		Id = "Garage",
 		Variant = "Standard",
+		GroupTitle = "Požár v garáži / dílně",
+		VariantLabel = "Osoba",
 		Title = "Požár v garáži",
 		Desc = "Uzavřený prostor, nebezpečí backdraftu, záchrana osoby a ventilace.",
 		LogTitle = "požár v garáži",
 		Color = Color3.fromRGB(140, 110, 210),
 	},
 	{
+		Id = "Garage",
+		Variant = "Acetylen",
+		GroupTitle = "Požár v garáži / dílně",
+		VariantLabel = "Acetylen",
+		Title = "Požár dílny: acetylen",
+		Desc = "Tlaková láhev acetylenu uvnitř: chlazení, kontrola teploty termokamerou a bezpečný odstup (ML P.33).",
+		LogTitle = "požár dílny s acetylenovou láhví",
+		Color = Color3.fromRGB(140, 110, 210),
+	},
+	{
+		Id = "Garage",
+		Variant = "FireOnly",
+		GroupTitle = "Požár v garáži / dílně",
+		VariantLabel = "Jen požár",
+		Title = "Požár v garáži (jen požár)",
+		Desc = "Uzavřený prostor bez osoby: nebezpečí backdraftu, hašení a odvětrání PPV.",
+		LogTitle = "požár v garáži bez osoby",
+		Color = Color3.fromRGB(140, 110, 210),
+	},
+	{
 		Id = "Incident",
 		Variant = "Standard",
+		GroupTitle = "Únik nebezpečné látky",
 		Title = "Únik nebezpečné látky",
-		Desc = "Rozpracováno: odstup CAS a zóna, řidič, ochrana okolí, změna větru a předání.",
+		Desc = "Odstup CAS, zóna 15 m, dalekohled na ADR tabulku, utěsnění úniku, dekontaminace s vodou a předání.",
 		LogTitle = "únik nebezpečné látky",
 		Color = Color3.fromRGB(60, 165, 165),
 	},
 	{
 		Id = "Trafo",
 		Variant = "Standard",
+		GroupTitle = "Požár trafostanice",
 		Title = "Požár trafostanice",
-		Desc = "Spadlé vedení vn: zóna 30 m, vypnutí provozovatelem, potom hašení CO2 a mlhou.",
-		LogTitle = "požár trafostanice a spadlé vedení vysokého napětí",
-		Color = Color3.fromRGB(240, 205, 40),
+		Desc = "Stožárový transformátor a spadlý vodič 22 kV. Zóna 30 m, krokové napětí, vypnutí provozovatelem.",
+		LogTitle = "požár trafostanice a spadlé vedení",
+		Color = Color3.fromRGB(215, 185, 45),
 	},
 } :: { ScenarioInfo }
 
@@ -80,6 +131,26 @@ function ScenarioCatalog.Find(id: any, variant: any): ScenarioInfo?
 		end
 	end
 	return nil
+end
+
+function ScenarioCatalog.Groups(): { ScenarioGroup }
+	local groups: { ScenarioGroup } = {}
+	local byId: { [string]: ScenarioGroup } = {}
+	for _, info in ipairs(ScenarioCatalog.List) do
+		local g = byId[info.Id]
+		if not g then
+			g = {
+				Id = info.Id,
+				Title = info.GroupTitle or info.Title,
+				Color = info.Color,
+				Variants = {},
+			}
+			byId[info.Id] = g
+			table.insert(groups, g)
+		end
+		table.insert(g.Variants, info)
+	end
+	return groups
 end
 
 return ScenarioCatalog

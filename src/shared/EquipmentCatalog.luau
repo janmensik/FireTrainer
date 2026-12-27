@@ -26,11 +26,13 @@ EquipmentCatalog.Items = {
 	{ Id = "HasiciCO2", Title = "Hasicí přístroj CO2", Side = "Left", Count = 1 },
 	{ Id = "Halligan", Title = "Páčidlo Halligan", Side = "Right", Count = 1 },
 	{ Id = "Termokamera", Title = "Termokamera", Side = "Right", Count = 1 },
+	{ Id = "Dalekohled", Title = "Dalekohled", Side = "Right", Count = 1 },
 	{ Id = "PPV", Title = "Přetlakový ventilátor", Side = "Right", Count = 1 },
 	{ Id = "Kuzel", Title = "Výstražné kužely", Side = "Right" },
 	{ Id = "Paska", Title = "Vytyčovací páska", Side = "Right" },
 	{ Id = "Zebrik", Title = "Nastavovací žebřík", Side = "Roof", Count = 1 },
 	{ Id = "Ucpavka", Title = "Rychloucpávka", Side = "Right", Count = 1, Scenario = "ScenarioIncident" },
+	{ Id = "TesniciKlin", Title = "Těsnicí klín / bandáž", Side = "Right", Count = 1, Scenario = "ScenarioIncident" },
 	{ Id = "Dekontaminace", Title = "Dekontaminační souprava", Side = "Right", Count = 1, Scenario = "ScenarioIncident" },
 } :: { Item }
 

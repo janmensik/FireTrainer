@@ -533,13 +533,16 @@ function ProceduralBuilder.BuildCarScenario(container: Instance, driveType: Type
 	car.Parent = container
 end
 
--- Scénář B: Požár v uzavřeném prostoru – Garáž
-function ProceduralBuilder.BuildGarageScenario(container: Instance)
+-- Scénář B: Požár v uzavřeném prostoru – Garáž / dílna (varianty: Standard = osoba, Acetylen, FireOnly)
+function ProceduralBuilder.BuildGarageScenario(container: Instance, variant: string?)
 	ProceduralBuilder.BuildEnvironment(container)
 
 	local garage = Instance.new("Model")
 	garage.Name = "ScenarioGarage"
-	local origin = CFrame.new(20, 0, -28)
+	local mode = if variant == "Acetylen" or variant == "FireOnly" then variant else "Standard"
+	garage:SetAttribute("Variant", mode)
+	-- Posunuto mimo vozovku (levá stěna x = 16, obrubník je na x = 14,8)
+	local origin = CFrame.new(25, 0, -28)
 
 	-- Podlaha a stěny garáže
 	makePart("GarageFloor", Vector3.new(18, 0.4, 20), origin * CFrame.new(0, 0.2, 0), Color3.fromRGB(95, 95, 100), Enum.Material.Concrete, garage)
@@ -618,19 +621,45 @@ function ProceduralBuilder.BuildGarageScenario(container: Instance)
 	addFireNode("GarageCarFire", Vector3.new(4.5, 1.8, 5.5), origin * CFrame.new(-1.5, 1.4, -1.0), "Solid", 680, 100, "MainDoor", garage)
 	addFireNode("TireRackFire", Vector3.new(3.2, 2.2, 3.2), origin * CFrame.new(5.0, 1.6, -5.0), "Solid", 590, 90, "MainDoor", garage)
 
-	addVictim(origin * CFrame.new(-5.2, 0.9, -5.5), garage)
+	if mode == "Standard" then
+		addVictim(origin * CFrame.new(-5.2, 0.9, -5.5), garage)
+	elseif mode == "Acetylen" then
+		-- Pracovní stůl a dobře viditelná kaštanově hnědá tlaková láhev acetylenu u vchodu vlevo (BŘ ML P.33)
+		makePart("Workbench", Vector3.new(2.2, 2.4, 4.4), origin * CFrame.new(-6.6, 1.2, 2.5), Color3.fromRGB(122, 92, 62), Enum.Material.WoodPlanks, garage)
+		local bottle = makeCylinder("AcetyleneBottle", 5.0, 1.45, origin * CFrame.new(-4.8, 2.5, 2.5) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(128, 38, 30), Enum.Material.Metal, garage)
+		CollectionService:AddTag(bottle, "ThermalTarget")
+		CollectionService:AddTag(bottle, "AcetyleneBottle")
+		bottle:SetAttribute("SurfaceTemp", 45)
+		bottle:SetAttribute("Exploded", false)
+		garage:SetAttribute("BottleTemp", 45)
+		garage:SetAttribute("AcetyleneWatchSec", 0)
+		local band = makePart("AcetyleneLabel", Vector3.new(0.08, 0.9, 1.35), origin * CFrame.new(-4.8, 3.0, 3.24), Color3.fromRGB(245, 245, 242), Enum.Material.SmoothPlastic, garage, true, false)
+		local bGui = Instance.new("SurfaceGui")
+		bGui.Face = Enum.NormalId.Front
+		bGui.Parent = band
+		local bLbl = Instance.new("TextLabel")
+		bLbl.Size = UDim2.fromScale(1, 1)
+		bLbl.BackgroundTransparency = 1
+		bLbl.Font = Enum.Font.SourceSansBold
+		bLbl.TextScaled = true
+		bLbl.TextColor3 = Color3.fromRGB(128, 38, 30)
+		bLbl.Text = "ACETYLEN"
+		bLbl.Parent = bGui
+		makeCylinder("AcetyleneValve", 0.85, 0.5, origin * CFrame.new(-4.8, 5.35, 2.5) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(196, 178, 92), Enum.Material.Metal, garage)
+		makeCylinder("AcetyleneGauge", 0.25, 0.55, origin * CFrame.new(-4.35, 5.55, 2.75) * CFrame.Angles(0, math.rad(90), 0), Color3.fromRGB(235, 235, 230), Enum.Material.Metal, garage)
+	end
 
 	garage.Parent = container
 	-- Kam zaparkuje přivolaná sanitka: mimo osu vrat i odvod kouře zadním oknem, zádí k zásahu
-	container:SetAttribute("Spot_Ambulance", CFrame.new(21, 0, 26) * CFrame.Angles(0, math.pi, 0))
+	container:SetAttribute("Spot_Ambulance", CFrame.new(25, 0, 26) * CFrame.Angles(0, math.pi, 0))
 end
 
--- Scénář C: Požár rodinného domu vpravo od silnice, průčelím k ní
-function ProceduralBuilder.BuildHouseScenario(container: Instance): Model
+-- Scénář C: Požár rodinného domu vpravo od silnice, průčelím k ní (varianty: Standard, FVE)
+function ProceduralBuilder.BuildHouseScenario(container: Instance, variant: string?): Model
 	ProceduralBuilder.BuildEnvironment(container)
 	-- Přivolaná sanitka zaparkuje na návětrné straně, zádí k zásahu; nosítka jsou asi 20 m od domu, mimo práci družstva
 	container:SetAttribute("Spot_Ambulance", CFrame.new(21, 0, -110))
-	return HouseBuilder.Build(container, CFrame.new(40, 0, -28) * CFrame.Angles(0, math.rad(-90), 0), addFireNode, addVictim)
+	return HouseBuilder.Build(container, CFrame.new(40, 0, -28) * CFrame.Angles(0, math.rad(-90), 0), addFireNode, addVictim, variant)
 end
 
 -- Scénář D: nehoda nákladního auta na vzdáleném konci silnice

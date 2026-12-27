@@ -162,6 +162,14 @@ function FireService.ApplyWaterToPart(
 		return
 	end
 
+	-- 2b. Chlazení tlakové láhve acetylenu (BŘ ML P.33)
+	if CollectionService:HasTag(hitPart, "AcetyleneBottle") then
+		local temp = (hitPart:GetAttribute("SurfaceTemp") or Config.Fire.TEMP_AMBIENT) :: number
+		local nextTemp = math.max(Config.Fire.TEMP_AMBIENT, temp - 14.0 * flowScale * dt)
+		hitPart:SetAttribute("SurfaceTemp", nextTemp)
+		return
+	end
+
 	-- 3. Přímý zásah ohniska FireNode
 	if not CollectionService:HasTag(hitPart, "FireNode") then
 		return
@@ -211,6 +219,13 @@ function FireService.ApplyWaterToPart(
 	end
 	if house and house:GetAttribute("PowerOn") == true then
 		shockRule, shockDamage = "HOUSE_POWER_SHOCK", Config.House.SHOCK_DAMAGE
+	end
+	if house and hitPart:GetAttribute("IsFve") == true and house:GetAttribute("FvePanelsLive") == true and shooter then
+		local root = shooter.Character and shooter.Character.PrimaryPart
+		local dist = if root then (root.Position - hitPart.Position).Magnitude else 0
+		if pattern == Config.NozzlePatterns.COMPACT or dist < Config.House.FVE_SAFE_DIST then
+			shockRule, shockDamage = "HOUSE_FVE_SHOCK", Config.House.SHOCK_DAMAGE
+		end
 	end
 	if shockRule and shooter then
 		shock(shooter, shockRule, shockDamage, dt)

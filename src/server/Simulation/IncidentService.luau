@@ -22,22 +22,25 @@ local ServiceVehicle = require(Core:WaitForChild("ServiceVehicle"))
 local UnitTruckBuilder = require(Core:WaitForChild("UnitTruckBuilder"))
 
 local ExtinguisherService = require(script.Parent:WaitForChild("ExtinguisherService"))
+local HoseService = require(script.Parent:WaitForChild("HoseService"))
 local NozzleServerService = require(script.Parent:WaitForChild("NozzleServerService"))
 local RadioService = require(script.Parent:WaitForChild("RadioService"))
 
 local IncidentService = {}
 
 local STEP = 0.25
-local STEPS = { "DistanceDone", "UpwindDone", "RearDone", "RoadDone", "ZoneDone", "CoverDone", "MaskDone", "RescueDone", "DriverDone", "AroundDone", "WindDone", "DeconDone" }
+local STEPS = { "DistanceDone", "UpwindDone", "RearDone", "RoadDone", "IdentifyDone", "ZoneDone", "CoverDone", "MaskDone", "RescueDone", "DriverDone", "LeakStopped", "AroundDone", "WindDone", "DeconDone" }
 local MESSAGES: { [string]: string } = {
 	DistanceDone = "CAS stojí v odstupu aspoň 100 m.",
 	UpwindDone = "CAS stojí na návětrné straně.",
 	RearDone = "CAS stojí zádí k místu úniku.",
 	RoadDone = "Silnice je uzavřená v obou směrech.",
+	IdentifyDone = "Rozpoznána látka: Kemler 80 / UN 1789 (žíravá kapalina).",
 	ZoneDone = "Předběžná nebezpečná zóna 15 m je vytyčená páskou.",
 	MaskDone = "Hasič vstoupil do zóny s nasazenou maskou IDP.",
 	RescueDone = "Řidič je mimo nebezpečnou zónu.",
 	DriverDone = "Řidič je předaný zdravotnické záchranné službě.",
+	LeakStopped = "Únik z IBC kontejneru byl provizorně zastaven těsnicím klínem.",
 	AroundDone = "Obyvatelé jsou varovaní, vpusť utěsněná a akumulátor odpojený.",
 	CoverDone = "Trojitá ochrana je připravená: voda, práškový a CO2 hasicí přístroj.",
 	WindDone = "Změna větru je zkontrolovaná.",
@@ -50,20 +53,23 @@ local MISSING: { [string]: string } = {
 	UpwindDone = "CAS na návětrné straně",
 	RearDone = "natočení CAS",
 	RoadDone = "uzavření silnice",
+	IdentifyDone = "rozpoznání látky (dalekohled na ADR tabulku)",
 	ZoneDone = "vytyčení zóny",
 	CoverDone = "trojitá ochrana (voda, práškový a CO2 přístroj)",
 	MaskDone = "vstup do zóny s maskou IDP",
 	RescueDone = "záchrana řidiče",
 	DriverDone = "předání řidiče",
+	LeakStopped = "provizorní zastavení úniku",
 	AroundDone = "ochrana okolí",
 	WindDone = "kontrola větru",
-	DeconDone = "dekontaminační stanoviště a oplach hasičů ze zóny",
+	DeconDone = "dekontaminační stanoviště s vodou a oplach hasičů ze zóny",
 }
 
 local elapsed = 0.0 -- s od začátku zásahu
 local windFrom: Vector3? = nil -- směr větru před změnou
 
 local exposed: { [Player]: boolean } = {} -- hasiči, kteří byli v zóně a ještě neprošli oplachem
+local inZone: { [Player]: boolean } = {} -- byl hráč v minulém kroku uvnitř zóny?
 local rinsed = 0
 
 local logged: { [string]: boolean } = {}
@@ -237,30 +243,85 @@ local function flatDistance(a: Vector3, b: Vector3): number
 	return ((a - b) * Vector3.new(1, 0, 1)).Magnitude
 end
 
--- Kdo vstoupil do zóny, musí po odchodu projít oplachem
-local function stepDecon(model: Model, center: Vector3)
-	local radius = Config.Incident.ZONE_RADIUS * Config.STUDS_PER_METER
-	local left = 0
-	for _, player in ipairs(Players:GetPlayers()) do
-		local root = player.Character and player.Character.PrimaryPart
-		if root and flatDistance(root.Position, center) < radius then
-			exposed[player] = true
-			-- Nejmenší přípustná ochrana v zóně je dýchací přístroj (BŘ ML L.1, L.4)
-			local air = player:GetAttribute("ScbaAirBar")
-			if model:GetAttribute("MaskDone") ~= true and player:GetAttribute("ScbaMaskOn") == true and typeof(air) == "number" and air > 0 then
-				setStep(model, "MaskDone", true)
+local function hasDeconWater(model: Model): boolean
+	if model:GetAttribute("DeconWaterForce") == true then
+		return true
+	end
+	local station = model:FindFirstChild("DeconStation")
+	local inlet = station and station:FindFirstChild("DeconInlet")
+	local pressure = inlet and inlet:GetAttribute("PressureBar")
+	return typeof(pressure) == "number" and pressure >= 2.0
+end
+
+local function inPuddle(model: Model, pos: Vector3): boolean
+	local folder = model:FindFirstChild("Louze")
+	if not folder then
+		return false
+	end
+	for _, disc in ipairs(folder:GetChildren()) do
+		if disc:IsA("BasePart") then
+			if flatDistance(pos, disc.Position) < disc.Size.Y / 2 + 0.5 then
+				return true
 			end
 		end
+	end
+	return false
+end
+
+-- Kdo vstoupil do zóny, musí po odchodu projít oplachem (mimo přímou záchranu osoby)
+local function stepDecon(model: Model, center: Vector3, dt: number)
+	local radius = Config.Incident.ZONE_RADIUS * Config.STUDS_PER_METER
+	local station = model:FindFirstChild("DeconStation")
+	local deconPos = if station and station:IsA("Model") and station.PrimaryPart then station.PrimaryPart.Position else nil
+	local deconWater = hasDeconWater(model)
+	model:SetAttribute("DeconWater", deconWater)
+
+	local left = 0
+	for _, player in ipairs(Players:GetPlayers()) do
+		local char = player.Character
+		local root = char and char.PrimaryPart
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		local inside = false
+		if root and hum and hum.Health > 0 then
+			local dist = flatDistance(root.Position, center)
+			inside = dist < radius
+			if inside then
+				exposed[player] = true
+				local air = player:GetAttribute("ScbaAirBar")
+				local masked = player:GetAttribute("ScbaMaskOn") == true and typeof(air) == "number" and air > 0
+				if masked then
+					if model:GetAttribute("MaskDone") ~= true then
+						setStep(model, "MaskDone", true)
+					end
+				else
+					InstructorService.TriggerRule("INCIDENT_NO_MASK", player)
+					hum:TakeDamage(Config.Incident.HAZARD_DAMAGE * dt)
+				end
+				if inPuddle(model, root.Position) then
+					InstructorService.TriggerRule("INCIDENT_PUDDLE", player)
+					hum:TakeDamage(Config.Incident.PUDDLE_DAMAGE * dt)
+				end
+			elseif inZone[player] and exposed[player] and dist >= radius + 2 then
+				-- Hasič opustil nebezpečnou zónu: bez záchrany osoby smí jen přes dekontaminační stanoviště
+				local rescuing = char:GetAttribute("CarryMode") ~= nil
+				local viaDecon = deconPos ~= nil and flatDistance(root.Position, deconPos) <= 14
+				if not rescuing and not viaDecon then
+					InstructorService.TriggerRule("INCIDENT_LEFT_NO_DECON", player)
+				end
+			end
+		end
+		inZone[player] = inside
 		-- Na padlého se nečeká, po obnovení nastoupí s čistou výstrojí
 		if player:GetAttribute("Down") == true then
 			exposed[player] = nil
+			inZone[player] = nil
 		end
 		if exposed[player] then
 			left += 1
 		end
 	end
 	model:SetAttribute("DeconLeft", left)
-	setStep(model, "DeconDone", model:GetAttribute("DeconBuilt") == true and rinsed > 0 and left == 0)
+	setStep(model, "DeconDone", model:GetAttribute("DeconBuilt") == true and deconWater and rinsed > 0 and left == 0)
 end
 
 -- Stanoviště stojí těsně za hranicí zóny na návětrné straně, další kliknutí ho přesune
@@ -290,11 +351,14 @@ local function placeDecon(player: Player, target: Vector3)
 	end
 	local ground = Ground.Snap(target)
 	local station, basin = DeconBuilder.Build(model, CFrame.lookAt(ground, ground - out.Unit))
+	HoseService.RefreshSockets()
 	model:SetAttribute("DeconBuilt", true)
 	InstructorService.LogEvent(string.format("%s postavil improvizované dekontaminační stanoviště na hranici zóny.", player.Name))
 	local prompt = basin:FindFirstChildOfClass("ProximityPrompt") :: ProximityPrompt
 	prompt.PromptButtonHoldBegan:Connect(function()
-		DeconBuilder.Spray(station, true)
+		if hasDeconWater(model) then
+			DeconBuilder.Spray(station, true)
+		end
 	end)
 	prompt.PromptButtonHoldEnded:Connect(function()
 		DeconBuilder.Spray(station, false)
@@ -304,13 +368,17 @@ local function placeDecon(player: Player, target: Vector3)
 			InstructorService.Notify(who, "Dekontaminace", "V zóně jste nebyli, oplach nepotřebujete.")
 			return
 		end
+		if not hasDeconWater(model) then
+			InstructorService.Notify(who, "Dekontaminace", "Dekontaminace nemá vodu. Připojte hadici C pod tlakem (spojka u čisté strany).")
+			return
+		end
 		exposed[who] = nil
 		rinsed += 1
 		InstructorService.LogEvent(string.format("%s prošel oplachem na dekontaminačním stanovišti.", who.Name))
 	end)
 end
 
-local function step(model: Model, center: Vector3)
+local function step(model: Model, center: Vector3, dt: number)
 	local dist, upwind, rear = judgeCas(center)
 	model:SetAttribute("CasDistance", math.floor(dist))
 	-- Místo CAS se hodnotí, až vůz stojí se zařazeným P (i po dalším přejetí); za jízdy se mění jen vzdálenost
@@ -332,7 +400,7 @@ local function step(model: Model, center: Vector3)
 	stepZone(model, center)
 	stepDriver(model)
 	stepWind(model)
-	stepDecon(model, center)
+	stepDecon(model, center, dt)
 	-- Hasební prostředky pro případ vznícení úniku čekají u hranice zóny (BŘ ML L.1)
 	if model:GetAttribute("CoverDone") ~= true then
 		local reach = (Config.Incident.ZONE_RADIUS + Config.Incident.DECON_BAND) * Config.STUDS_PER_METER
@@ -396,7 +464,20 @@ function IncidentService.Bind(model: Model)
 	elapsed = 0
 	windFrom = nil
 	table.clear(exposed)
+	table.clear(inZone)
 	rinsed = 0
+
+	bindPrompt(model, "Vytok", function(player, stream)
+		local wedge = player.Character and player.Character:FindFirstChild("TesniciKlin")
+		if not wedge then
+			InstructorService.Notify(player, "Vybavení", "K provizornímu zastavení úniku vezměte těsnicí klín / bandáž (pravá roleta CAS).")
+			return false
+		end
+		wedge:Destroy()
+		stream.Transparency = 1
+		setStep(model, "LeakStopped", true)
+		return true
+	end)
 
 	bindPrompt(model, "HomeDoor", function(player)
 		aroundTask(model, string.format("%s varoval obyvatele domu: zavřít okna, vypnout větrání a zůstat uvnitř.", player.Name))
@@ -445,8 +526,19 @@ function IncidentService.Init()
 			placeDecon(player, cf.Position)
 		end
 	end)
+	Remotes.Get("BinocularsSpot").OnServerEvent:Connect(function(player, target)
+		local model = site()
+		if not model or model:GetAttribute("IdentifyDone") == true then
+			return
+		end
+		if typeof(target) == "Instance" and target.Name == "AdrPlate" and target:IsDescendantOf(model) then
+			setStep(model, "IdentifyDone", true)
+			InstructorService.Notify(player, "Rozpoznaná látka", "ADR 80 / UN 1789 — žíravá kapalina.")
+		end
+	end)
 	Players.PlayerRemoving:Connect(function(player)
 		exposed[player] = nil
+		inZone[player] = nil
 	end)
 
 	local accum = 0.0
@@ -462,7 +554,7 @@ function IncidentService.Init()
 			if not Arrival.EnRoute() then
 				elapsed += stepDt
 			end
-			step(model, center)
+			step(model, center, stepDt)
 		end
 	end)
 end

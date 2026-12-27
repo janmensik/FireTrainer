@@ -44,9 +44,9 @@ function ScenarioService.LoadScenario(scenarioId: Types.ScenarioId, variant: str
 	container.Parent = Workspace
 
 	if scenarioId == "Garage" then
-		ProceduralBuilder.BuildGarageScenario(container)
+		ProceduralBuilder.BuildGarageScenario(container, variant)
 	elseif scenarioId == "House" then
-		HouseService.Bind(ProceduralBuilder.BuildHouseScenario(container))
+		HouseService.Bind(ProceduralBuilder.BuildHouseScenario(container, variant))
 	elseif scenarioId == "Incident" then
 		IncidentService.Bind(ProceduralBuilder.BuildIncidentScenario(container))
 	elseif scenarioId == "Trafo" then

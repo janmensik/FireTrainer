@@ -48,6 +48,7 @@ local MESSAGES: { [string]: string } = {
 	EntryDone = "Hasič vstoupil do garáže v dýchací technice.",
 	RescueDone = "Osobu z garáže převzala záchranná služba.",
 	AirDone = "Objekt je odvětraný.",
+	BottleDone = "Acetylenová láhev je ochlazená a stabilní (ML P.33).",
 	AllDone = "Zásah splněn. Místo zásahu předejte.",
 }
 
@@ -57,6 +58,8 @@ local CAR_STEPS: { [string]: { string } } = {
 	EV = { "CasDone", "RoadDone", "MaskDone", "SurveyDone", "WaterDone", "CoverDone", "ChargerDone", "HvDone", "FiresDone", "BatteryDone" },
 }
 local GARAGE_STEPS = { "CasDone", "SurveyDone", "WaterDone", "VentDone", "DoorDone", "EntryDone", "RescueDone", "FiresDone", "AirDone" }
+local GARAGE_ACETYLEN_STEPS = { "CasDone", "SurveyDone", "WaterDone", "VentDone", "DoorDone", "EntryDone", "BottleDone", "FiresDone", "AirDone" }
+local GARAGE_FIRE_ONLY_STEPS = { "CasDone", "SurveyDone", "WaterDone", "VentDone", "DoorDone", "EntryDone", "FiresDone", "AirDone" }
 
 local SURVEY_TEXT: { [string]: { Left: string, Right: string } } = {
 	ICE = {
@@ -336,7 +339,9 @@ local function step()
 	else
 		stepGarageSurvey(model, base, people)
 		stepGarage(model, people)
-		finish(model, GARAGE_STEPS, DONE_TEXT)
+		local gvar = (model:GetAttribute("Variant") or "Standard") :: string
+		local gsteps = if gvar == "Acetylen" then GARAGE_ACETYLEN_STEPS elseif gvar == "FireOnly" then GARAGE_FIRE_ONLY_STEPS else GARAGE_STEPS
+		finish(model, gsteps, DONE_TEXT)
 	end
 end
 

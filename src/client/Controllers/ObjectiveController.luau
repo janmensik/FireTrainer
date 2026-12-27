@@ -52,6 +52,10 @@ local HOUSE_STEPS: { Step } = {
 	{ Attribute = "EnergyDone", Text = function(house)
 		local power = if house:GetAttribute("PowerOn") == true then "zapnutá" else "vypnutá"
 		local gas = if house:GetAttribute("GasOn") == true then "otevřený" else "zavřený"
+		if house:GetAttribute("Variant") == "FVE" then
+			local fve = if house:GetAttribute("FveOff") == true then "střídač vypnutý" else "střídač zapnutý"
+			return string.format("3. Elektřina %s, plyn %s, %s", power, gas, fve)
+		end
 		return string.format("3. Elektřina %s, plyn %s", power, gas)
 	end },
 	{ Attribute = "LadderDone", Text = function()
@@ -98,41 +102,48 @@ local INCIDENT_STEPS: { Step } = {
 	{ Attribute = "RoadDone", Text = function(site)
 		return string.format("4. Silnice uzavřená před zónou: %d ze 2", num(site, "RoadClosed"))
 	end },
-	{ Attribute = "ZoneDone", Text = function(site)
-		return string.format("5. Zóna 15 m vytyčená páskou: %d %%", num(site, "ZonePercent"))
+	{ Attribute = "IdentifyDone", Text = function()
+		return "5. Rozpoznat látku (dalekohled na ADR)"
 	end },
-	{ Attribute = "DeconBuilt", Text = function()
-		return "6. Dekontaminace připravená předem"
+	{ Attribute = "ZoneDone", Text = function(site)
+		return string.format("6. Zóna 15 m vytyčená páskou: %d %%", num(site, "ZonePercent"))
+	end },
+	{ Attribute = "DeconBuilt", Text = function(site)
+		local water = if site:GetAttribute("DeconWater") == true then "voda připojena" else "připojit hadici C"
+		return "7. Dekontaminace předem: " .. water
 	end },
 	{ Attribute = "CoverDone", Text = function(site)
-		return "7. " .. coverText(site)
+		return "8. " .. coverText(site)
 	end },
 	{ Attribute = "MaskDone", Text = function()
-		return "8. Do zóny jen s maskou IDP"
+		return "9. Do zóny jen s maskou IDP"
 	end },
 	{ Attribute = "RescueDone", Text = function()
-		return "9. Řidič vynesený mimo zónu"
+		return "10. Řidič vynesený mimo zónu"
 	end },
 	{ Attribute = "DriverDone", Text = function(site)
 		if site:GetAttribute("RescueDone") == true and site:GetAttribute("DriverDone") ~= true then
-			return "10. " .. handOverText()
+			return "11. " .. handOverText()
 		end
-		return "10. Řidič předaný záchrance"
+		return "11. Řidič předaný záchrance"
+	end },
+	{ Attribute = "LeakStopped", Text = function()
+		return "12. Provizorně zastavit únik (těsnicí klín)"
 	end },
 	{ Attribute = "AroundDone", Text = function(site)
-		return string.format("11. Dům, vpusť, akumulátor: %d ze 3", num(site, "AroundCount"))
+		return string.format("13. Dům, vpusť, akumulátor: %d ze 3", num(site, "AroundCount"))
 	end },
 	{ Attribute = "WindDone", Text = function()
-		return "12. Změna větru zkontrolovaná"
+		return "14. Změna větru zkontrolovaná"
 	end },
 	{ Attribute = "DeconDone", Text = function(site)
-		return string.format("13. Oplach po odchodu ze zóny: zbývá %d", num(site, "DeconLeft"))
+		return string.format("15. Oplach po odchodu ze zóny: zbývá %d", num(site, "DeconLeft"))
 	end },
 	{ Attribute = "AllDone", Text = function(site)
 		if site:GetAttribute("UnitHere") == true then
-			return "14. Předat místo předurčené jednotce"
+			return "16. Předat místo předurčené jednotce"
 		end
-		return if site:GetAttribute("UnitComing") == true then "14. Předání: jednotka je na cestě" else "14. Předání: přivolat jednotku (1)"
+		return if site:GetAttribute("UnitComing") == true then "16. Předání: jednotka je na cestě" else "16. Předání: přivolat jednotku (1)"
 	end },
 }
 
@@ -252,6 +263,32 @@ local GARAGE_STEPS: { Step } = {
 	end },
 }
 
+local GARAGE_ACETYLEN_STEPS: { Step } = {
+	GARAGE_STEPS[1], GARAGE_STEPS[2], GARAGE_STEPS[3], GARAGE_STEPS[4], GARAGE_STEPS[5], GARAGE_STEPS[6],
+	{ Attribute = "BottleDone", Text = function(garage)
+		if garage:GetAttribute("BottleExploded") == true then
+			return "7. Acetylenová láhev vybuchla"
+		end
+		local watch = num(garage, "AcetyleneWatchSec")
+		if watch > 0 then
+			return string.format("7. Sledovat láhev: %d ze %d s", math.min(math.floor(watch), Config.Acetylene.WATCH_SEC), Config.Acetylene.WATCH_SEC)
+		end
+		return string.format("7. Láhev chladit pod %d °C: %d °C", Config.Acetylene.SAFE_TEMP, num(garage, "BottleTemp"))
+	end },
+	GARAGE_STEPS[8], GARAGE_STEPS[9],
+}
+
+local GARAGE_FIRE_ONLY_STEPS: { Step } = {
+	GARAGE_STEPS[1], GARAGE_STEPS[2], GARAGE_STEPS[3], GARAGE_STEPS[4], GARAGE_STEPS[5], GARAGE_STEPS[6],
+	{ Attribute = "FiresDone", Text = function(garage)
+		return string.format("7. Hašení: zbývá ohnisek %d", num(garage, "FiresLeft"))
+	end },
+	{ Attribute = "AirDone", Text = function(garage)
+		local zone = garage:FindFirstChild("CompartmentZone")
+		return string.format("8. Odvětrání ventilátorem: kouř %d %%", if zone then math.round(num(zone, "SmokeDensity") * 100) else 0)
+	end },
+}
+
 local TRAFO_STEPS: { Step } = {
 	{ Attribute = "CasDone", Text = function(site)
 		if site:GetAttribute("CasFar") ~= true then
@@ -302,15 +339,18 @@ local TRAFO_STEPS: { Step } = {
 	end },
 }
 
-type Panel = { Model: string, Drive: string?, Title: string, Done: string, Steps: { Step } }
+type Panel = { Model: string, Drive: string?, Variant: string?, Title: string, Done: string, Steps: { Step } }
 
 local PANELS: { Panel } = {
+	{ Model = "ScenarioHouse", Variant = "FVE", Title = "POŽÁR DOMU S FVE", Done = "ZÁSAH SPLNĚN", Steps = HOUSE_STEPS },
 	{ Model = "ScenarioHouse", Title = "POŽÁR RODINNÉHO DOMU", Done = "ZÁSAH SPLNĚN", Steps = HOUSE_STEPS },
 	{ Model = "ScenarioIncident", Title = "ÚNIK NEBEZPEČNÉ LÁTKY", Done = "MÍSTO ZÁSAHU PŘEDÁNO", Steps = INCIDENT_STEPS },
 	{ Model = "ScenarioCar", Drive = "ICE", Title = "POŽÁR AUTA: BENZIN", Done = "ZÁSAH SPLNĚN", Steps = ICE_STEPS },
 	{ Model = "ScenarioCar", Drive = "LPG", Title = "POŽÁR AUTA: LPG", Done = "ZÁSAH SPLNĚN", Steps = LPG_STEPS },
 	{ Model = "ScenarioCar", Drive = "EV", Title = "POŽÁR AUTA: ELEKTROMOBIL", Done = "ZÁSAH SPLNĚN", Steps = EV_STEPS },
 	{ Model = "ScenarioTrafo", Title = "POŽÁR TRAFOSTANICE", Done = "MÍSTO ZÁSAHU PŘEDÁNO", Steps = TRAFO_STEPS },
+	{ Model = "ScenarioGarage", Variant = "Acetylen", Title = "POŽÁR DÍLNY: ACETYLEN", Done = "ZÁSAH SPLNĚN", Steps = GARAGE_ACETYLEN_STEPS },
+	{ Model = "ScenarioGarage", Variant = "FireOnly", Title = "POŽÁR V GARÁŽI (JEN POŽÁR)", Done = "ZÁSAH SPLNĚN", Steps = GARAGE_FIRE_ONLY_STEPS },
 	{ Model = "ScenarioGarage", Title = "POŽÁR V GARÁŽI", Done = "ZÁSAH SPLNĚN", Steps = GARAGE_STEPS },
 }
 
@@ -367,7 +407,7 @@ function ObjectiveController.Init()
 			local shown = false
 			for _, info in ipairs(PANELS) do
 				local model = active and active:FindFirstChild(info.Model)
-				if model and (not info.Drive or model:GetAttribute("DriveType") == info.Drive) then
+				if model and (not info.Drive or model:GetAttribute("DriveType") == info.Drive) and (not info.Variant or model:GetAttribute("Variant") == info.Variant) then
 					shown = true
 					panel.Size = UDim2.fromOffset(270, 34 + #info.Steps * ROW + 6)
 					title.Text = if model:GetAttribute("AllDone") == true then info.Done else info.Title

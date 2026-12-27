@@ -124,30 +124,33 @@ function RadioController.Init()
 	close.Text = "Zavřít (1)"
 	close.Modal = true -- v pohledu z očí uvolní kurzor
 
-	local lcd = Instance.new("Frame")
+	local lcd = Instance.new("ScrollingFrame")
+	lcd.Name = "Displej"
 	lcd.Position = UDim2.fromOffset(20, 42)
 	lcd.Size = UDim2.fromOffset(WIDTH - 40, LINES * 21 + 12)
 	lcd.BackgroundColor3 = LCD
+	lcd.BorderSizePixel = 0
 	lcd.ClipsDescendants = true
+	lcd.CanvasSize = UDim2.new(0, 0, 0, 0)
+	lcd.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	lcd.ScrollBarThickness = 6
+	lcd.ScrollBarImageColor3 = LCD_TEXT
+	lcd.ScrollingDirection = Enum.ScrollingDirection.Y
 	lcd.Parent = case
 	Theme.Corner(lcd, 6)
-	local lines: { TextLabel } = {}
+	local lcdPad = Instance.new("UIPadding")
+	lcdPad.PaddingTop = UDim.new(0, 4)
+	lcdPad.PaddingBottom = UDim.new(0, 6)
+	lcdPad.PaddingLeft = UDim.new(0, 10)
+	lcdPad.PaddingRight = UDim.new(0, 12)
+	lcdPad.Parent = lcd
 	local list = Instance.new("UIListLayout")
-	list.VerticalAlignment = Enum.VerticalAlignment.Bottom
+	list.VerticalAlignment = Enum.VerticalAlignment.Top
 	list.SortOrder = Enum.SortOrder.LayoutOrder
+	list.Padding = UDim.new(0, 2)
 	list.Parent = lcd
-	for i = 1, LINES do
-		local l = label(lcd, "", 15, 0, 0, WIDTH - 40, 0, LCD_TEXT)
-		l.LayoutOrder = i
-		l.TextWrapped = true
-		l.AutomaticSize = Enum.AutomaticSize.Y
-		local pad = Instance.new("UIPadding")
-		pad.PaddingLeft = UDim.new(0, 10)
-		pad.PaddingRight = UDim.new(0, 10)
-		pad.PaddingBottom = UDim.new(0, 4)
-		pad.Parent = l
-		lines[i] = l
-	end
+	local lastLineCount = -1
+	local lastLineName = ""
 
 	local top = 42 + LINES * 21 + 12 + 10
 	local function page(name: string): Frame
@@ -229,7 +232,21 @@ function RadioController.Init()
 			end,
 		})
 	end
-	local hint = label(main, "", 14, right, 30 + #RadioCatalog.Services * ROW, half, 78, Theme.Colors.TextMuted)
+	local clearTrafficBtn = button(main, "VykliditProvoz", right, 24 + #RadioCatalog.Services * ROW + 2, half, function()
+		send("ClearTraffic")
+	end)
+	table.insert(rows, {
+		Button = clearTrafficBtn,
+		Update = function()
+			local policeHere = RadioCatalog.IsHere("Police")
+			local traffic = ReplicatedStorage:FindFirstChild("Traffic")
+			local cleared = traffic ~= nil and traffic:GetAttribute("PoliceCleared") == true
+			clearTrafficBtn.Visible = policeHere
+			clearTrafficBtn.Text = if cleared then "PČR: provoz vyklizen ✓" else "PČR: vykázat civilní auta"
+			paint(clearTrafficBtn, cleared, policeHere and not cleared)
+		end,
+	})
+	local hint = label(main, "", 14, right, 32 + (#RadioCatalog.Services + 1) * ROW, half, 72, Theme.Colors.TextMuted)
 	hint.TextWrapped = true
 	hint.TextYAlignment = Enum.TextYAlignment.Top
 	hint.Font = Enum.Font.SourceSans
@@ -287,14 +304,36 @@ function RadioController.Init()
 		table.sort(items, function(a: Instance, b: Instance)
 			return a.Name < b.Name
 		end)
-		for i, l in ipairs(lines) do
-			local item = items[math.max(0, #items - LINES) + i]
-			l.Text = if item and item:IsA("StringValue") then string.format("%s: %s", tostring(item:GetAttribute("Speaker")), item.Value) else ""
-			l.Visible = l.Text ~= ""
+		local newest = if #items > 0 then items[#items].Name else ""
+		if #items == lastLineCount and newest == lastLineName then
+			return
+		end
+		local addedNew = newest ~= lastLineName
+		lastLineCount = #items
+		lastLineName = newest
+		for _, child in ipairs(lcd:GetChildren()) do
+			if child:IsA("TextLabel") then
+				child:Destroy()
+			end
 		end
 		if #items == 0 then
-			lines[LINES].Text = "Kanál je volný."
-			lines[LINES].Visible = true
+			local l = label(lcd, "Kanál je volný.", 15, 0, 0, WIDTH - 64, 20, LCD_TEXT)
+			l.LayoutOrder = 1
+			l.TextWrapped = true
+			return
+		end
+		for i, item in ipairs(items) do
+			if item:IsA("StringValue") then
+				local l = label(lcd, string.format("%s: %s", tostring(item:GetAttribute("Speaker")), item.Value), 15, 0, 0, WIDTH - 64, 0, LCD_TEXT)
+				l.LayoutOrder = i
+				l.TextWrapped = true
+				l.AutomaticSize = Enum.AutomaticSize.Y
+			end
+		end
+		if addedNew then
+			task.defer(function()
+				lcd.CanvasPosition = Vector2.new(0, 99999)
+			end)
 		end
 	end
 

@@ -221,6 +221,11 @@ function PumpService.Init()
 				local state: any = if socket.ConnectedHoseId ~= "" then res.ByHose[socket.ConnectedHoseId] else res.BySocket[id]
 				local live = state ~= nil and (socket.SocketKind == "B_In" or socket.ValveOpen)
 				HoseService.SetReading(id, if live then state.PressureBar else 0, if live then state.FlowLpm else 0)
+			elseif socket.SocketKind == "C_In" then
+				local state: any = if socket.ConnectedHoseId ~= "" then res.ByHose[socket.ConnectedHoseId] else res.BySocket[id]
+				local p = if state then state.PressureBar else 0
+				local f = if state then state.FlowLpm else 0
+				HoseService.SetReading(id, p, f)
 			end
 		end
 

@@ -28,6 +28,7 @@ local REMOTE_NAMES = {
 	"StretcherMove",
 	"InteractHazardPoint",
 	"RadioAction",
+	"BinocularsSpot",
 	"InstructorToast",
 	"HoseSync",
 	"WaterBeamFeedback",

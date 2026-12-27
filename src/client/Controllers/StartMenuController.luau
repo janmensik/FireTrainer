@@ -174,33 +174,84 @@ function StartMenuController.Init()
 	end
 	local reserve = text(panel, "", 14, Theme.Colors.TextMuted, UDim2.fromOffset(24, 484), UDim2.fromOffset(450, 34))
 
-	-- Scénáře
+	-- Scénáře (seskupené karty s přepínadlem variant)
 	text(panel, "2. Zvolte scénář", 18, Theme.Colors.AccentAmber, UDim2.fromOffset(506, 80), UDim2.fromOffset(440, 22), true)
-	local cards: { { Info: ScenarioCatalog.ScenarioInfo, Button: TextButton, Stroke: UIStroke, Mark: TextLabel } } = {}
-	-- Karty se vejdou nad tlačítka dole i při větším počtu scénářů
-	local pitch = math.min(69, 416 / #ScenarioCatalog.List)
-	local tight = pitch < 66
-	for i, info in ipairs(ScenarioCatalog.List) do
-		local b = button(panel, UDim2.fromOffset(506, 108 + (i - 1) * pitch), UDim2.fromOffset(450, pitch - 6), Theme.Colors.BgPanel)
-		b.Name = "Scenario_" .. info.Id .. "_" .. info.Variant
+	type CardEntry = {
+		Group: ScenarioCatalog.ScenarioGroup,
+		Button: TextButton,
+		Stroke: UIStroke,
+		Mark: TextLabel,
+		Desc: TextLabel,
+		Pills: { [string]: { Button: TextButton, Stroke: UIStroke } },
+	}
+	local cards: { CardEntry } = {}
+	local groups = ScenarioCatalog.Groups()
+	local pitch = math.min(82, 416 / #groups)
+	for i, group in ipairs(groups) do
+		local hasVariants = #group.Variants > 1
+		local b = button(panel, UDim2.fromOffset(506, 108 + (i - 1) * pitch), UDim2.fromOffset(450, pitch - 8), Theme.Colors.BgPanel)
+		if not hasVariants then
+			local single = group.Variants[1]
+			b.Name = "Scenario_" .. single.Id .. "_" .. single.Variant
+		else
+			b.Name = "Group_" .. group.Id
+		end
 		local strip = Instance.new("Frame")
 		strip.Size = UDim2.new(0, 5, 1, -12)
 		strip.Position = UDim2.fromOffset(6, 6)
-		strip.BackgroundColor3 = info.Color
+		strip.BackgroundColor3 = group.Color
 		strip.BorderSizePixel = 0
 		strip.Parent = b
-		text(b, info.Title, 17, Theme.Colors.TextMain, UDim2.fromOffset(20, if tight then 2 else 6), UDim2.fromOffset(330, 22), true)
-		text(b, info.Desc, if tight then 13 else 14, Theme.Colors.TextMuted, UDim2.fromOffset(20, if tight then 22 else 28), UDim2.fromOffset(350, if tight then 28 else 34))
-		local mark = text(b, "VYBRÁNO", 13, Theme.Colors.AccentGreen, UDim2.fromOffset(370, 0), UDim2.new(0, 70, 1, 0), true)
+		text(b, group.Title, 17, Theme.Colors.TextMain, UDim2.fromOffset(20, 4), UDim2.fromOffset(330, 22), true)
+		local desc = text(b, group.Variants[1].Desc, 13, Theme.Colors.TextMuted, UDim2.fromOffset(20, 24), UDim2.fromOffset(365, if hasVariants then 20 else 36))
+		local mark = text(b, "VYBRÁNO", 12, Theme.Colors.AccentGreen, UDim2.fromOffset(370, 4), UDim2.fromOffset(70, 18), true)
 		mark.TextXAlignment = Enum.TextXAlignment.Right
 		local stroke = Instance.new("UIStroke")
 		stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 		stroke.Thickness = 2
 		stroke.Color = Theme.Colors.AccentGreen
 		stroke.Parent = b
-		table.insert(cards, { Info = info, Button = b, Stroke = stroke, Mark = mark })
+
+		local pills: { [string]: { Button: TextButton, Stroke: UIStroke } } = {}
+		if hasVariants then
+			local x = 20
+			for _, info in ipairs(group.Variants) do
+				local label = info.VariantLabel or info.Variant
+				local w = math.max(76, #label * 9 + 22)
+				local pill = button(b, UDim2.fromOffset(x, pitch - 34), UDim2.fromOffset(w, 22), Theme.Colors.BgButton)
+				pill.Name = "Scenario_" .. info.Id .. "_" .. info.Variant
+				pill.Font = Enum.Font.SourceSansBold
+				pill.TextSize = 13
+				pill.TextColor3 = Theme.Colors.TextMain
+				pill.Text = label
+				local pStroke = Instance.new("UIStroke")
+				pStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+				pStroke.Thickness = 1.5
+				pStroke.Color = Theme.Colors.AccentGreen
+				pStroke.Enabled = false
+				pStroke.Parent = pill
+				pills[info.Variant] = { Button = pill, Stroke = pStroke }
+				pill.MouseButton1Click:Connect(function()
+					action:FireServer("Pick", info.Id, info.Variant)
+				end)
+				x += w + 8
+			end
+		end
+
+		table.insert(cards, { Group = group, Button = b, Stroke = stroke, Mark = mark, Desc = desc, Pills = pills })
 		b.MouseButton1Click:Connect(function()
-			action:FireServer("Pick", info.Id, info.Variant)
+			local pickedId = simState:GetAttribute("PickedId")
+			local pickedVar = simState:GetAttribute("PickedVariant")
+			local target = group.Variants[1]
+			if pickedId == group.Id then
+				for _, info in ipairs(group.Variants) do
+					if info.Variant == pickedVar then
+						target = info
+						break
+					end
+				end
+			end
+			action:FireServer("Pick", target.Id, target.Variant)
 		end)
 	end
 
@@ -242,11 +293,29 @@ function StartMenuController.Init()
 		end
 		reserve.Text = if #free > 0 then "Bez funkce: " .. table.concat(free, ", ") else ""
 
+		local pickedId = simState:GetAttribute("PickedId")
+		local pickedVar = simState:GetAttribute("PickedVariant")
 		for _, card in ipairs(cards) do
-			local picked = card.Info.Id == simState:GetAttribute("PickedId") and card.Info.Variant == simState:GetAttribute("PickedVariant")
-			card.Stroke.Enabled = picked
-			card.Mark.Visible = picked
+			local groupPicked = card.Group.Id == pickedId
+			card.Stroke.Enabled = groupPicked
+			card.Mark.Visible = groupPicked
 			card.Button.AutoButtonColor = canCommand
+			local activeInfo = card.Group.Variants[1]
+			if groupPicked then
+				for _, info in ipairs(card.Group.Variants) do
+					if info.Variant == pickedVar then
+						activeInfo = info
+						break
+					end
+				end
+			end
+			card.Desc.Text = activeInfo.Desc
+			for variantId, pill in pairs(card.Pills) do
+				local sel = groupPicked and variantId == pickedVar
+				pill.Stroke.Enabled = sel
+				pill.Button.BackgroundColor3 = if sel then Color3.fromRGB(36, 98, 56) else Theme.Colors.BgButton
+				pill.Button.AutoButtonColor = canCommand
+			end
 		end
 
 		startBtn.Active = canCommand

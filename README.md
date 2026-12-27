@@ -29,6 +29,17 @@ Hra zatím není zveřejněná na webu Robloxu, proto se spouští v programu Ro
 
 **Více hráčů na jednom počítači (na vyzkoušení):** v nabídce vedle tlačítka Play zvolte **Server & Clients**, nastavte počet hráčů a stiskněte **F7**. Pro každého hráče se otevře vlastní okno. Všechna zavřete tlačítkem **End Session**.
 
+### Více hráčů na různých počítačích (soukromý test na Robloxu)
+
+Hra je na více skutečných hráčů připravená (společné lobby, funkce 1+5, přepínání rolí, synchronizované hadice i nosítka). Pro test na více zařízeních:
+
+1. Otevřete [FireTrainer_v2.rbxlx](FireTrainer_v2.rbxlx) v Roblox Studiu.
+2. Zvolte **File → Publish to Roblox…**, vytvořte novou hru a zaškrtněte zařízení **Computer**.
+3. V **Home → Game Settings**:
+   - **Permissions:** přepněte na **Friends** (nebo přidejte konkrétní testery / skupinu), aby hra zůstala skrytá veřejnosti.
+   - **Places → Edit → Max Players:** nastavte **6** (družstvo 1+5).
+4. Pošlete spoluhráčům odkaz na hru na `roblox.com` (případně zdarma zapněte **Private Server** pro vlastní družstvo). Po připojení si každý v úvodním menu vybere svou funkci.
+
 ## Jak se Roblox ovládá
 
 Tohle platí skoro ve všech hrách na Robloxu.

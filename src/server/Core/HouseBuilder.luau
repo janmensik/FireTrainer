@@ -295,12 +295,18 @@ end
 export type FireNodeFn = (string, Vector3, CFrame, any, number, number, string?, Instance) -> Part
 export type VictimFn = (CFrame, Instance, ("Man" | "Woman")?) -> Part
 
-function HouseBuilder.Build(container: Instance, origin: CFrame, addFireNode: FireNodeFn, addVictim: VictimFn): Model
+function HouseBuilder.Build(container: Instance, origin: CFrame, addFireNode: FireNodeFn, addVictim: VictimFn, variant: string?): Model
 	local house = Instance.new("Model")
 	house.Name = "ScenarioHouse"
+	local isFve = variant == "FVE"
+	house:SetAttribute("Variant", if isFve then "FVE" else "Standard")
 	house:SetAttribute("PowerOn", true)
 	house:SetAttribute("GasOn", true)
 	house:SetAttribute("GasCloud", 0)
+	if isFve then
+		house:SetAttribute("FveOff", false)
+		house:SetAttribute("FvePanelsLive", true)
+	end
 
 	local k = ModelKit.new(house, origin)
 	buildShell(k)
@@ -367,6 +373,40 @@ function HouseBuilder.Build(container: Instance, origin: CFrame, addFireNode: Fi
 	addFireNode("ChildRoomFire", Vector3.new(3.4, 2, 5), origin * CFrame.new(-10, UPPER + 2, 2.5), "Solid", 560, 85, nil, house)
 
 	addVictim(origin * CFrame.new(7.6, UPPER + 0.5, 2), house, "Woman")
+
+	if isFve then
+		-- Fotovoltaické panely na přední střešní rovině (BŘ ML P.47)
+		for row = 0, 1 do
+			for col = -1, 1 do
+				local px = col * 7.2
+				local py = 20.6 + row * 2.8
+				local pz = 7.4 - row * 4.2
+				local panel = k:block("FvePanel", Vector3.new(6.2, 0.2, 3.8), CFrame.new(px, py, pz) * CFrame.Angles(math.rad(33), 0, 0), Color3.fromRGB(22, 46, 88), Enum.Material.Glass, { Refl = 0.25 })
+				CollectionService:AddTag(panel, "ThermalTarget")
+				panel:SetAttribute("SurfaceTemp", 65)
+			end
+		end
+		-- Střídač / DC odpojovač FVE na pravé zdi vedle hlavního vypínače
+		local fveBox = k:block("FveBox", Vector3.new(0.6, 2.2, 1.8), CFrame.new(HALF_W + 0.3, 4.6, 5.2), Color3.fromRGB(235, 130, 20), Enum.Material.Metal, SOLID)
+		fveBox:SetAttribute("PointKind", "Fve")
+		fveBox:SetAttribute("Done", false)
+		prompt(fveBox, "Vypnout střídač / DC odpojovač FVE", "Střídač FVE (ML P.47)", 0.8, 7)
+		local sign = k:block("FveSign", Vector3.new(0.08, 1.0, 2.4), CFrame.new(HALF_W + 0.1, 6.6, 5.2), Color3.fromRGB(245, 200, 30), nil, { Shadow = false })
+		local sg = Instance.new("SurfaceGui")
+		sg.Face = Enum.NormalId.Right
+		sg.Parent = sign
+		local lbl = Instance.new("TextLabel")
+		lbl.Size = UDim2.fromScale(1, 1)
+		lbl.BackgroundTransparency = 1
+		lbl.Font = Enum.Font.SourceSansBold
+		lbl.TextScaled = true
+		lbl.TextColor3 = Color3.new(0, 0, 0)
+		lbl.Text = "FVE POD NAPĚTÍM"
+		lbl.Parent = sg
+		-- Ohnisko na střeše u panelů: bezpiečně hasí jen roztříštěný proud z ≥ 5 m
+		local fveFire = addFireNode("FveFire", Vector3.new(4.8, 1.6, 3.2), origin * CFrame.new(0, 21.8, 6.6), "Solid", 580, 75, nil, house)
+		fveFire:SetAttribute("IsFve", true)
+	end
 
 	house.Parent = container
 	return house

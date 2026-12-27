@@ -17,6 +17,7 @@ local Remotes = require(Shared:WaitForChild("Net"):WaitForChild("Remotes"))
 local Core = script.Parent.Parent:WaitForChild("Core")
 local InstructorService = require(Core:WaitForChild("InstructorService"))
 local ServiceVehicle = require(Core:WaitForChild("ServiceVehicle"))
+local TrafficService = require(script.Parent:WaitForChild("TrafficService"))
 
 local RadioService = {}
 
@@ -37,6 +38,7 @@ local lineCount = 0
 local staged = 0.0 -- s od zaparkování CAS
 local waiting = 0.0 -- s, po které je zraněný venku a sanitka není přivolaná
 local firesAtStart = 0
+local clearTraffic: (player: Player?) -> ()
 
 -- Scénář si příjezd složky řídí sám místo obecného vozu, který zaparkuje na krajnici
 function RadioService.SetHandler(serviceId: string, handler: Handler)
@@ -85,6 +87,24 @@ local function setHere(service: RadioCatalog.Service)
 	folder:SetAttribute("Here_" .. service.Id, true)
 	say(service.Title, service.Here)
 	InstructorService.LogEvent(service.Here)
+	if service.Id == "Police" then
+		local active = Workspace:FindFirstChild("ActiveScenario")
+		local van = active and active:FindFirstChild("Police")
+		if van and van:IsA("Model") and van.PrimaryPart and not van.PrimaryPart:FindFirstChild("VykazatAuta") then
+			local p = Instance.new("ProximityPrompt")
+			p.Name = "VykazatAuta"
+			p.ActionText = "Požádat o vykázání vozidel a uzavření silnice"
+			p.ObjectText = "Hlídka Policie ČR"
+			p.HoldDuration = 0.6
+			p.MaxActivationDistance = 12
+			p.RequiresLineOfSight = false
+			p.Parent = van.PrimaryPart
+			p.Triggered:Connect(function(who)
+				clearTraffic(who)
+				p.Enabled = false
+			end)
+		end
+	end
 	for _, player in ipairs(Players:GetPlayers()) do
 		InstructorService.Notify(player, service.Title, service.Here)
 	end
@@ -239,7 +259,13 @@ local function onSurvey(player: Player, situationId: any, persons: any, profile:
 		InstructorService.TriggerRule("RADIO_SURVEY_WRONG")
 	else
 		local text = situation.Text .. (if persons then ", na místě je ohrožená osoba." else ", bez ohrožených osob.")
-		talk(text, "Velitel zásahu, KOPIS rozumí. Další složky přivolejte podle potřeby. Konec.", function()
+		local reply = "Velitel zásahu, KOPIS rozumí. Další složky přivolejte podle potřeby. Konec."
+		if profile.Id == "Incident" then
+			reply = "Velitel zásahu, KOPIS rozumí. Látka UN 1789, Kemler 80: kyselina chlorovodíková (žíravá kapalina, prudce dráždí dýchací cesty a poleptává pokožku). Použijte IDP, vytyčte zónu 15 m a dekontaminaci s vodou. Konec."
+		elseif profile.Id == "Garage" and model:GetAttribute("Variant") == "Acetylen" then
+			reply = "Velitel zásahu, KOPIS rozumí. Pozor na acetylen (UN 1001, třída 2.1 — extrémně hořlavý plyn): hrozí tepelný rozklad a výbuch i po uhašení ohně! Láhev chlaďte z krytu a hlídejte teplotu termokamerou. Konec."
+		end
+		talk(text, reply, function()
 			markReported("Survey")
 			InstructorService.LogEvent("Velitel hlásí KOPIS výsledek průzkumu: " .. text)
 		end)
@@ -270,6 +296,26 @@ local function onCall(player: Player, service: RadioCatalog.Service)
 end
 
 -- Příjezd složky na místo ohlásí velitel jejím kódem
+clearTraffic = function(player: Player?)
+	if not RadioCatalog.IsHere("Police") then
+		if player then
+			InstructorService.Notify(player, TITLE, "Policie ČR ještě není na místě, nejdřív ji přivolejte.")
+		end
+		return
+	end
+	local traffic = ReplicatedStorage:FindFirstChild("Traffic")
+	if traffic and traffic:GetAttribute("PoliceCleared") == true then
+		if player then
+			InstructorService.Notify(player, TITLE, "Policie ČR už komunikaci uzavřela a vyklízí provoz.")
+		end
+		return
+	end
+	TrafficService.PoliceClear()
+	say("Velitel", "Policie ČR, žádám o vykázání civilních vozidel z prostoru a uzavření komunikace dál od místa.")
+	say("Policie ČR", "Rozumím, komunikaci uzavíráme dál od místa a vykazujeme stojící vozidla pryč. Složky IZS pustíme.")
+	InstructorService.LogEvent("Policie ČR uzavřela komunikaci dál od místa a vykazuje civilní vozidla pryč.")
+end
+
 local function onArrived(player: Player, service: RadioCatalog.Service)
 	if RadioCatalog.Reported(service.Code) then
 		InstructorService.Notify(player, TITLE, "Kód " .. service.Code .. " už KOPIS přijalo.")
@@ -294,6 +340,8 @@ local function onAction(player: Player, action: any, a: any, b: any)
 		onStatus(player, a, profile, model)
 	elseif action == "Survey" then
 		onSurvey(player, a, b, profile, model)
+	elseif action == "ClearTraffic" then
+		clearTraffic(player)
 	else
 		local service = RadioCatalog.FindService(a)
 		if service and action == "Call" then

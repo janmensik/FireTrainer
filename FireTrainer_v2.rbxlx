@@ -295,11 +295,25 @@ Config.Ladder = {
 Config.House = {
 	SURVEY_RADIUS = 8.0, -- studs od středu každé strany domu
 	SHOCK_DAMAGE = 8.0, -- za sekundu hašení vodou při zapnuté elektřině
+	FVE_SAFE_DIST = 14.0, -- studs (5 m) pro hašení FVE roztříštěným proudem (BŘ ML P.47 / P.25)
 	CLOUD_FILL_SEC = 14.0, -- sražený plamen při otevřeném HUP: doba do výbušné směsi
 	CLOUD_CLEAR_SEC = 20.0,
 	CLOUD_DAMAGE = 60.0,
 	CLOUD_RADIUS = 18.0,
 	ALONE_SEC = 6.0, -- jak dlouho může být v domě jediný hasič bez upozornění
+}
+
+-- Tlaková láhev acetylenu v požáru dílny (BŘ ML P.33)
+Config.Acetylene = {
+	HEAT_PER_FIRE = 0.30, -- °C/s na každé hořící ohnisko po otevření vrat (3+ minuty do výbuchu)
+	CLOSED_FACTOR = 0.4, -- pomalejší ohřev při zavřených vratech
+	DECOMP_TEMP = 100.0, -- °C, práh samovolného tepelného rozkladu
+	SELF_HEAT_RATE = 0.20, -- °C/s při rozkladu i bez ohně
+	COOLING_RATE = 0.8, -- °C/s přirozené chladnutí pod prahem rozkladu
+	HOT_WARN_TEMP = 95.0, -- °C, varování při přiblížení
+	EXPLODE_TEMP = 240.0, -- °C, výbuch láhve
+	SAFE_TEMP = 50.0, -- °C, bezpečná teplota pro sledování
+	WATCH_SEC = 15.0, -- s sledování stability teploty po uhašení
 }
 
 -- Nehoda nákladního auta s únikem neznámé látky (BŘ ML L.1)
@@ -318,6 +332,8 @@ Config.Incident = {
 	UNIT_GAP = 30.0, -- studs mezi středem první CAS a středem vozu, který zastaví za ní
 	UNIT_RUN = 150.0, -- studs, z jaké dálky vůz předurčené jednotky přijíždí
 	UNIT_SPEED = 22.0, -- studs/s, průměr při příjezdu
+	HAZARD_DAMAGE = 6.0, -- poškození/s v nebezpečné zóně bez masky IDP
+	PUDDLE_DAMAGE = 8.0, -- poškození/s při stání v uniklé žíravině
 }
 
 -- Vysílačka velitele (RadioService)
@@ -514,11 +530,13 @@ EquipmentCatalog.Items = {
 	{ Id = "HasiciCO2", Title = "Hasicí přístroj CO2", Side = "Left", Count = 1 },
 	{ Id = "Halligan", Title = "Páčidlo Halligan", Side = "Right", Count = 1 },
 	{ Id = "Termokamera", Title = "Termokamera", Side = "Right", Count = 1 },
+	{ Id = "Dalekohled", Title = "Dalekohled", Side = "Right", Count = 1 },
 	{ Id = "PPV", Title = "Přetlakový ventilátor", Side = "Right", Count = 1 },
 	{ Id = "Kuzel", Title = "Výstražné kužely", Side = "Right" },
 	{ Id = "Paska", Title = "Vytyčovací páska", Side = "Right" },
 	{ Id = "Zebrik", Title = "Nastavovací žebřík", Side = "Roof", Count = 1 },
 	{ Id = "Ucpavka", Title = "Rychloucpávka", Side = "Right", Count = 1, Scenario = "ScenarioIncident" },
+	{ Id = "TesniciKlin", Title = "Těsnicí klín / bandáž", Side = "Right", Count = 1, Scenario = "ScenarioIncident" },
 	{ Id = "Dekontaminace", Title = "Dekontaminační souprava", Side = "Right", Count = 1, Scenario = "ScenarioIncident" },
 } :: { Item }
 
@@ -1008,6 +1026,48 @@ InstructorRules.Rules = {
 		Severity = "Warning",
 		CooldownSec = 30,
 	},
+	HOUSE_FVE_SHOCK = {
+		Id = "HOUSE_FVE_SHOCK",
+		MlCode = "BŘ ML P.47 / P.25",
+		Message = "Fotovoltaické panely zůstávají na světle pod napětím i po vypnutí střídače! Haste jen roztříštěným proudem z ≥ 5 m.",
+		Severity = "Danger",
+		CooldownSec = 8,
+	},
+	INCIDENT_LEFT_NO_DECON = {
+		Id = "INCIDENT_LEFT_NO_DECON",
+		MlCode = "BŘ ML L.6 / L.7",
+		Message = "Opustili jste nebezpečnou zónu mimo dekontaminační stanoviště! (Výjimka platí jen při záchraně osoby.)",
+		Severity = "Danger",
+		CooldownSec = 10,
+	},
+	INCIDENT_NO_MASK = {
+		Id = "INCIDENT_NO_MASK",
+		MlCode = "BŘ ML L.1 / N.3",
+		Message = "Vstoupili jste do zóny úniku nebezpečné látky bez dýchací techniky (IDP) — dochází k poškození zdraví!",
+		Severity = "Danger",
+		CooldownSec = 8,
+	},
+	INCIDENT_PUDDLE = {
+		Id = "INCIDENT_PUDDLE",
+		MlCode = "BŘ ML N.8",
+		Message = "Stojíte přímo v uniklé žíravině (UN 1789)! Vyhněte se louži.",
+		Severity = "Danger",
+		CooldownSec = 6,
+	},
+	ACETYLENE_HOT_NEAR = {
+		Id = "ACETYLENE_HOT_NEAR",
+		MlCode = "BŘ ML P.33",
+		Message = "Acetylenová láhev je přehřátá (hrozí tepelný rozklad a výbuch)! Chlaďte ji z bezpečné vzdálenosti a krytu.",
+		Severity = "Danger",
+		CooldownSec = 10,
+	},
+	ACETYLENE_EXPLOSION = {
+		Id = "ACETYLENE_EXPLOSION",
+		MlCode = "BŘ ML P.33 / N.16",
+		Message = "Acetylenová láhev vybuchla! Láhev se musí včas chladit a její teplota sledovat termokamerou.",
+		Severity = "Danger",
+		CooldownSec = 15,
+	},
 	RADIO_ARRIVAL_MISSING = {
 		Id = "RADIO_ARRIVAL_MISSING",
 		MlCode = "Řád rádiových komunikací HZS",
@@ -1149,6 +1209,7 @@ local REMOTE_NAMES = {
 	"StretcherMove",
 	"InteractHazardPoint",
 	"RadioAction",
+	"BinocularsSpot",
 	"InstructorToast",
 	"HoseSync",
 	"WaterBeamFeedback",
@@ -1496,6 +1557,15 @@ export type ScenarioInfo = {
 	Desc: string,
 	LogTitle: string,
 	Color: Color3,
+	GroupTitle: string?,
+	VariantLabel: string?,
+}
+
+export type ScenarioGroup = {
+	Id: Types.ScenarioId,
+	Title: string,
+	Color: Color3,
+	Variants: { ScenarioInfo },
 }
 
 local ScenarioCatalog = {}
@@ -1504,14 +1574,28 @@ ScenarioCatalog.List = {
 	{
 		Id = "House",
 		Variant = "Standard",
+		GroupTitle = "Požár rodinného domu",
+		VariantLabel = "Bez FVE",
 		Title = "Požár rodinného domu",
 		Desc = "V patře je osoba. Obhlídka domu, vypnutí energií, vstup s IDP, záchrana osoby a potom hašení.",
 		LogTitle = "požár rodinného domu",
 		Color = Color3.fromRGB(205, 45, 45),
 	},
 	{
+		Id = "House",
+		Variant = "FVE",
+		GroupTitle = "Požár rodinného domu",
+		VariantLabel = "S FVE",
+		Title = "Požár domu s FVE",
+		Desc = "Na střeše je fotovoltaika. Panely zůstávají pod napětím i po vypnutí střídače (ML P.47).",
+		LogTitle = "požár rodinného domu s FVE",
+		Color = Color3.fromRGB(205, 45, 45),
+	},
+	{
 		Id = "Car",
 		Variant = "ICE",
+		GroupTitle = "Požár automobilu",
+		VariantLabel = "Benzin",
 		Title = "Požár auta: benzin",
 		Desc = "Hořící motor, kabina a rozlité palivo na silnici s provozem.",
 		LogTitle = "požár benzinového auta",
@@ -1520,42 +1604,70 @@ ScenarioCatalog.List = {
 	{
 		Id = "Car",
 		Variant = "LPG",
+		GroupTitle = "Požár automobilu",
+		VariantLabel = "LPG",
 		Title = "Požár auta: LPG",
 		Desc = "Hořící plyn nechat kontrolovaně vyhořet, chladit nádrž a uhasit zbytek auta.",
 		LogTitle = "požár auta na LPG",
-		Color = Color3.fromRGB(70, 160, 90),
+		Color = Color3.fromRGB(225, 155, 35),
 	},
 	{
 		Id = "Car",
 		Variant = "EV",
+		GroupTitle = "Požár automobilu",
+		VariantLabel = "EV",
 		Title = "Požár auta: elektromobil",
 		Desc = "Odpojení od nabíječky, vypnutí HV části a dlouhé chlazení baterie.",
 		LogTitle = "požár elektromobilu",
-		Color = Color3.fromRGB(45, 130, 215),
+		Color = Color3.fromRGB(225, 155, 35),
 	},
 	{
 		Id = "Garage",
 		Variant = "Standard",
+		GroupTitle = "Požár v garáži / dílně",
+		VariantLabel = "Osoba",
 		Title = "Požár v garáži",
 		Desc = "Uzavřený prostor, nebezpečí backdraftu, záchrana osoby a ventilace.",
 		LogTitle = "požár v garáži",
 		Color = Color3.fromRGB(140, 110, 210),
 	},
 	{
+		Id = "Garage",
+		Variant = "Acetylen",
+		GroupTitle = "Požár v garáži / dílně",
+		VariantLabel = "Acetylen",
+		Title = "Požár dílny: acetylen",
+		Desc = "Tlaková láhev acetylenu uvnitř: chlazení, kontrola teploty termokamerou a bezpečný odstup (ML P.33).",
+		LogTitle = "požár dílny s acetylenovou láhví",
+		Color = Color3.fromRGB(140, 110, 210),
+	},
+	{
+		Id = "Garage",
+		Variant = "FireOnly",
+		GroupTitle = "Požár v garáži / dílně",
+		VariantLabel = "Jen požár",
+		Title = "Požár v garáži (jen požár)",
+		Desc = "Uzavřený prostor bez osoby: nebezpečí backdraftu, hašení a odvětrání PPV.",
+		LogTitle = "požár v garáži bez osoby",
+		Color = Color3.fromRGB(140, 110, 210),
+	},
+	{
 		Id = "Incident",
 		Variant = "Standard",
+		GroupTitle = "Únik nebezpečné látky",
 		Title = "Únik nebezpečné látky",
-		Desc = "Rozpracováno: odstup CAS a zóna, řidič, ochrana okolí, změna větru a předání.",
+		Desc = "Odstup CAS, zóna 15 m, dalekohled na ADR tabulku, utěsnění úniku, dekontaminace s vodou a předání.",
 		LogTitle = "únik nebezpečné látky",
 		Color = Color3.fromRGB(60, 165, 165),
 	},
 	{
 		Id = "Trafo",
 		Variant = "Standard",
+		GroupTitle = "Požár trafostanice",
 		Title = "Požár trafostanice",
-		Desc = "Spadlé vedení vn: zóna 30 m, vypnutí provozovatelem, potom hašení CO2 a mlhou.",
-		LogTitle = "požár trafostanice a spadlé vedení vysokého napětí",
-		Color = Color3.fromRGB(240, 205, 40),
+		Desc = "Stožárový transformátor a spadlý vodič 22 kV. Zóna 30 m, krokové napětí, vypnutí provozovatelem.",
+		LogTitle = "požár trafostanice a spadlé vedení",
+		Color = Color3.fromRGB(215, 185, 45),
 	},
 } :: { ScenarioInfo }
 
@@ -1566,6 +1678,26 @@ function ScenarioCatalog.Find(id: any, variant: any): ScenarioInfo?
 		end
 	end
 	return nil
+end
+
+function ScenarioCatalog.Groups(): { ScenarioGroup }
+	local groups: { ScenarioGroup } = {}
+	local byId: { [string]: ScenarioGroup } = {}
+	for _, info in ipairs(ScenarioCatalog.List) do
+		local g = byId[info.Id]
+		if not g then
+			g = {
+				Id = info.Id,
+				Title = info.GroupTitle or info.Title,
+				Color = info.Color,
+				Variants = {},
+			}
+			byId[info.Id] = g
+			table.insert(groups, g)
+		end
+		table.insert(g.Variants, info)
+	end
+	return groups
 end
 
 return ScenarioCatalog
@@ -2300,6 +2432,7 @@ local NozzleServerService = require(Simulation:WaitForChild("NozzleServerService
 local ExtinguisherService = require(Simulation:WaitForChild("ExtinguisherService"))
 local HazardService = require(Simulation:WaitForChild("HazardService"))
 local GasTankService = require(Simulation:WaitForChild("GasTankService"))
+local AcetyleneService = require(Simulation:WaitForChild("AcetyleneService"))
 local GarageService = require(Simulation:WaitForChild("GarageService"))
 local StretcherService = require(Simulation:WaitForChild("StretcherService"))
 local VentilationService = require(Simulation:WaitForChild("VentilationService"))
@@ -2331,6 +2464,7 @@ NozzleServerService.Init()
 ExtinguisherService.Init()
 HazardService.Init()
 GasTankService.Init()
+AcetyleneService.Init()
 GarageService.Init()
 StretcherService.Init()
 VentilationService.Init()
@@ -3077,6 +3211,8 @@ return CasBuilder
 -- sprcha ze dvou stojek s proudnicí, kartáče a pytle na odložené věci.
 -- Místní souřadnice: -Z míří k nebezpečné zóně (špinavá strana), y = 0 na zemi.
 
+local CollectionService = game:GetService("CollectionService")
+
 local ModelKit = require(script.Parent:WaitForChild("ModelKit"))
 
 local DeconBuilder = {}
@@ -3159,6 +3295,27 @@ function DeconBuilder.Build(parent: Instance, base: CFrame): (Model, BasePart)
 	k:block("Bedna", Vector3.new(1.8, 1.1, 1.2), CFrame.new(-2.6, 0.65, 4.8), Color3.fromRGB(70, 78, 90))
 	k:block("Rucniky", Vector3.new(1.5, 0.3, 0.9), CFrame.new(-2.6, 1.32, 4.8), WHITE, FABRIC)
 	board(k, CFrame.new(3.0, 0, 6), "ČISTÁ STRANA", GREEN, 2.5)
+
+	-- Přívod vody C do sprchy (WaterSocket)
+	local inlet = k:block("DeconInlet", Vector3.new(0.85, 0.85, 0.85), CFrame.new(4.6, 0.45, 6.2), STEEL, METAL, FLAT)
+	CollectionService:AddTag(inlet, "WaterSocket")
+	inlet:SetAttribute("SocketId", "DECON_IN")
+	inlet:SetAttribute("SocketKind", "C_In")
+	inlet:SetAttribute("ParentEquipmentId", "DeconStation")
+	inlet:SetAttribute("ValveOpen", true)
+	inlet:SetAttribute("ConnectedHoseId", "")
+	inlet:SetAttribute("HasNozzle", false)
+	inlet:SetAttribute("PressureBar", 0)
+	local attach = Instance.new("Attachment")
+	attach.Name = "SocketAttach"
+	attach.Parent = inlet
+	local inletPrompt = Instance.new("ProximityPrompt")
+	inletPrompt.ActionText = "Připojit hadici C (přívod vody)"
+	inletPrompt.ObjectText = "Přívod dekontaminace"
+	inletPrompt.HoldDuration = 0.2
+	inletPrompt.MaxActivationDistance = 8
+	inletPrompt.RequiresLineOfSight = false
+	inletPrompt.Parent = inlet
 
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.ActionText = "Opláchnout se"
@@ -3364,12 +3521,14 @@ local TOOL_DEFS: { [string]: { Color: Color3, Size: Vector3, Desc: string } } = 
 	HasiciPrasek = { Color = Color3.fromRGB(200, 24, 24), Size = Vector3.new(0.65, 1.95, 0.65), Desc = "Práškový hasicí přístroj 6 kg (držte levé tlačítko a miřte na spodek plamenů)" },
 	HasiciCO2 = { Color = Color3.fromRGB(200, 24, 24), Size = Vector3.new(0.55, 2.28, 0.55), Desc = "Hasicí přístroj CO2 5 kg (držte levé tlačítko a miřte na spodek plamenů)" },
 	Termokamera = { Color = Color3.fromRGB(230, 110, 20), Size = Vector3.new(0.6, 0.8, 0.9), Desc = "Termokamera (TIC)" },
+	Dalekohled = { Color = Color3.fromRGB(34, 36, 40), Size = Vector3.new(0.9, 0.4, 0.7), Desc = "Dalekohled (držte LMB nebo Q pro přiblížení)" },
 	Halligan = { Color = Color3.fromRGB(150, 155, 165), Size = Vector3.new(0.3, 0.3, 2.6), Desc = "Páčidlo Halligan" },
 	Kuzel = { Color = Color3.fromRGB(245, 105, 20), Size = Vector3.new(1.1, 1.6, 1.1), Desc = "Výstražný kužel (klikněte na zem a položte)" },
 	Paska = { Color = Color3.fromRGB(230, 40, 40), Size = Vector3.new(0.6, 0.6, 0.6), Desc = "Vytyčovací páska (klikněte na zem, kde má stát sloupek)" },
 	PPV = { Color = Color3.fromRGB(220, 175, 30), Size = Vector3.new(1.6, 1.6, 1.2), Desc = "Přetlakový ventilátor" },
 	Ucpavka = { Color = Color3.fromRGB(190, 40, 36), Size = Vector3.new(1.8, 0.16, 1.4), Desc = "Rychloucpávka kanálové vpusti (použijte přímo u vpusti)" },
-	Dekontaminace = { Color = Color3.fromRGB(38, 92, 62), Size = Vector3.new(2.4, 0.8, 0.8), Desc = "Improvizované dekontaminační stanoviště (klikněte na zem na hranici zóny)" },
+	TesniciKlin = { Color = Color3.fromRGB(220, 160, 25), Size = Vector3.new(0.9, 0.5, 0.6), Desc = "Těsnicí klín / bandáž (provizorní zastavení úniku)" },
+	Dekontaminace = { Color = Color3.fromRGB(235, 195, 25), Size = Vector3.new(2.2, 1.3, 1.5), Desc = "Improvizované dekontaminační stanoviště (klikněte na zem na hranici zóny)" },
 	Zebrik = { Color = Color3.fromRGB(200, 204, 210), Size = Vector3.new(0.3, 0.3, 1.0), Desc = "Nastavovací žebřík (klikněte na zem pod oknem v patře)" },
 }
 
@@ -3442,11 +3601,18 @@ local function decorateTool(toolName: string, handle: BasePart)
 		handle.Material = Enum.Material.Rubber
 		addToolPart(handle, Vector3.new(0.8, 0.12, 0.12), CFrame.new(0, 0.2, 0), Color3.fromRGB(30, 31, 34), Enum.Material.SmoothPlastic)
 	elseif toolName == "Dekontaminace" then
-		-- Srolovaná plachta s popruhy
-		handle.Shape = Enum.PartType.Cylinder
-		handle.Material = Enum.Material.Fabric
+		-- Velká žlutočervená bedna dekontaminační soupravy
+		handle.Transparency = 1
+		local yellow = Color3.fromRGB(235, 195, 25)
+		local red = Color3.fromRGB(205, 34, 30)
+		local dark = Color3.fromRGB(34, 36, 40)
+		addToolPart(handle, Vector3.new(2.2, 0.95, 1.45), CFrame.new(0, -0.15, 0), yellow, Enum.Material.SmoothPlastic)
+		addToolPart(handle, Vector3.new(2.3, 0.28, 1.55), CFrame.new(0, 0.45, 0), red, Enum.Material.SmoothPlastic)
 		for _, x in ipairs({ -0.7, 0.7 }) do
-			addToolPart(handle, Vector3.new(0.16, 0.86, 0.86), CFrame.new(x, 0, 0), Color3.fromRGB(30, 31, 34), Enum.Material.Fabric, Enum.PartType.Cylinder)
+			addToolPart(handle, Vector3.new(0.18, 0.96, 1.5), CFrame.new(x, -0.15, 0), red, Enum.Material.SmoothPlastic)
+		end
+		for _, s in ipairs({ -1, 1 }) do
+			addToolPart(handle, Vector3.new(0.1, 0.2, 0.6), CFrame.new(s * 1.15, 0.05, 0), dark, Enum.Material.Metal)
 		end
 	elseif toolName == "Prechod" then
 		-- Hliníková redukce Storz: vzadu spojka B, vpředu (-Z) menší spojka C
@@ -3468,8 +3634,35 @@ local function decorateTool(toolName: string, handle: BasePart)
 			addToolPart(handle, Vector3.new(0.1, 1.5, 0.12), CFrame.new(x, 0, 0), frame, Enum.Material.Metal)
 		end
 	elseif toolName == "Termokamera" then
-		addToolPart(handle, Vector3.new(0.44, 0.5, 0.06), CFrame.new(0, 0.05, 0.46), Color3.fromRGB(25, 35, 50), Enum.Material.Neon)
-		addToolPart(handle, Vector3.new(0.32, 0.32, 0.2), CFrame.new(0, 0.05, -0.48) * CFrame.Angles(0, math.rad(90), 0), Color3.fromRGB(30, 32, 36), Enum.Material.Metal, Enum.PartType.Cylinder)
+		-- Ruční termokamera s pistolovou rukojetí
+		handle.Transparency = 1
+		local body = Color3.fromRGB(230, 115, 22)
+		local dark = Color3.fromRGB(28, 30, 34)
+		addToolPart(handle, Vector3.new(0.52, 0.44, 0.58), CFrame.new(0, 0.18, 0), body, Enum.Material.SmoothPlastic)
+		addToolPart(handle, Vector3.new(0.46, 0.36, 0.04), CFrame.new(0, 0.18, 0.31), dark, Enum.Material.SmoothPlastic)
+		addToolPart(handle, Vector3.new(0.38, 0.28, 0.03), CFrame.new(0, 0.18, 0.33), Color3.fromRGB(40, 88, 130), Enum.Material.Neon)
+		addToolPart(handle, Vector3.new(0.24, 0.32, 0.32), CFrame.new(0, 0.18, -0.36) * CFrame.Angles(0, math.rad(90), 0), dark, Enum.Material.Metal, Enum.PartType.Cylinder)
+		addToolPart(handle, Vector3.new(0.22, 0.52, 0.26), CFrame.new(0, -0.24, 0.12) * CFrame.Angles(math.rad(-15), 0, 0), dark, Enum.Material.Rubber)
+	elseif toolName == "Dalekohled" then
+		handle.Transparency = 1
+		local dark, lens = Color3.fromRGB(30, 32, 36), Color3.fromRGB(60, 120, 160)
+		local axis = CFrame.Angles(0, math.rad(90), 0)
+		for _, x in ipairs({ -0.24, 0.24 }) do
+			addToolPart(handle, Vector3.new(0.65, 0.28, 0.28), CFrame.new(x, 0, 0) * axis, dark, Enum.Material.Metal, Enum.PartType.Cylinder)
+			addToolPart(handle, Vector3.new(0.06, 0.24, 0.24), CFrame.new(x, 0, -0.34) * axis, lens, Enum.Material.Glass, Enum.PartType.Cylinder)
+		end
+		addToolPart(handle, Vector3.new(0.28, 0.1, 0.14), CFrame.new(0, 0.04, 0.05), dark, Enum.Material.Metal)
+	elseif toolName == "TesniciKlin" then
+		-- Zkosený gumový těsnicí klín s červeným upínacím popruhem (bez překrývajících se ploch)
+		handle.Transparency = 1
+		local yellow = Color3.fromRGB(228, 178, 28)
+		local red = Color3.fromRGB(196, 32, 28)
+		local dark = Color3.fromRGB(30, 32, 36)
+		addToolPart(handle, Vector3.new(0.9, 0.16, 0.68), CFrame.new(0, -0.08, 0), yellow, Enum.Material.Rubber)
+		addToolPart(handle, Vector3.new(0.62, 0.14, 0.68), CFrame.new(-0.14, 0.07, 0), yellow, Enum.Material.Rubber)
+		addToolPart(handle, Vector3.new(0.32, 0.12, 0.68), CFrame.new(-0.29, 0.20, 0), yellow, Enum.Material.Rubber)
+		addToolPart(handle, Vector3.new(0.18, 0.44, 0.76), CFrame.new(-0.1, 0.02, 0), red, Enum.Material.Fabric)
+		addToolPart(handle, Vector3.new(0.12, 0.14, 0.44), CFrame.new(-0.52, 0.05, 0), dark, Enum.Material.Metal)
 	end
 end
 
@@ -5035,12 +5228,18 @@ end
 export type FireNodeFn = (string, Vector3, CFrame, any, number, number, string?, Instance) -> Part
 export type VictimFn = (CFrame, Instance, ("Man" | "Woman")?) -> Part
 
-function HouseBuilder.Build(container: Instance, origin: CFrame, addFireNode: FireNodeFn, addVictim: VictimFn): Model
+function HouseBuilder.Build(container: Instance, origin: CFrame, addFireNode: FireNodeFn, addVictim: VictimFn, variant: string?): Model
 	local house = Instance.new("Model")
 	house.Name = "ScenarioHouse"
+	local isFve = variant == "FVE"
+	house:SetAttribute("Variant", if isFve then "FVE" else "Standard")
 	house:SetAttribute("PowerOn", true)
 	house:SetAttribute("GasOn", true)
 	house:SetAttribute("GasCloud", 0)
+	if isFve then
+		house:SetAttribute("FveOff", false)
+		house:SetAttribute("FvePanelsLive", true)
+	end
 
 	local k = ModelKit.new(house, origin)
 	buildShell(k)
@@ -5107,6 +5306,40 @@ function HouseBuilder.Build(container: Instance, origin: CFrame, addFireNode: Fi
 	addFireNode("ChildRoomFire", Vector3.new(3.4, 2, 5), origin * CFrame.new(-10, UPPER + 2, 2.5), "Solid", 560, 85, nil, house)
 
 	addVictim(origin * CFrame.new(7.6, UPPER + 0.5, 2), house, "Woman")
+
+	if isFve then
+		-- Fotovoltaické panely na přední střešní rovině (BŘ ML P.47)
+		for row = 0, 1 do
+			for col = -1, 1 do
+				local px = col * 7.2
+				local py = 20.6 + row * 2.8
+				local pz = 7.4 - row * 4.2
+				local panel = k:block("FvePanel", Vector3.new(6.2, 0.2, 3.8), CFrame.new(px, py, pz) * CFrame.Angles(math.rad(33), 0, 0), Color3.fromRGB(22, 46, 88), Enum.Material.Glass, { Refl = 0.25 })
+				CollectionService:AddTag(panel, "ThermalTarget")
+				panel:SetAttribute("SurfaceTemp", 65)
+			end
+		end
+		-- Střídač / DC odpojovač FVE na pravé zdi vedle hlavního vypínače
+		local fveBox = k:block("FveBox", Vector3.new(0.6, 2.2, 1.8), CFrame.new(HALF_W + 0.3, 4.6, 5.2), Color3.fromRGB(235, 130, 20), Enum.Material.Metal, SOLID)
+		fveBox:SetAttribute("PointKind", "Fve")
+		fveBox:SetAttribute("Done", false)
+		prompt(fveBox, "Vypnout střídač / DC odpojovač FVE", "Střídač FVE (ML P.47)", 0.8, 7)
+		local sign = k:block("FveSign", Vector3.new(0.08, 1.0, 2.4), CFrame.new(HALF_W + 0.1, 6.6, 5.2), Color3.fromRGB(245, 200, 30), nil, { Shadow = false })
+		local sg = Instance.new("SurfaceGui")
+		sg.Face = Enum.NormalId.Right
+		sg.Parent = sign
+		local lbl = Instance.new("TextLabel")
+		lbl.Size = UDim2.fromScale(1, 1)
+		lbl.BackgroundTransparency = 1
+		lbl.Font = Enum.Font.SourceSansBold
+		lbl.TextScaled = true
+		lbl.TextColor3 = Color3.new(0, 0, 0)
+		lbl.Text = "FVE POD NAPĚTÍM"
+		lbl.Parent = sg
+		-- Ohnisko na střeše u panelů: bezpiečně hasí jen roztříštěný proud z ≥ 5 m
+		local fveFire = addFireNode("FveFire", Vector3.new(4.8, 1.6, 3.2), origin * CFrame.new(0, 21.8, 6.6), "Solid", 580, 75, nil, house)
+		fveFire:SetAttribute("IsFve", true)
+	end
 
 	house.Parent = container
 	return house
@@ -5241,11 +5474,17 @@ local function buildSpill(model: Model, truck: CFrame, site: Vector3)
 	-- Výpusť míří ke vpusti
 	local fallen = CFrame.new(site.X - 1.5, ground + 1.47, site.Z + 16.5) * CFrame.Angles(0, math.rad(-78), 0) * CFrame.Angles(0, 0, math.rad(90))
 	local mouth = buildIbc(k, fallen, 0.55, true).Position
-	k:tube("Vytok", mouth, Vector3.new(mouth.X + 0.5, ground + 0.02, mouth.Z), 0.22, LIQUID, nil, { Trans = 0.2, Shadow = false })
+	local stream = k:tube("Vytok", mouth, Vector3.new(mouth.X + 0.5, ground + 0.02, mouth.Z), 0.22, LIQUID, nil, { Trans = 0.2, Shadow = false })
+	stream.CanQuery = true
+	addPrompt(stream, "Provizorně utěsnit únik (těsnicí klín)", "Únik z IBC kontejneru", 1.5)
 	-- Louže z překrývajících se kruhů se pomalu rozlévá
+	local puddleFolder = Instance.new("Folder")
+	puddleFolder.Name = "Louze"
+	puddleFolder.Parent = model
 	for i, spot in ipairs({ { 0.6, 0, 3.6 }, { 2.6, -0.7, 3.2 }, { 4.4, -1.4, 2.6 }, { 2.0, 1.2, 2.2 }, { -0.8, 1.0, 2.0 }, { 5.8, -2.0, 1.6 } }) do
 		local dia = spot[3]
 		local puddle = k:post("Louze", 0.03, dia * 0.5, CFrame.new(mouth.X + spot[1], ground + 0.02 + i * 0.002, mouth.Z + spot[2]), LIQUID, nil, { Trans = 0.12, Refl = 0.12, Shadow = false })
+		puddle.Parent = puddleFolder
 		TweenService:Create(puddle, TweenInfo.new(150, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Size = Vector3.new(0.03, dia, dia) }):Play()
 	end
 end
@@ -5291,6 +5530,106 @@ function IncidentBuilder.Build(container: Instance, base: CFrame, addVictim: Add
 	-- Nárazník zkroucený nárazem
 	k:block("Naraznik", Vector3.new(6.6, 0.9, 0.5), CFrame.new(0.2, 1.7, -10.1) * CFrame.Angles(0, math.rad(6), math.rad(5)), DARK, nil, SOLID)
 	VehicleParts.Plate(k, CFrame.new(0, 2.2, 9.9), "4K2 7318", true)
+
+	-- Oranžová výstražná tabulka ADR (Kemler 80 / UN 1789 — žíravá kapalina) čitelná dalekohledem zpoza zóny
+	local adr = k:block("AdrPlate", Vector3.new(2.0, 1.5, 0.08), CFrame.new(2.0, 4.1, 9.88), Color3.fromRGB(245, 130, 18), nil, FLAT)
+	for _, face in ipairs({ Enum.NormalId.Back, Enum.NormalId.Front }) do
+		local sg = Instance.new("SurfaceGui")
+		sg.Face = face
+		sg.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+		sg.PixelsPerStud = 60
+		sg.Parent = adr
+		local top = Instance.new("TextLabel")
+		top.Size = UDim2.new(1, 0, 0.5, -2)
+		top.BackgroundTransparency = 1
+		top.Font = Enum.Font.SourceSansBold
+		top.TextScaled = true
+		top.TextColor3 = Color3.new(0, 0, 0)
+		top.Text = "80"
+		top.Parent = sg
+		local line = Instance.new("Frame")
+		line.Position = UDim2.new(0, 0, 0.5, -2)
+		line.Size = UDim2.new(1, 0, 0, 4)
+		line.BackgroundColor3 = Color3.new(0, 0, 0)
+		line.BorderSizePixel = 0
+		line.Parent = sg
+		local bot = Instance.new("TextLabel")
+		bot.Position = UDim2.new(0, 0, 0.5, 2)
+		bot.Size = UDim2.new(1, 0, 0.5, -2)
+		bot.BackgroundTransparency = 1
+		bot.Font = Enum.Font.SourceSansBold
+		bot.TextScaled = true
+		bot.TextColor3 = Color3.new(0, 0, 0)
+		bot.Text = "1789"
+		bot.Parent = sg
+	end
+
+	-- Bezpečnostní značka třídy 8 (žíravé látky): kosočtverec se symbolem korodující ruky a povrchu a číslicí 8 dole
+	local diamond = k:block("AdrDiamond", Vector3.new(1.6, 1.6, 0.08), CFrame.new(-0.3, 4.1, 9.88) * CFrame.Angles(0, 0, math.rad(45)), Color3.fromRGB(246, 246, 246), nil, FLAT)
+	for _, face in ipairs({ Enum.NormalId.Back, Enum.NormalId.Front }) do
+		local sg = Instance.new("SurfaceGui")
+		sg.Face = face
+		sg.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+		sg.PixelsPerStud = 60
+		sg.Parent = diamond
+		local border = Instance.new("Frame")
+		border.Size = UDim2.fromScale(1, 1)
+		border.BackgroundColor3 = Color3.new(1, 1, 1)
+		border.BorderSizePixel = 0
+		border.Parent = sg
+		local stroke = Instance.new("UIStroke")
+		stroke.Thickness = 4
+		stroke.Color = Color3.new(0, 0, 0)
+		stroke.Parent = border
+		-- Spodní černá polovina (v otočeném čtverci tvoří roh kolem +X/+Y)
+		local lower = Instance.new("Frame")
+		lower.Position = UDim2.fromScale(0, 0.5)
+		lower.Size = UDim2.fromScale(1, 0.5)
+		lower.BackgroundColor3 = Color3.new(0, 0, 0)
+		lower.BorderSizePixel = 0
+		lower.Rotation = -45
+		lower.AnchorPoint = Vector2.new(0.5, 0.5)
+		lower.Position = UDim2.fromScale(0.72, 0.72)
+		lower.Size = UDim2.fromScale(1.45, 0.75)
+		lower.Parent = border
+		-- Číslice 8 v dolním rohu
+		local num = Instance.new("TextLabel")
+		num.AnchorPoint = Vector2.new(0.5, 0.5)
+		num.Position = UDim2.fromScale(0.78, 0.78)
+		num.Size = UDim2.fromScale(0.45, 0.45)
+		num.Rotation = -45
+		num.BackgroundTransparency = 1
+		num.Font = Enum.Font.SourceSansBold
+		num.TextScaled = true
+		num.TextColor3 = Color3.new(1, 1, 1)
+		num.Text = "8"
+		num.Parent = border
+		-- Symbol korodující ruky a kovového povrchu v horní bílé části
+		local symbol = Instance.new("Frame")
+		symbol.AnchorPoint = Vector2.new(0.5, 0.5)
+		symbol.Position = UDim2.fromScale(0.32, 0.32)
+		symbol.Size = UDim2.fromScale(0.72, 0.52)
+		symbol.Rotation = -45
+		symbol.BackgroundTransparency = 1
+		symbol.Parent = border
+		for _, spec in ipairs({
+			{ 0.16, 0.18, 0.28, 0.12, 35 }, -- zkumavka vlevo
+			{ 0.56, 0.18, 0.28, 0.12, -35 }, -- zkumavka vpravo
+			{ 0.30, 0.42, 0.05, 0.12, 0 }, -- kapka vlevo
+			{ 0.65, 0.42, 0.05, 0.12, 0 }, -- kapka vpravo
+			{ 0.12, 0.68, 0.32, 0.16, 0 }, -- kovový povrch
+			{ 0.54, 0.66, 0.32, 0.14, -8 }, -- ruka
+			{ 0.56, 0.80, 0.26, 0.08, 0 }, -- prsty/důlek
+		}) do
+			local f = Instance.new("Frame")
+			f.Position = UDim2.fromScale(spec[1], spec[2])
+			f.Size = UDim2.fromScale(spec[3], spec[4])
+			f.Rotation = spec[5]
+			f.BackgroundColor3 = Color3.new(0, 0, 0)
+			f.BorderSizePixel = 0
+			f.Parent = symbol
+		end
+	end
 
 	-- Valník s dřevěnou podlahou a hliníkovými bočnicemi, zadní čelo je spadlé
 	k:block("Podlaha", Vector3.new(6.8, 0.4, 14.4), CFrame.new(0, 2.8, 2.6), WOOD, Enum.Material.WoodPlanks, SOLID)
@@ -6237,13 +6576,16 @@ function ProceduralBuilder.BuildCarScenario(container: Instance, driveType: Type
 	car.Parent = container
 end
 
--- Scénář B: Požár v uzavřeném prostoru – Garáž
-function ProceduralBuilder.BuildGarageScenario(container: Instance)
+-- Scénář B: Požár v uzavřeném prostoru – Garáž / dílna (varianty: Standard = osoba, Acetylen, FireOnly)
+function ProceduralBuilder.BuildGarageScenario(container: Instance, variant: string?)
 	ProceduralBuilder.BuildEnvironment(container)
 
 	local garage = Instance.new("Model")
 	garage.Name = "ScenarioGarage"
-	local origin = CFrame.new(20, 0, -28)
+	local mode = if variant == "Acetylen" or variant == "FireOnly" then variant else "Standard"
+	garage:SetAttribute("Variant", mode)
+	-- Posunuto mimo vozovku (levá stěna x = 16, obrubník je na x = 14,8)
+	local origin = CFrame.new(25, 0, -28)
 
 	-- Podlaha a stěny garáže
 	makePart("GarageFloor", Vector3.new(18, 0.4, 20), origin * CFrame.new(0, 0.2, 0), Color3.fromRGB(95, 95, 100), Enum.Material.Concrete, garage)
@@ -6322,19 +6664,45 @@ function ProceduralBuilder.BuildGarageScenario(container: Instance)
 	addFireNode("GarageCarFire", Vector3.new(4.5, 1.8, 5.5), origin * CFrame.new(-1.5, 1.4, -1.0), "Solid", 680, 100, "MainDoor", garage)
 	addFireNode("TireRackFire", Vector3.new(3.2, 2.2, 3.2), origin * CFrame.new(5.0, 1.6, -5.0), "Solid", 590, 90, "MainDoor", garage)
 
-	addVictim(origin * CFrame.new(-5.2, 0.9, -5.5), garage)
+	if mode == "Standard" then
+		addVictim(origin * CFrame.new(-5.2, 0.9, -5.5), garage)
+	elseif mode == "Acetylen" then
+		-- Pracovní stůl a dobře viditelná kaštanově hnědá tlaková láhev acetylenu u vchodu vlevo (BŘ ML P.33)
+		makePart("Workbench", Vector3.new(2.2, 2.4, 4.4), origin * CFrame.new(-6.6, 1.2, 2.5), Color3.fromRGB(122, 92, 62), Enum.Material.WoodPlanks, garage)
+		local bottle = makeCylinder("AcetyleneBottle", 5.0, 1.45, origin * CFrame.new(-4.8, 2.5, 2.5) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(128, 38, 30), Enum.Material.Metal, garage)
+		CollectionService:AddTag(bottle, "ThermalTarget")
+		CollectionService:AddTag(bottle, "AcetyleneBottle")
+		bottle:SetAttribute("SurfaceTemp", 45)
+		bottle:SetAttribute("Exploded", false)
+		garage:SetAttribute("BottleTemp", 45)
+		garage:SetAttribute("AcetyleneWatchSec", 0)
+		local band = makePart("AcetyleneLabel", Vector3.new(0.08, 0.9, 1.35), origin * CFrame.new(-4.8, 3.0, 3.24), Color3.fromRGB(245, 245, 242), Enum.Material.SmoothPlastic, garage, true, false)
+		local bGui = Instance.new("SurfaceGui")
+		bGui.Face = Enum.NormalId.Front
+		bGui.Parent = band
+		local bLbl = Instance.new("TextLabel")
+		bLbl.Size = UDim2.fromScale(1, 1)
+		bLbl.BackgroundTransparency = 1
+		bLbl.Font = Enum.Font.SourceSansBold
+		bLbl.TextScaled = true
+		bLbl.TextColor3 = Color3.fromRGB(128, 38, 30)
+		bLbl.Text = "ACETYLEN"
+		bLbl.Parent = bGui
+		makeCylinder("AcetyleneValve", 0.85, 0.5, origin * CFrame.new(-4.8, 5.35, 2.5) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(196, 178, 92), Enum.Material.Metal, garage)
+		makeCylinder("AcetyleneGauge", 0.25, 0.55, origin * CFrame.new(-4.35, 5.55, 2.75) * CFrame.Angles(0, math.rad(90), 0), Color3.fromRGB(235, 235, 230), Enum.Material.Metal, garage)
+	end
 
 	garage.Parent = container
 	-- Kam zaparkuje přivolaná sanitka: mimo osu vrat i odvod kouře zadním oknem, zádí k zásahu
-	container:SetAttribute("Spot_Ambulance", CFrame.new(21, 0, 26) * CFrame.Angles(0, math.pi, 0))
+	container:SetAttribute("Spot_Ambulance", CFrame.new(25, 0, 26) * CFrame.Angles(0, math.pi, 0))
 end
 
--- Scénář C: Požár rodinného domu vpravo od silnice, průčelím k ní
-function ProceduralBuilder.BuildHouseScenario(container: Instance): Model
+-- Scénář C: Požár rodinného domu vpravo od silnice, průčelím k ní (varianty: Standard, FVE)
+function ProceduralBuilder.BuildHouseScenario(container: Instance, variant: string?): Model
 	ProceduralBuilder.BuildEnvironment(container)
 	-- Přivolaná sanitka zaparkuje na návětrné straně, zádí k zásahu; nosítka jsou asi 20 m od domu, mimo práci družstva
 	container:SetAttribute("Spot_Ambulance", CFrame.new(21, 0, -110))
-	return HouseBuilder.Build(container, CFrame.new(40, 0, -28) * CFrame.Angles(0, math.rad(-90), 0), addFireNode, addVictim)
+	return HouseBuilder.Build(container, CFrame.new(40, 0, -28) * CFrame.Angles(0, math.rad(-90), 0), addFireNode, addVictim, variant)
 end
 
 -- Scénář D: nehoda nákladního auta na vzdáleném konci silnice
@@ -8252,6 +8620,141 @@ return VictimBuilder
         </Properties>
         <Item class="ModuleScript" referent="46">
           <Properties>
+            <string name="Name">AcetyleneService</string>
+            <string name="Source"><![CDATA[--!strict
+-- Tlaková láhev acetylenu v požáru dílny (BŘ ML P.33, N.16):
+-- zahřívání od požáru, samovolný tepelný rozklad nad 75 °C, výbuch nad 180 °C
+-- a kontrola stability teploty po uhašení.
+
+local Workspace = game:GetService("Workspace")
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local CollectionService = game:GetService("CollectionService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("Config"))
+local Arrival = require(Shared:WaitForChild("Arrival"))
+
+local Core = script.Parent.Parent:WaitForChild("Core")
+local InstructorService = require(Core:WaitForChild("InstructorService"))
+
+local AcetyleneService = {}
+
+local STEP = 0.25
+
+local function num(inst: Instance, name: string): number
+	local v = inst:GetAttribute(name)
+	return if typeof(v) == "number" then v else 0
+end
+
+local function explode(garage: Model, bottle: BasePart)
+	bottle:SetAttribute("Exploded", true)
+	garage:SetAttribute("BottleExploded", true)
+	bottle.Transparency = 1
+	local exp = Instance.new("Explosion")
+	exp.Position = bottle.Position
+	exp.BlastRadius = 18
+	exp.BlastPressure = 0
+	exp.DestroyJointRadiusPercent = 0
+	exp.ExplosionType = Enum.ExplosionType.NoCraters
+	exp.Parent = Workspace
+	for _, p in ipairs(Players:GetPlayers()) do
+		local char = p.Character
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		local hrp = char and char.PrimaryPart
+		if hum and hrp then
+			local d = (hrp.Position - bottle.Position).Magnitude
+			if d < 28 then
+				hum:TakeDamage(95 * (1 - 0.75 * d / 28))
+			end
+		end
+	end
+	InstructorService.TriggerRule("ACETYLENE_EXPLOSION")
+end
+
+local function stepBottle(garage: Model, bottle: BasePart, dt: number)
+	if bottle:GetAttribute("Exploded") == true then
+		return
+	end
+	local cfg = Config.Acetylene
+	local temp = num(bottle, "SurfaceTemp")
+	local activeFires = 0
+	for _, child in ipairs(garage:GetChildren()) do
+		if CollectionService:HasTag(child, "FireNode") and child:GetAttribute("Active") == true then
+			activeFires += 1
+		end
+	end
+
+	local door = garage:FindFirstChild("MainDoor")
+	local doorOpen = door ~= nil and door:GetAttribute("IsOpen") == true
+	local delta = activeFires * cfg.HEAT_PER_FIRE * (if doorOpen then 1 else cfg.CLOSED_FACTOR)
+	if temp >= cfg.DECOMP_TEMP then
+		delta += cfg.SELF_HEAT_RATE
+	elseif activeFires == 0 then
+		delta -= cfg.COOLING_RATE
+	end
+	temp = math.max(Config.Fire.TEMP_AMBIENT, temp + delta * dt)
+	-- Dokud jsou vrata zavřená, láhev se rozehřeje (viditelné na termokameře), ale předčasně nevybuchne
+	if not doorOpen then
+		temp = math.min(temp, cfg.DECOMP_TEMP - 5)
+	end
+	bottle:SetAttribute("SurfaceTemp", temp)
+	garage:SetAttribute("BottleTemp", math.round(temp))
+
+	if temp >= cfg.EXPLODE_TEMP then
+		explode(garage, bottle)
+		return
+	end
+
+	if temp >= cfg.HOT_WARN_TEMP then
+		for _, p in ipairs(Players:GetPlayers()) do
+			local hrp = p.Character and p.Character.PrimaryPart
+			if hrp and (hrp.Position - bottle.Position).Magnitude < 12 then
+				InstructorService.TriggerRule("ACETYLENE_HOT_NEAR", p)
+			end
+		end
+	end
+
+	if garage:GetAttribute("FiresDone") == true and temp <= cfg.SAFE_TEMP then
+		local watch = num(garage, "AcetyleneWatchSec") + dt
+		garage:SetAttribute("AcetyleneWatchSec", watch)
+		if watch >= cfg.WATCH_SEC and garage:GetAttribute("BottleDone") ~= true then
+			garage:SetAttribute("BottleDone", true)
+			InstructorService.LogEvent("Acetylenová láhev je ochlazená a její teplota nestoupá (BŘ ML P.33).")
+		end
+	else
+		garage:SetAttribute("AcetyleneWatchSec", 0)
+	end
+end
+
+function AcetyleneService.Init()
+	local accum = 0.0
+	RunService.Heartbeat:Connect(function(dt)
+		accum += dt
+		if accum < STEP then
+			return
+		end
+		local stepDt = accum
+		accum = 0.0
+		if Arrival.EnRoute() then
+			return
+		end
+		local active = Workspace:FindFirstChild("ActiveScenario")
+		local garage = active and active:FindFirstChild("ScenarioGarage")
+		local bottle = garage and garage:FindFirstChild("AcetyleneBottle")
+		if garage and garage:IsA("Model") and bottle and bottle:IsA("BasePart") then
+			stepBottle(garage, bottle, stepDt)
+		end
+	end)
+end
+
+return AcetyleneService
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="47">
+          <Properties>
             <string name="Name">CasualtyService</string>
             <string name="Source"><![CDATA[--!strict
 -- Padlí hasiči: kdo přijde o zdraví, zůstane ležet na místě. Když padne celé družstvo,
@@ -8571,7 +9074,7 @@ return CasualtyService
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="47">
+        <Item class="ModuleScript" referent="48">
           <Properties>
             <string name="Name">ChecklistService</string>
             <string name="Source"><![CDATA[--!strict
@@ -8624,6 +9127,7 @@ local MESSAGES: { [string]: string } = {
 	EntryDone = "Hasič vstoupil do garáže v dýchací technice.",
 	RescueDone = "Osobu z garáže převzala záchranná služba.",
 	AirDone = "Objekt je odvětraný.",
+	BottleDone = "Acetylenová láhev je ochlazená a stabilní (ML P.33).",
 	AllDone = "Zásah splněn. Místo zásahu předejte.",
 }
 
@@ -8633,6 +9137,8 @@ local CAR_STEPS: { [string]: { string } } = {
 	EV = { "CasDone", "RoadDone", "MaskDone", "SurveyDone", "WaterDone", "CoverDone", "ChargerDone", "HvDone", "FiresDone", "BatteryDone" },
 }
 local GARAGE_STEPS = { "CasDone", "SurveyDone", "WaterDone", "VentDone", "DoorDone", "EntryDone", "RescueDone", "FiresDone", "AirDone" }
+local GARAGE_ACETYLEN_STEPS = { "CasDone", "SurveyDone", "WaterDone", "VentDone", "DoorDone", "EntryDone", "BottleDone", "FiresDone", "AirDone" }
+local GARAGE_FIRE_ONLY_STEPS = { "CasDone", "SurveyDone", "WaterDone", "VentDone", "DoorDone", "EntryDone", "FiresDone", "AirDone" }
 
 local SURVEY_TEXT: { [string]: { Left: string, Right: string } } = {
 	ICE = {
@@ -8912,7 +9418,9 @@ local function step()
 	else
 		stepGarageSurvey(model, base, people)
 		stepGarage(model, people)
-		finish(model, GARAGE_STEPS, DONE_TEXT)
+		local gvar = (model:GetAttribute("Variant") or "Standard") :: string
+		local gsteps = if gvar == "Acetylen" then GARAGE_ACETYLEN_STEPS elseif gvar == "FireOnly" then GARAGE_FIRE_ONLY_STEPS else GARAGE_STEPS
+		finish(model, gsteps, DONE_TEXT)
 	end
 end
 
@@ -8936,7 +9444,7 @@ return ChecklistService
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="48">
+        <Item class="ModuleScript" referent="49">
           <Properties>
             <string name="Name">DriveService</string>
             <string name="Source"><![CDATA[--!strict
@@ -9427,7 +9935,7 @@ return DriveService
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="49">
+        <Item class="ModuleScript" referent="50">
           <Properties>
             <string name="Name">ExtinguisherService</string>
             <string name="Source"><![CDATA[--!strict
@@ -9596,7 +10104,7 @@ return ExtinguisherService
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="50">
+        <Item class="ModuleScript" referent="51">
           <Properties>
             <string name="Name">FireService</string>
             <string name="Source"><![CDATA[--!strict
@@ -9763,6 +10271,14 @@ function FireService.ApplyWaterToPart(
 		return
 	end
 
+	-- 2b. Chlazení tlakové láhve acetylenu (BŘ ML P.33)
+	if CollectionService:HasTag(hitPart, "AcetyleneBottle") then
+		local temp = (hitPart:GetAttribute("SurfaceTemp") or Config.Fire.TEMP_AMBIENT) :: number
+		local nextTemp = math.max(Config.Fire.TEMP_AMBIENT, temp - 14.0 * flowScale * dt)
+		hitPart:SetAttribute("SurfaceTemp", nextTemp)
+		return
+	end
+
 	-- 3. Přímý zásah ohniska FireNode
 	if not CollectionService:HasTag(hitPart, "FireNode") then
 		return
@@ -9812,6 +10328,13 @@ function FireService.ApplyWaterToPart(
 	end
 	if house and house:GetAttribute("PowerOn") == true then
 		shockRule, shockDamage = "HOUSE_POWER_SHOCK", Config.House.SHOCK_DAMAGE
+	end
+	if house and hitPart:GetAttribute("IsFve") == true and house:GetAttribute("FvePanelsLive") == true and shooter then
+		local root = shooter.Character and shooter.Character.PrimaryPart
+		local dist = if root then (root.Position - hitPart.Position).Magnitude else 0
+		if pattern == Config.NozzlePatterns.COMPACT or dist < Config.House.FVE_SAFE_DIST then
+			shockRule, shockDamage = "HOUSE_FVE_SHOCK", Config.House.SHOCK_DAMAGE
+		end
 	end
 	if shockRule and shooter then
 		shock(shooter, shockRule, shockDamage, dt)
@@ -10023,7 +10546,7 @@ return FireService
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="51">
+        <Item class="ModuleScript" referent="52">
           <Properties>
             <string name="Name">GarageService</string>
             <string name="Source"><![CDATA[--!strict
@@ -10386,7 +10909,7 @@ return GarageService
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="52">
+        <Item class="ModuleScript" referent="53">
           <Properties>
             <string name="Name">GasTankService</string>
             <string name="Source"><![CDATA[--!strict
@@ -10636,7 +11159,7 @@ return GasTankService
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="53">
+        <Item class="ModuleScript" referent="54">
           <Properties>
             <string name="Name">HazardService</string>
             <string name="Source"><![CDATA[--!strict
@@ -11051,7 +11574,7 @@ return HazardService
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="54">
+        <Item class="ModuleScript" referent="55">
           <Properties>
             <string name="Name">HoseService</string>
             <string name="Source"><![CDATA[--!strict
@@ -11100,6 +11623,10 @@ local function refreshSockets()
 			end
 		end
 	end
+end
+
+function HoseService.RefreshSockets()
+	refreshSockets()
 end
 
 function HoseService.GetSocketSnapshots(): { [string]: Types.SocketState }
@@ -12424,7 +12951,7 @@ return HoseService
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="55">
+        <Item class="ModuleScript" referent="56">
           <Properties>
             <string name="Name">HouseService</string>
             <string name="Source"><![CDATA[--!strict
@@ -12536,6 +13063,10 @@ local function bindEnergy(house: Model, box: BasePart)
 				end
 			end
 			InstructorService.LogEvent(string.format("%s vypnul elektřinu hlavním vypínačem.", player.Name))
+		elseif box:GetAttribute("PointKind") == "Fve" then
+			house:SetAttribute("FveOff", true)
+			InstructorService.LogEvent(string.format("%s vypnul střídač FVE. Pozor: panely na střeše zůstávají na světle pod napětím (BŘ ML P.47)!", player.Name))
+			InstructorService.Notify(player, "Fotovoltaika (ML P.47)", "Střídač je vypnutý, ale samotné panely zůstávají na světle pod napětím! Haste roztříštěným proudem z ≥ 5 m.")
 		else
 			house:SetAttribute("GasOn", false)
 			InstructorService.LogEvent(string.format("%s uzavřel hlavní uzávěr plynu.", player.Name))
@@ -12714,8 +13245,11 @@ local function stepFires(house: Model)
 	if left == 0 and house:GetAttribute("GasOn") ~= true then
 		complete(house, "FiresDone", "Všechna ohniska v domě jsou uhašená.")
 	end
-	if house:GetAttribute("EnergyDone") ~= true and house:GetAttribute("PowerOn") ~= true and house:GetAttribute("GasOn") ~= true then
-		complete(house, "EnergyDone", "Elektřina i plyn jsou vypnuté.")
+	local fveOk = house:GetAttribute("Variant") ~= "FVE" or house:GetAttribute("FveOff") == true
+	if house:GetAttribute("EnergyDone") ~= true and house:GetAttribute("PowerOn") ~= true and house:GetAttribute("GasOn") ~= true and fveOk then
+		complete(house, "EnergyDone", if house:GetAttribute("Variant") == "FVE"
+			then "Elektřina, plyn a střídač FVE jsou vypnuté (panely zůstávají na světle pod napětím)."
+			else "Elektřina i plyn jsou vypnuté.")
 	end
 	if house:GetAttribute("AllDone") ~= true then
 		for _, step in ipairs({ "CasDone", "SurveyDone", "EnergyDone", "LadderDone", "WaterDone", "EntryDone", "RescueDone", "FiresDone", "AirDone" }) do
@@ -12771,7 +13305,7 @@ return HouseService
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="56">
+        <Item class="ModuleScript" referent="57">
           <Properties>
             <string name="Name">IncidentService</string>
             <string name="Source"><![CDATA[--!strict
@@ -12798,22 +13332,25 @@ local ServiceVehicle = require(Core:WaitForChild("ServiceVehicle"))
 local UnitTruckBuilder = require(Core:WaitForChild("UnitTruckBuilder"))
 
 local ExtinguisherService = require(script.Parent:WaitForChild("ExtinguisherService"))
+local HoseService = require(script.Parent:WaitForChild("HoseService"))
 local NozzleServerService = require(script.Parent:WaitForChild("NozzleServerService"))
 local RadioService = require(script.Parent:WaitForChild("RadioService"))
 
 local IncidentService = {}
 
 local STEP = 0.25
-local STEPS = { "DistanceDone", "UpwindDone", "RearDone", "RoadDone", "ZoneDone", "CoverDone", "MaskDone", "RescueDone", "DriverDone", "AroundDone", "WindDone", "DeconDone" }
+local STEPS = { "DistanceDone", "UpwindDone", "RearDone", "RoadDone", "IdentifyDone", "ZoneDone", "CoverDone", "MaskDone", "RescueDone", "DriverDone", "LeakStopped", "AroundDone", "WindDone", "DeconDone" }
 local MESSAGES: { [string]: string } = {
 	DistanceDone = "CAS stojí v odstupu aspoň 100 m.",
 	UpwindDone = "CAS stojí na návětrné straně.",
 	RearDone = "CAS stojí zádí k místu úniku.",
 	RoadDone = "Silnice je uzavřená v obou směrech.",
+	IdentifyDone = "Rozpoznána látka: Kemler 80 / UN 1789 (žíravá kapalina).",
 	ZoneDone = "Předběžná nebezpečná zóna 15 m je vytyčená páskou.",
 	MaskDone = "Hasič vstoupil do zóny s nasazenou maskou IDP.",
 	RescueDone = "Řidič je mimo nebezpečnou zónu.",
 	DriverDone = "Řidič je předaný zdravotnické záchranné službě.",
+	LeakStopped = "Únik z IBC kontejneru byl provizorně zastaven těsnicím klínem.",
 	AroundDone = "Obyvatelé jsou varovaní, vpusť utěsněná a akumulátor odpojený.",
 	CoverDone = "Trojitá ochrana je připravená: voda, práškový a CO2 hasicí přístroj.",
 	WindDone = "Změna větru je zkontrolovaná.",
@@ -12826,20 +13363,23 @@ local MISSING: { [string]: string } = {
 	UpwindDone = "CAS na návětrné straně",
 	RearDone = "natočení CAS",
 	RoadDone = "uzavření silnice",
+	IdentifyDone = "rozpoznání látky (dalekohled na ADR tabulku)",
 	ZoneDone = "vytyčení zóny",
 	CoverDone = "trojitá ochrana (voda, práškový a CO2 přístroj)",
 	MaskDone = "vstup do zóny s maskou IDP",
 	RescueDone = "záchrana řidiče",
 	DriverDone = "předání řidiče",
+	LeakStopped = "provizorní zastavení úniku",
 	AroundDone = "ochrana okolí",
 	WindDone = "kontrola větru",
-	DeconDone = "dekontaminační stanoviště a oplach hasičů ze zóny",
+	DeconDone = "dekontaminační stanoviště s vodou a oplach hasičů ze zóny",
 }
 
 local elapsed = 0.0 -- s od začátku zásahu
 local windFrom: Vector3? = nil -- směr větru před změnou
 
 local exposed: { [Player]: boolean } = {} -- hasiči, kteří byli v zóně a ještě neprošli oplachem
+local inZone: { [Player]: boolean } = {} -- byl hráč v minulém kroku uvnitř zóny?
 local rinsed = 0
 
 local logged: { [string]: boolean } = {}
@@ -13013,30 +13553,85 @@ local function flatDistance(a: Vector3, b: Vector3): number
 	return ((a - b) * Vector3.new(1, 0, 1)).Magnitude
 end
 
--- Kdo vstoupil do zóny, musí po odchodu projít oplachem
-local function stepDecon(model: Model, center: Vector3)
-	local radius = Config.Incident.ZONE_RADIUS * Config.STUDS_PER_METER
-	local left = 0
-	for _, player in ipairs(Players:GetPlayers()) do
-		local root = player.Character and player.Character.PrimaryPart
-		if root and flatDistance(root.Position, center) < radius then
-			exposed[player] = true
-			-- Nejmenší přípustná ochrana v zóně je dýchací přístroj (BŘ ML L.1, L.4)
-			local air = player:GetAttribute("ScbaAirBar")
-			if model:GetAttribute("MaskDone") ~= true and player:GetAttribute("ScbaMaskOn") == true and typeof(air) == "number" and air > 0 then
-				setStep(model, "MaskDone", true)
+local function hasDeconWater(model: Model): boolean
+	if model:GetAttribute("DeconWaterForce") == true then
+		return true
+	end
+	local station = model:FindFirstChild("DeconStation")
+	local inlet = station and station:FindFirstChild("DeconInlet")
+	local pressure = inlet and inlet:GetAttribute("PressureBar")
+	return typeof(pressure) == "number" and pressure >= 2.0
+end
+
+local function inPuddle(model: Model, pos: Vector3): boolean
+	local folder = model:FindFirstChild("Louze")
+	if not folder then
+		return false
+	end
+	for _, disc in ipairs(folder:GetChildren()) do
+		if disc:IsA("BasePart") then
+			if flatDistance(pos, disc.Position) < disc.Size.Y / 2 + 0.5 then
+				return true
 			end
 		end
+	end
+	return false
+end
+
+-- Kdo vstoupil do zóny, musí po odchodu projít oplachem (mimo přímou záchranu osoby)
+local function stepDecon(model: Model, center: Vector3, dt: number)
+	local radius = Config.Incident.ZONE_RADIUS * Config.STUDS_PER_METER
+	local station = model:FindFirstChild("DeconStation")
+	local deconPos = if station and station:IsA("Model") and station.PrimaryPart then station.PrimaryPart.Position else nil
+	local deconWater = hasDeconWater(model)
+	model:SetAttribute("DeconWater", deconWater)
+
+	local left = 0
+	for _, player in ipairs(Players:GetPlayers()) do
+		local char = player.Character
+		local root = char and char.PrimaryPart
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		local inside = false
+		if root and hum and hum.Health > 0 then
+			local dist = flatDistance(root.Position, center)
+			inside = dist < radius
+			if inside then
+				exposed[player] = true
+				local air = player:GetAttribute("ScbaAirBar")
+				local masked = player:GetAttribute("ScbaMaskOn") == true and typeof(air) == "number" and air > 0
+				if masked then
+					if model:GetAttribute("MaskDone") ~= true then
+						setStep(model, "MaskDone", true)
+					end
+				else
+					InstructorService.TriggerRule("INCIDENT_NO_MASK", player)
+					hum:TakeDamage(Config.Incident.HAZARD_DAMAGE * dt)
+				end
+				if inPuddle(model, root.Position) then
+					InstructorService.TriggerRule("INCIDENT_PUDDLE", player)
+					hum:TakeDamage(Config.Incident.PUDDLE_DAMAGE * dt)
+				end
+			elseif inZone[player] and exposed[player] and dist >= radius + 2 then
+				-- Hasič opustil nebezpečnou zónu: bez záchrany osoby smí jen přes dekontaminační stanoviště
+				local rescuing = char:GetAttribute("CarryMode") ~= nil
+				local viaDecon = deconPos ~= nil and flatDistance(root.Position, deconPos) <= 14
+				if not rescuing and not viaDecon then
+					InstructorService.TriggerRule("INCIDENT_LEFT_NO_DECON", player)
+				end
+			end
+		end
+		inZone[player] = inside
 		-- Na padlého se nečeká, po obnovení nastoupí s čistou výstrojí
 		if player:GetAttribute("Down") == true then
 			exposed[player] = nil
+			inZone[player] = nil
 		end
 		if exposed[player] then
 			left += 1
 		end
 	end
 	model:SetAttribute("DeconLeft", left)
-	setStep(model, "DeconDone", model:GetAttribute("DeconBuilt") == true and rinsed > 0 and left == 0)
+	setStep(model, "DeconDone", model:GetAttribute("DeconBuilt") == true and deconWater and rinsed > 0 and left == 0)
 end
 
 -- Stanoviště stojí těsně za hranicí zóny na návětrné straně, další kliknutí ho přesune
@@ -13066,11 +13661,14 @@ local function placeDecon(player: Player, target: Vector3)
 	end
 	local ground = Ground.Snap(target)
 	local station, basin = DeconBuilder.Build(model, CFrame.lookAt(ground, ground - out.Unit))
+	HoseService.RefreshSockets()
 	model:SetAttribute("DeconBuilt", true)
 	InstructorService.LogEvent(string.format("%s postavil improvizované dekontaminační stanoviště na hranici zóny.", player.Name))
 	local prompt = basin:FindFirstChildOfClass("ProximityPrompt") :: ProximityPrompt
 	prompt.PromptButtonHoldBegan:Connect(function()
-		DeconBuilder.Spray(station, true)
+		if hasDeconWater(model) then
+			DeconBuilder.Spray(station, true)
+		end
 	end)
 	prompt.PromptButtonHoldEnded:Connect(function()
 		DeconBuilder.Spray(station, false)
@@ -13080,13 +13678,17 @@ local function placeDecon(player: Player, target: Vector3)
 			InstructorService.Notify(who, "Dekontaminace", "V zóně jste nebyli, oplach nepotřebujete.")
 			return
 		end
+		if not hasDeconWater(model) then
+			InstructorService.Notify(who, "Dekontaminace", "Dekontaminace nemá vodu. Připojte hadici C pod tlakem (spojka u čisté strany).")
+			return
+		end
 		exposed[who] = nil
 		rinsed += 1
 		InstructorService.LogEvent(string.format("%s prošel oplachem na dekontaminačním stanovišti.", who.Name))
 	end)
 end
 
-local function step(model: Model, center: Vector3)
+local function step(model: Model, center: Vector3, dt: number)
 	local dist, upwind, rear = judgeCas(center)
 	model:SetAttribute("CasDistance", math.floor(dist))
 	-- Místo CAS se hodnotí, až vůz stojí se zařazeným P (i po dalším přejetí); za jízdy se mění jen vzdálenost
@@ -13108,7 +13710,7 @@ local function step(model: Model, center: Vector3)
 	stepZone(model, center)
 	stepDriver(model)
 	stepWind(model)
-	stepDecon(model, center)
+	stepDecon(model, center, dt)
 	-- Hasební prostředky pro případ vznícení úniku čekají u hranice zóny (BŘ ML L.1)
 	if model:GetAttribute("CoverDone") ~= true then
 		local reach = (Config.Incident.ZONE_RADIUS + Config.Incident.DECON_BAND) * Config.STUDS_PER_METER
@@ -13172,7 +13774,20 @@ function IncidentService.Bind(model: Model)
 	elapsed = 0
 	windFrom = nil
 	table.clear(exposed)
+	table.clear(inZone)
 	rinsed = 0
+
+	bindPrompt(model, "Vytok", function(player, stream)
+		local wedge = player.Character and player.Character:FindFirstChild("TesniciKlin")
+		if not wedge then
+			InstructorService.Notify(player, "Vybavení", "K provizornímu zastavení úniku vezměte těsnicí klín / bandáž (pravá roleta CAS).")
+			return false
+		end
+		wedge:Destroy()
+		stream.Transparency = 1
+		setStep(model, "LeakStopped", true)
+		return true
+	end)
 
 	bindPrompt(model, "HomeDoor", function(player)
 		aroundTask(model, string.format("%s varoval obyvatele domu: zavřít okna, vypnout větrání a zůstat uvnitř.", player.Name))
@@ -13221,8 +13836,19 @@ function IncidentService.Init()
 			placeDecon(player, cf.Position)
 		end
 	end)
+	Remotes.Get("BinocularsSpot").OnServerEvent:Connect(function(player, target)
+		local model = site()
+		if not model or model:GetAttribute("IdentifyDone") == true then
+			return
+		end
+		if typeof(target) == "Instance" and target.Name == "AdrPlate" and target:IsDescendantOf(model) then
+			setStep(model, "IdentifyDone", true)
+			InstructorService.Notify(player, "Rozpoznaná látka", "ADR 80 / UN 1789 — žíravá kapalina.")
+		end
+	end)
 	Players.PlayerRemoving:Connect(function(player)
 		exposed[player] = nil
+		inZone[player] = nil
 	end)
 
 	local accum = 0.0
@@ -13238,7 +13864,7 @@ function IncidentService.Init()
 			if not Arrival.EnRoute() then
 				elapsed += stepDt
 			end
-			step(model, center)
+			step(model, center, stepDt)
 		end
 	end)
 end
@@ -13247,7 +13873,7 @@ return IncidentService
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="57">
+        <Item class="ModuleScript" referent="58">
           <Properties>
             <string name="Name">LadderService</string>
             <string name="Source"><![CDATA[--!strict
@@ -13423,7 +14049,7 @@ return LadderService
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="58">
+        <Item class="ModuleScript" referent="59">
           <Properties>
             <string name="Name">LobbyService</string>
             <string name="Source"><![CDATA[--!strict
@@ -13532,7 +14158,7 @@ return LobbyService
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="59">
+        <Item class="ModuleScript" referent="60">
           <Properties>
             <string name="Name">NozzleServerService</string>
             <string name="Source"><![CDATA[--!strict
@@ -14009,7 +14635,7 @@ return NozzleServerService
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="60">
+        <Item class="ModuleScript" referent="61">
           <Properties>
             <string name="Name">PerimeterService</string>
             <string name="Source"><![CDATA[--!strict
@@ -14182,7 +14808,7 @@ return PerimeterService
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="61">
+        <Item class="ModuleScript" referent="62">
           <Properties>
             <string name="Name">PumpService</string>
             <string name="Source"><![CDATA[--!strict
@@ -14408,6 +15034,11 @@ function PumpService.Init()
 				local state: any = if socket.ConnectedHoseId ~= "" then res.ByHose[socket.ConnectedHoseId] else res.BySocket[id]
 				local live = state ~= nil and (socket.SocketKind == "B_In" or socket.ValveOpen)
 				HoseService.SetReading(id, if live then state.PressureBar else 0, if live then state.FlowLpm else 0)
+			elseif socket.SocketKind == "C_In" then
+				local state: any = if socket.ConnectedHoseId ~= "" then res.ByHose[socket.ConnectedHoseId] else res.BySocket[id]
+				local p = if state then state.PressureBar else 0
+				local f = if state then state.FlowLpm else 0
+				HoseService.SetReading(id, p, f)
 			end
 		end
 
@@ -14454,7 +15085,7 @@ return PumpService
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="62">
+        <Item class="ModuleScript" referent="63">
           <Properties>
             <string name="Name">RadioService</string>
             <string name="Source"><![CDATA[--!strict
@@ -14476,6 +15107,7 @@ local Remotes = require(Shared:WaitForChild("Net"):WaitForChild("Remotes"))
 local Core = script.Parent.Parent:WaitForChild("Core")
 local InstructorService = require(Core:WaitForChild("InstructorService"))
 local ServiceVehicle = require(Core:WaitForChild("ServiceVehicle"))
+local TrafficService = require(script.Parent:WaitForChild("TrafficService"))
 
 local RadioService = {}
 
@@ -14496,6 +15128,7 @@ local lineCount = 0
 local staged = 0.0 -- s od zaparkování CAS
 local waiting = 0.0 -- s, po které je zraněný venku a sanitka není přivolaná
 local firesAtStart = 0
+local clearTraffic: (player: Player?) -> ()
 
 -- Scénář si příjezd složky řídí sám místo obecného vozu, který zaparkuje na krajnici
 function RadioService.SetHandler(serviceId: string, handler: Handler)
@@ -14544,6 +15177,24 @@ local function setHere(service: RadioCatalog.Service)
 	folder:SetAttribute("Here_" .. service.Id, true)
 	say(service.Title, service.Here)
 	InstructorService.LogEvent(service.Here)
+	if service.Id == "Police" then
+		local active = Workspace:FindFirstChild("ActiveScenario")
+		local van = active and active:FindFirstChild("Police")
+		if van and van:IsA("Model") and van.PrimaryPart and not van.PrimaryPart:FindFirstChild("VykazatAuta") then
+			local p = Instance.new("ProximityPrompt")
+			p.Name = "VykazatAuta"
+			p.ActionText = "Požádat o vykázání vozidel a uzavření silnice"
+			p.ObjectText = "Hlídka Policie ČR"
+			p.HoldDuration = 0.6
+			p.MaxActivationDistance = 12
+			p.RequiresLineOfSight = false
+			p.Parent = van.PrimaryPart
+			p.Triggered:Connect(function(who)
+				clearTraffic(who)
+				p.Enabled = false
+			end)
+		end
+	end
 	for _, player in ipairs(Players:GetPlayers()) do
 		InstructorService.Notify(player, service.Title, service.Here)
 	end
@@ -14698,7 +15349,13 @@ local function onSurvey(player: Player, situationId: any, persons: any, profile:
 		InstructorService.TriggerRule("RADIO_SURVEY_WRONG")
 	else
 		local text = situation.Text .. (if persons then ", na místě je ohrožená osoba." else ", bez ohrožených osob.")
-		talk(text, "Velitel zásahu, KOPIS rozumí. Další složky přivolejte podle potřeby. Konec.", function()
+		local reply = "Velitel zásahu, KOPIS rozumí. Další složky přivolejte podle potřeby. Konec."
+		if profile.Id == "Incident" then
+			reply = "Velitel zásahu, KOPIS rozumí. Látka UN 1789, Kemler 80: kyselina chlorovodíková (žíravá kapalina, prudce dráždí dýchací cesty a poleptává pokožku). Použijte IDP, vytyčte zónu 15 m a dekontaminaci s vodou. Konec."
+		elseif profile.Id == "Garage" and model:GetAttribute("Variant") == "Acetylen" then
+			reply = "Velitel zásahu, KOPIS rozumí. Pozor na acetylen (UN 1001, třída 2.1 — extrémně hořlavý plyn): hrozí tepelný rozklad a výbuch i po uhašení ohně! Láhev chlaďte z krytu a hlídejte teplotu termokamerou. Konec."
+		end
+		talk(text, reply, function()
 			markReported("Survey")
 			InstructorService.LogEvent("Velitel hlásí KOPIS výsledek průzkumu: " .. text)
 		end)
@@ -14729,6 +15386,26 @@ local function onCall(player: Player, service: RadioCatalog.Service)
 end
 
 -- Příjezd složky na místo ohlásí velitel jejím kódem
+clearTraffic = function(player: Player?)
+	if not RadioCatalog.IsHere("Police") then
+		if player then
+			InstructorService.Notify(player, TITLE, "Policie ČR ještě není na místě, nejdřív ji přivolejte.")
+		end
+		return
+	end
+	local traffic = ReplicatedStorage:FindFirstChild("Traffic")
+	if traffic and traffic:GetAttribute("PoliceCleared") == true then
+		if player then
+			InstructorService.Notify(player, TITLE, "Policie ČR už komunikaci uzavřela a vyklízí provoz.")
+		end
+		return
+	end
+	TrafficService.PoliceClear()
+	say("Velitel", "Policie ČR, žádám o vykázání civilních vozidel z prostoru a uzavření komunikace dál od místa.")
+	say("Policie ČR", "Rozumím, komunikaci uzavíráme dál od místa a vykazujeme stojící vozidla pryč. Složky IZS pustíme.")
+	InstructorService.LogEvent("Policie ČR uzavřela komunikaci dál od místa a vykazuje civilní vozidla pryč.")
+end
+
 local function onArrived(player: Player, service: RadioCatalog.Service)
 	if RadioCatalog.Reported(service.Code) then
 		InstructorService.Notify(player, TITLE, "Kód " .. service.Code .. " už KOPIS přijalo.")
@@ -14753,6 +15430,8 @@ local function onAction(player: Player, action: any, a: any, b: any)
 		onStatus(player, a, profile, model)
 	elseif action == "Survey" then
 		onSurvey(player, a, b, profile, model)
+	elseif action == "ClearTraffic" then
+		clearTraffic(player)
 	else
 		local service = RadioCatalog.FindService(a)
 		if service and action == "Call" then
@@ -14828,7 +15507,7 @@ return RadioService
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="63">
+        <Item class="ModuleScript" referent="64">
           <Properties>
             <string name="Name">ScenarioService</string>
             <string name="Source"><![CDATA[--!strict
@@ -14877,9 +15556,9 @@ function ScenarioService.LoadScenario(scenarioId: Types.ScenarioId, variant: str
 	container.Parent = Workspace
 
 	if scenarioId == "Garage" then
-		ProceduralBuilder.BuildGarageScenario(container)
+		ProceduralBuilder.BuildGarageScenario(container, variant)
 	elseif scenarioId == "House" then
-		HouseService.Bind(ProceduralBuilder.BuildHouseScenario(container))
+		HouseService.Bind(ProceduralBuilder.BuildHouseScenario(container, variant))
 	elseif scenarioId == "Incident" then
 		IncidentService.Bind(ProceduralBuilder.BuildIncidentScenario(container))
 	elseif scenarioId == "Trafo" then
@@ -14971,7 +15650,7 @@ return ScenarioService
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="64">
+        <Item class="ModuleScript" referent="65">
           <Properties>
             <string name="Name">StagingService</string>
             <string name="Source"><![CDATA[--!strict
@@ -15143,7 +15822,7 @@ return StagingService
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="65">
+        <Item class="ModuleScript" referent="66">
           <Properties>
             <string name="Name">StretcherService</string>
             <string name="Source"><![CDATA[--!strict
@@ -15886,7 +16565,7 @@ return StretcherService
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="66">
+        <Item class="ModuleScript" referent="67">
           <Properties>
             <string name="Name">TrafficService</string>
             <string name="Source"><![CDATA[--!strict
@@ -15919,6 +16598,7 @@ type Car = {
 	S: number,
 	V: number,
 	Waiting: number, -- jak dlouho ho blokuje překážka mimo uzavírku
+	Clearing: boolean?, -- Policie ČR vykázala vůz pryč
 	LastHit: { [Player]: number },
 }
 type Obstacle = { S: number, X0: number, X1: number }
@@ -15941,6 +16621,20 @@ local untilFirst: { [number]: number? } = {} -- za jak dlouho smí první auto d
 local closed: { [number]: boolean } = { [1] = false, [-1] = false }
 local scenario: Instance? = nil
 local carCounter = 0
+local policeCleared = false
+
+-- Policie ČR uzavře komunikaci dál od místa a vykáže stojící civilní auta pryč
+function TrafficService.PoliceClear()
+	policeCleared = true
+	folder:SetAttribute("PoliceCleared", true)
+	closed[1] = true
+	closed[-1] = true
+	folder:SetAttribute("ClosedPlus", true)
+	folder:SetAttribute("ClosedMinus", true)
+	for _, car in ipairs(cars) do
+		car.Clearing = true
+	end
+end
 
 -- Předlohy aut: všechny díly přivařené k neviditelné karoserii, klient pak hýbe jediným dílem
 local function buildTemplates()
@@ -16263,6 +16957,15 @@ local function stepDirection(dir: number, cas: Obstacle?, beacons: boolean)
 	local count, lastS = 0, math.huge
 	for _, car in ipairs(cars) do
 		if car.Dir == dir then
+			if car.Clearing then
+				-- Vykázaná auta couvají zpět pryč z prostoru a na kraji silnice zmizí
+				car.V = math.max(-22, car.V - cfg.BRAKE * STEP)
+				car.S += car.V * STEP
+				car.State:SetAttribute("Z", car.S * dir)
+				car.State:SetAttribute("V", math.abs(car.V))
+				car.State:SetAttribute("Braking", false)
+				continue
+			end
 			count += 1
 			lastS = math.min(lastS, car.S)
 			-- Nejbližší místo, kde musí auto stát
@@ -16334,7 +17037,7 @@ local function stepDirection(dir: number, cas: Obstacle?, beacons: boolean)
 		end
 	end
 
-	if holdFirstCar(dir, start, cas, cruise) then
+	if policeCleared or holdFirstCar(dir, start, cas, cruise) then
 		return
 	end
 	nextSpawn[dir] -= STEP
@@ -16357,6 +17060,8 @@ local function clear()
 	end
 	folder:SetAttribute("ClosedPlus", false)
 	folder:SetAttribute("ClosedMinus", false)
+	policeCleared = false
+	folder:SetAttribute("PoliceCleared", false)
 end
 
 function TrafficService.Init()
@@ -16405,7 +17110,7 @@ return TrafficService
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="67">
+        <Item class="ModuleScript" referent="68">
           <Properties>
             <string name="Name">TransformerService</string>
             <string name="Source"><![CDATA[--!strict
@@ -16852,7 +17557,7 @@ return TransformerService
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="68">
+        <Item class="ModuleScript" referent="69">
           <Properties>
             <string name="Name">VentilationService</string>
             <string name="Source"><![CDATA[--!strict
@@ -17002,15 +17707,15 @@ return VentilationService
       </Item>
     </Item>
   </Item>
-  <Item class="StarterPlayer" referent="69">
+  <Item class="StarterPlayer" referent="70">
     <Properties>
       <string name="Name">StarterPlayer</string>
     </Properties>
-    <Item class="StarterPlayerScripts" referent="70">
+    <Item class="StarterPlayerScripts" referent="71">
       <Properties>
         <string name="Name">StarterPlayerScripts</string>
       </Properties>
-      <Item class="LocalScript" referent="71">
+      <Item class="LocalScript" referent="72">
         <Properties>
           <string name="Name">Client</string>
           <string name="Source"><![CDATA[--!strict
@@ -17037,6 +17742,7 @@ local TrafoController = require(Controllers:WaitForChild("TrafoController"))
 local ExtinguisherController = require(Controllers:WaitForChild("ExtinguisherController"))
 local FireEffectsController = require(Controllers:WaitForChild("FireEffectsController"))
 local ThermalCameraController = require(Controllers:WaitForChild("ThermalCameraController"))
+local BinocularsController = require(Controllers:WaitForChild("BinocularsController"))
 local ScbaController = require(Controllers:WaitForChild("ScbaController"))
 local EquipmentController = require(Controllers:WaitForChild("EquipmentController"))
 local CarryController = require(Controllers:WaitForChild("CarryController"))
@@ -17068,6 +17774,7 @@ TrafoController.Init()
 ExtinguisherController.Init()
 FireEffectsController.Init()
 ThermalCameraController.Init()
+BinocularsController.Init()
 ScbaController.Init()
 EquipmentController.Init()
 CarryController.Init()
@@ -17083,11 +17790,11 @@ SoundController.Init()
 print("[Client] FireTrainer v2 úspěšně inicializován.")
 ]]></string>
         </Properties>
-        <Item class="Folder" referent="72">
+        <Item class="Folder" referent="73">
           <Properties>
             <string name="Name">Controllers</string>
           </Properties>
-          <Item class="ModuleScript" referent="73">
+          <Item class="ModuleScript" referent="74">
             <Properties>
               <string name="Name">AimCameraController</string>
               <string name="Source"><![CDATA[--!strict
@@ -17222,7 +17929,181 @@ return AimCameraController
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="74">
+          <Item class="ModuleScript" referent="75">
+            <Properties>
+              <string name="Name">BinocularsController</string>
+              <string name="Source"><![CDATA[--!strict
+-- Dalekohled: přiblížení pohledu a přečtení výstražné ADR tabulky z bezpečné vzdálenosti (BŘ ML L.1)
+
+local Workspace = game:GetService("Workspace")
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Remotes = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Net"):WaitForChild("Remotes"))
+local Theme = require(script.Parent.Parent:WaitForChild("UI"):WaitForChild("Theme"))
+
+local BinocularsController = {}
+
+local ZOOM_FOV = 18
+local NORMAL_FOV = 70
+local MAX_DIST = 450
+local READ_SEC = 1.0
+
+local player = Players.LocalPlayer
+local zoomed = false
+local holding = false
+local spotted = false
+local readAccum = 0.0
+local gui: ScreenGui
+local statusLabel: TextLabel
+local maskFrame: Frame
+
+local function hasBinoculars(): boolean
+	local char = player.Character
+	return char ~= nil and char:FindFirstChild("Dalekohled") ~= nil
+end
+
+local function setZoom(on: boolean)
+	if zoomed == on then
+		return
+	end
+	zoomed = on
+	local cam = Workspace.CurrentCamera
+	if cam then
+		cam.FieldOfView = if on then ZOOM_FOV else NORMAL_FOV
+	end
+	maskFrame.Visible = on
+end
+
+function BinocularsController.Init()
+	gui = Instance.new("ScreenGui")
+	gui.Name = "BinocularsGui"
+	gui.ResetOnSpawn = false
+	gui.IgnoreGuiInset = true
+	gui.DisplayOrder = 18
+	gui.Enabled = false
+	gui.Parent = player:WaitForChild("PlayerGui")
+
+	maskFrame = Instance.new("Frame")
+	maskFrame.Size = UDim2.fromScale(1, 1)
+	maskFrame.BackgroundTransparency = 1
+	maskFrame.Visible = false
+	maskFrame.Parent = gui
+
+	-- Okrajové clony
+	local function bar(pos: UDim2, size: UDim2)
+		local f = Instance.new("Frame")
+		f.Position = pos
+		f.Size = size
+		f.BackgroundColor3 = Color3.new(0, 0, 0)
+		f.BackgroundTransparency = 0.25
+		f.BorderSizePixel = 0
+		f.Parent = maskFrame
+	end
+	bar(UDim2.fromScale(0, 0), UDim2.fromScale(1, 0.14))
+	bar(UDim2.fromScale(0, 0.86), UDim2.fromScale(1, 0.14))
+	bar(UDim2.fromScale(0, 0.14), UDim2.fromScale(0.14, 0.72))
+	bar(UDim2.fromScale(0.86, 0.14), UDim2.fromScale(0.14, 0.72))
+
+	-- Záměrný kříž uprostřed
+	local h = Instance.new("Frame")
+	h.AnchorPoint = Vector2.new(0.5, 0.5)
+	h.Position = UDim2.fromScale(0.5, 0.5)
+	h.Size = UDim2.fromOffset(36, 2)
+	h.BackgroundColor3 = Color3.fromRGB(240, 220, 120)
+	h.BorderSizePixel = 0
+	h.Parent = maskFrame
+	local v = Instance.new("Frame")
+	v.AnchorPoint = Vector2.new(0.5, 0.5)
+	v.Position = UDim2.fromScale(0.5, 0.5)
+	v.Size = UDim2.fromOffset(2, 36)
+	v.BackgroundColor3 = Color3.fromRGB(240, 220, 120)
+	v.BorderSizePixel = 0
+	v.Parent = maskFrame
+
+	statusLabel = Instance.new("TextLabel")
+	statusLabel.AnchorPoint = Vector2.new(0.5, 0)
+	statusLabel.Position = UDim2.new(0.5, 0, 0.88, 0)
+	statusLabel.Size = UDim2.fromOffset(520, 32)
+	statusLabel.BackgroundColor3 = Theme.Colors.BgDark
+	statusLabel.BackgroundTransparency = 0.25
+	statusLabel.Font = Enum.Font.SourceSansBold
+	statusLabel.TextSize = 16
+	statusLabel.TextColor3 = Theme.Colors.TextMain
+	statusLabel.Text = "LMB / Q: přiblížit  |  miřte na ADR tabulku"
+	statusLabel.Parent = gui
+	Theme.Corner(statusLabel, 6)
+
+	UserInputService.InputBegan:Connect(function(input, processed)
+		if processed or not hasBinoculars() then
+			return
+		end
+		if input.UserInputType == Enum.UserInputType.MouseButton1 then
+			holding = true
+			setZoom(true)
+		elseif input.KeyCode == Enum.KeyCode.Q then
+			setZoom(not zoomed)
+		end
+	end)
+	UserInputService.InputEnded:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 and holding then
+			holding = false
+			setZoom(false)
+		end
+	end)
+
+	RunService.RenderStepped:Connect(function(dt)
+		local equipped = hasBinoculars()
+		gui.Enabled = equipped
+		if not equipped then
+			if zoomed then
+				holding = false
+				setZoom(false)
+			end
+			readAccum = 0
+			spotted = false
+			return
+		end
+		if not zoomed then
+			readAccum = 0
+			statusLabel.Text = "Dalekohled: držte LMB nebo stiskněte Q pro přiblížení"
+			return
+		end
+		local active = Workspace:FindFirstChild("ActiveScenario")
+		local plate = active and active:FindFirstChild("AdrPlate", true)
+		local cam = Workspace.CurrentCamera
+		if plate and plate:IsA("BasePart") and cam then
+			local toPlate = plate.Position - cam.CFrame.Position
+			local dist = toPlate.Magnitude
+			local aimDot = if dist > 1 then cam.CFrame.LookVector:Dot(toPlate.Unit) else 0
+			local incident = active and active:FindFirstChild("ScenarioIncident")
+			local already = incident ~= nil and incident:GetAttribute("IdentifyDone") == true
+			if already or spotted then
+				statusLabel.Text = "ADR tabulka přečtena: 80 / 1789 — žíravá kapalina"
+			elseif dist <= MAX_DIST and aimDot > 0.992 then
+				readAccum += dt
+				statusLabel.Text = string.format("Čtení ADR tabulky… %d %%", math.min(100, math.floor(readAccum / READ_SEC * 100)))
+				if readAccum >= READ_SEC then
+					spotted = true
+					Remotes.Get("BinocularsSpot"):FireServer(plate)
+				end
+			else
+				readAccum = math.max(0, readAccum - dt * 0.5)
+				statusLabel.Text = "Zamiřte kříž na oranžovou ADR tabulku"
+			end
+		else
+			statusLabel.Text = "Přiblížení 4×"
+		end
+	end)
+end
+
+return BinocularsController
+]]></string>
+            </Properties>
+          </Item>
+          <Item class="ModuleScript" referent="76">
             <Properties>
               <string name="Name">CarryController</string>
               <string name="Source"><![CDATA[--!strict
@@ -17334,7 +18215,7 @@ return CarryController
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="75">
+          <Item class="ModuleScript" referent="77">
             <Properties>
               <string name="Name">CasPromptController</string>
               <string name="Source"><![CDATA[--!strict
@@ -17482,7 +18363,7 @@ return CasPromptController
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="76">
+          <Item class="ModuleScript" referent="78">
             <Properties>
               <string name="Name">CasualtyController</string>
               <string name="Source"><![CDATA[--!strict
@@ -17682,7 +18563,7 @@ return CasualtyController
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="77">
+          <Item class="ModuleScript" referent="79">
             <Properties>
               <string name="Name">ConnectController</string>
               <string name="Source"><![CDATA[--!strict
@@ -17952,7 +18833,7 @@ return ConnectController
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="78">
+          <Item class="ModuleScript" referent="80">
             <Properties>
               <string name="Name">DistributorPanelController</string>
               <string name="Source"><![CDATA[--!strict
@@ -18121,7 +19002,7 @@ return DistributorPanelController
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="79">
+          <Item class="ModuleScript" referent="81">
             <Properties>
               <string name="Name">DriveController</string>
               <string name="Source"><![CDATA[--!strict
@@ -18605,7 +19486,7 @@ return DriveController
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="80">
+          <Item class="ModuleScript" referent="82">
             <Properties>
               <string name="Name">EquipmentController</string>
               <string name="Source"><![CDATA[--!strict
@@ -18998,7 +19879,7 @@ return EquipmentController
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="81">
+          <Item class="ModuleScript" referent="83">
             <Properties>
               <string name="Name">ExtinguisherController</string>
               <string name="Source"><![CDATA[--!strict
@@ -19268,7 +20149,7 @@ return ExtinguisherController
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="82">
+          <Item class="ModuleScript" referent="84">
             <Properties>
               <string name="Name">FanController</string>
               <string name="Source"><![CDATA[--!strict
@@ -19342,7 +20223,7 @@ return FanController
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="83">
+          <Item class="ModuleScript" referent="85">
             <Properties>
               <string name="Name">FireEffectsController</string>
               <string name="Source"><![CDATA[--!strict
@@ -19589,7 +20470,7 @@ return FireEffectsController
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="84">
+          <Item class="ModuleScript" referent="86">
             <Properties>
               <string name="Name">HandToolController</string>
               <string name="Source"><![CDATA[--!strict
@@ -19645,7 +20526,7 @@ return HandToolController
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="85">
+          <Item class="ModuleScript" referent="87">
             <Properties>
               <string name="Name">HoseCarryController</string>
               <string name="Source"><![CDATA[--!strict
@@ -20217,7 +21098,7 @@ return HoseCarryController
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="86">
+          <Item class="ModuleScript" referent="88">
             <Properties>
               <string name="Name">HoseVisualController</string>
               <string name="Source"><![CDATA[--!strict
@@ -20525,7 +21406,7 @@ return HoseVisualController
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="87">
+          <Item class="ModuleScript" referent="89">
             <Properties>
               <string name="Name">NozzleController</string>
               <string name="Source"><![CDATA[--!strict
@@ -21100,7 +21981,7 @@ return NozzleController
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="88">
+          <Item class="ModuleScript" referent="90">
             <Properties>
               <string name="Name">ObjectiveController</string>
               <string name="Source"><![CDATA[--!strict
@@ -21157,6 +22038,10 @@ local HOUSE_STEPS: { Step } = {
 	{ Attribute = "EnergyDone", Text = function(house)
 		local power = if house:GetAttribute("PowerOn") == true then "zapnutá" else "vypnutá"
 		local gas = if house:GetAttribute("GasOn") == true then "otevřený" else "zavřený"
+		if house:GetAttribute("Variant") == "FVE" then
+			local fve = if house:GetAttribute("FveOff") == true then "střídač vypnutý" else "střídač zapnutý"
+			return string.format("3. Elektřina %s, plyn %s, %s", power, gas, fve)
+		end
 		return string.format("3. Elektřina %s, plyn %s", power, gas)
 	end },
 	{ Attribute = "LadderDone", Text = function()
@@ -21203,41 +22088,48 @@ local INCIDENT_STEPS: { Step } = {
 	{ Attribute = "RoadDone", Text = function(site)
 		return string.format("4. Silnice uzavřená před zónou: %d ze 2", num(site, "RoadClosed"))
 	end },
-	{ Attribute = "ZoneDone", Text = function(site)
-		return string.format("5. Zóna 15 m vytyčená páskou: %d %%", num(site, "ZonePercent"))
+	{ Attribute = "IdentifyDone", Text = function()
+		return "5. Rozpoznat látku (dalekohled na ADR)"
 	end },
-	{ Attribute = "DeconBuilt", Text = function()
-		return "6. Dekontaminace připravená předem"
+	{ Attribute = "ZoneDone", Text = function(site)
+		return string.format("6. Zóna 15 m vytyčená páskou: %d %%", num(site, "ZonePercent"))
+	end },
+	{ Attribute = "DeconBuilt", Text = function(site)
+		local water = if site:GetAttribute("DeconWater") == true then "voda připojena" else "připojit hadici C"
+		return "7. Dekontaminace předem: " .. water
 	end },
 	{ Attribute = "CoverDone", Text = function(site)
-		return "7. " .. coverText(site)
+		return "8. " .. coverText(site)
 	end },
 	{ Attribute = "MaskDone", Text = function()
-		return "8. Do zóny jen s maskou IDP"
+		return "9. Do zóny jen s maskou IDP"
 	end },
 	{ Attribute = "RescueDone", Text = function()
-		return "9. Řidič vynesený mimo zónu"
+		return "10. Řidič vynesený mimo zónu"
 	end },
 	{ Attribute = "DriverDone", Text = function(site)
 		if site:GetAttribute("RescueDone") == true and site:GetAttribute("DriverDone") ~= true then
-			return "10. " .. handOverText()
+			return "11. " .. handOverText()
 		end
-		return "10. Řidič předaný záchrance"
+		return "11. Řidič předaný záchrance"
+	end },
+	{ Attribute = "LeakStopped", Text = function()
+		return "12. Provizorně zastavit únik (těsnicí klín)"
 	end },
 	{ Attribute = "AroundDone", Text = function(site)
-		return string.format("11. Dům, vpusť, akumulátor: %d ze 3", num(site, "AroundCount"))
+		return string.format("13. Dům, vpusť, akumulátor: %d ze 3", num(site, "AroundCount"))
 	end },
 	{ Attribute = "WindDone", Text = function()
-		return "12. Změna větru zkontrolovaná"
+		return "14. Změna větru zkontrolovaná"
 	end },
 	{ Attribute = "DeconDone", Text = function(site)
-		return string.format("13. Oplach po odchodu ze zóny: zbývá %d", num(site, "DeconLeft"))
+		return string.format("15. Oplach po odchodu ze zóny: zbývá %d", num(site, "DeconLeft"))
 	end },
 	{ Attribute = "AllDone", Text = function(site)
 		if site:GetAttribute("UnitHere") == true then
-			return "14. Předat místo předurčené jednotce"
+			return "16. Předat místo předurčené jednotce"
 		end
-		return if site:GetAttribute("UnitComing") == true then "14. Předání: jednotka je na cestě" else "14. Předání: přivolat jednotku (1)"
+		return if site:GetAttribute("UnitComing") == true then "16. Předání: jednotka je na cestě" else "16. Předání: přivolat jednotku (1)"
 	end },
 }
 
@@ -21357,6 +22249,32 @@ local GARAGE_STEPS: { Step } = {
 	end },
 }
 
+local GARAGE_ACETYLEN_STEPS: { Step } = {
+	GARAGE_STEPS[1], GARAGE_STEPS[2], GARAGE_STEPS[3], GARAGE_STEPS[4], GARAGE_STEPS[5], GARAGE_STEPS[6],
+	{ Attribute = "BottleDone", Text = function(garage)
+		if garage:GetAttribute("BottleExploded") == true then
+			return "7. Acetylenová láhev vybuchla"
+		end
+		local watch = num(garage, "AcetyleneWatchSec")
+		if watch > 0 then
+			return string.format("7. Sledovat láhev: %d ze %d s", math.min(math.floor(watch), Config.Acetylene.WATCH_SEC), Config.Acetylene.WATCH_SEC)
+		end
+		return string.format("7. Láhev chladit pod %d °C: %d °C", Config.Acetylene.SAFE_TEMP, num(garage, "BottleTemp"))
+	end },
+	GARAGE_STEPS[8], GARAGE_STEPS[9],
+}
+
+local GARAGE_FIRE_ONLY_STEPS: { Step } = {
+	GARAGE_STEPS[1], GARAGE_STEPS[2], GARAGE_STEPS[3], GARAGE_STEPS[4], GARAGE_STEPS[5], GARAGE_STEPS[6],
+	{ Attribute = "FiresDone", Text = function(garage)
+		return string.format("7. Hašení: zbývá ohnisek %d", num(garage, "FiresLeft"))
+	end },
+	{ Attribute = "AirDone", Text = function(garage)
+		local zone = garage:FindFirstChild("CompartmentZone")
+		return string.format("8. Odvětrání ventilátorem: kouř %d %%", if zone then math.round(num(zone, "SmokeDensity") * 100) else 0)
+	end },
+}
+
 local TRAFO_STEPS: { Step } = {
 	{ Attribute = "CasDone", Text = function(site)
 		if site:GetAttribute("CasFar") ~= true then
@@ -21407,15 +22325,18 @@ local TRAFO_STEPS: { Step } = {
 	end },
 }
 
-type Panel = { Model: string, Drive: string?, Title: string, Done: string, Steps: { Step } }
+type Panel = { Model: string, Drive: string?, Variant: string?, Title: string, Done: string, Steps: { Step } }
 
 local PANELS: { Panel } = {
+	{ Model = "ScenarioHouse", Variant = "FVE", Title = "POŽÁR DOMU S FVE", Done = "ZÁSAH SPLNĚN", Steps = HOUSE_STEPS },
 	{ Model = "ScenarioHouse", Title = "POŽÁR RODINNÉHO DOMU", Done = "ZÁSAH SPLNĚN", Steps = HOUSE_STEPS },
 	{ Model = "ScenarioIncident", Title = "ÚNIK NEBEZPEČNÉ LÁTKY", Done = "MÍSTO ZÁSAHU PŘEDÁNO", Steps = INCIDENT_STEPS },
 	{ Model = "ScenarioCar", Drive = "ICE", Title = "POŽÁR AUTA: BENZIN", Done = "ZÁSAH SPLNĚN", Steps = ICE_STEPS },
 	{ Model = "ScenarioCar", Drive = "LPG", Title = "POŽÁR AUTA: LPG", Done = "ZÁSAH SPLNĚN", Steps = LPG_STEPS },
 	{ Model = "ScenarioCar", Drive = "EV", Title = "POŽÁR AUTA: ELEKTROMOBIL", Done = "ZÁSAH SPLNĚN", Steps = EV_STEPS },
 	{ Model = "ScenarioTrafo", Title = "POŽÁR TRAFOSTANICE", Done = "MÍSTO ZÁSAHU PŘEDÁNO", Steps = TRAFO_STEPS },
+	{ Model = "ScenarioGarage", Variant = "Acetylen", Title = "POŽÁR DÍLNY: ACETYLEN", Done = "ZÁSAH SPLNĚN", Steps = GARAGE_ACETYLEN_STEPS },
+	{ Model = "ScenarioGarage", Variant = "FireOnly", Title = "POŽÁR V GARÁŽI (JEN POŽÁR)", Done = "ZÁSAH SPLNĚN", Steps = GARAGE_FIRE_ONLY_STEPS },
 	{ Model = "ScenarioGarage", Title = "POŽÁR V GARÁŽI", Done = "ZÁSAH SPLNĚN", Steps = GARAGE_STEPS },
 }
 
@@ -21472,7 +22393,7 @@ function ObjectiveController.Init()
 			local shown = false
 			for _, info in ipairs(PANELS) do
 				local model = active and active:FindFirstChild(info.Model)
-				if model and (not info.Drive or model:GetAttribute("DriveType") == info.Drive) then
+				if model and (not info.Drive or model:GetAttribute("DriveType") == info.Drive) and (not info.Variant or model:GetAttribute("Variant") == info.Variant) then
 					shown = true
 					panel.Size = UDim2.fromOffset(270, 34 + #info.Steps * ROW + 6)
 					title.Text = if model:GetAttribute("AllDone") == true then info.Done else info.Title
@@ -21498,7 +22419,7 @@ return ObjectiveController
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="89">
+          <Item class="ModuleScript" referent="91">
             <Properties>
               <string name="Name">PumpPanelController</string>
               <string name="Source"><![CDATA[--!strict
@@ -22079,7 +23000,7 @@ return PumpPanelController
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="90">
+          <Item class="ModuleScript" referent="92">
             <Properties>
               <string name="Name">RadioController</string>
               <string name="Source"><![CDATA[--!strict
@@ -22208,30 +23129,33 @@ function RadioController.Init()
 	close.Text = "Zavřít (1)"
 	close.Modal = true -- v pohledu z očí uvolní kurzor
 
-	local lcd = Instance.new("Frame")
+	local lcd = Instance.new("ScrollingFrame")
+	lcd.Name = "Displej"
 	lcd.Position = UDim2.fromOffset(20, 42)
 	lcd.Size = UDim2.fromOffset(WIDTH - 40, LINES * 21 + 12)
 	lcd.BackgroundColor3 = LCD
+	lcd.BorderSizePixel = 0
 	lcd.ClipsDescendants = true
+	lcd.CanvasSize = UDim2.new(0, 0, 0, 0)
+	lcd.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	lcd.ScrollBarThickness = 6
+	lcd.ScrollBarImageColor3 = LCD_TEXT
+	lcd.ScrollingDirection = Enum.ScrollingDirection.Y
 	lcd.Parent = case
 	Theme.Corner(lcd, 6)
-	local lines: { TextLabel } = {}
+	local lcdPad = Instance.new("UIPadding")
+	lcdPad.PaddingTop = UDim.new(0, 4)
+	lcdPad.PaddingBottom = UDim.new(0, 6)
+	lcdPad.PaddingLeft = UDim.new(0, 10)
+	lcdPad.PaddingRight = UDim.new(0, 12)
+	lcdPad.Parent = lcd
 	local list = Instance.new("UIListLayout")
-	list.VerticalAlignment = Enum.VerticalAlignment.Bottom
+	list.VerticalAlignment = Enum.VerticalAlignment.Top
 	list.SortOrder = Enum.SortOrder.LayoutOrder
+	list.Padding = UDim.new(0, 2)
 	list.Parent = lcd
-	for i = 1, LINES do
-		local l = label(lcd, "", 15, 0, 0, WIDTH - 40, 0, LCD_TEXT)
-		l.LayoutOrder = i
-		l.TextWrapped = true
-		l.AutomaticSize = Enum.AutomaticSize.Y
-		local pad = Instance.new("UIPadding")
-		pad.PaddingLeft = UDim.new(0, 10)
-		pad.PaddingRight = UDim.new(0, 10)
-		pad.PaddingBottom = UDim.new(0, 4)
-		pad.Parent = l
-		lines[i] = l
-	end
+	local lastLineCount = -1
+	local lastLineName = ""
 
 	local top = 42 + LINES * 21 + 12 + 10
 	local function page(name: string): Frame
@@ -22313,7 +23237,21 @@ function RadioController.Init()
 			end,
 		})
 	end
-	local hint = label(main, "", 14, right, 30 + #RadioCatalog.Services * ROW, half, 78, Theme.Colors.TextMuted)
+	local clearTrafficBtn = button(main, "VykliditProvoz", right, 24 + #RadioCatalog.Services * ROW + 2, half, function()
+		send("ClearTraffic")
+	end)
+	table.insert(rows, {
+		Button = clearTrafficBtn,
+		Update = function()
+			local policeHere = RadioCatalog.IsHere("Police")
+			local traffic = ReplicatedStorage:FindFirstChild("Traffic")
+			local cleared = traffic ~= nil and traffic:GetAttribute("PoliceCleared") == true
+			clearTrafficBtn.Visible = policeHere
+			clearTrafficBtn.Text = if cleared then "PČR: provoz vyklizen ✓" else "PČR: vykázat civilní auta"
+			paint(clearTrafficBtn, cleared, policeHere and not cleared)
+		end,
+	})
+	local hint = label(main, "", 14, right, 32 + (#RadioCatalog.Services + 1) * ROW, half, 72, Theme.Colors.TextMuted)
 	hint.TextWrapped = true
 	hint.TextYAlignment = Enum.TextYAlignment.Top
 	hint.Font = Enum.Font.SourceSans
@@ -22371,14 +23309,36 @@ function RadioController.Init()
 		table.sort(items, function(a: Instance, b: Instance)
 			return a.Name < b.Name
 		end)
-		for i, l in ipairs(lines) do
-			local item = items[math.max(0, #items - LINES) + i]
-			l.Text = if item and item:IsA("StringValue") then string.format("%s: %s", tostring(item:GetAttribute("Speaker")), item.Value) else ""
-			l.Visible = l.Text ~= ""
+		local newest = if #items > 0 then items[#items].Name else ""
+		if #items == lastLineCount and newest == lastLineName then
+			return
+		end
+		local addedNew = newest ~= lastLineName
+		lastLineCount = #items
+		lastLineName = newest
+		for _, child in ipairs(lcd:GetChildren()) do
+			if child:IsA("TextLabel") then
+				child:Destroy()
+			end
 		end
 		if #items == 0 then
-			lines[LINES].Text = "Kanál je volný."
-			lines[LINES].Visible = true
+			local l = label(lcd, "Kanál je volný.", 15, 0, 0, WIDTH - 64, 20, LCD_TEXT)
+			l.LayoutOrder = 1
+			l.TextWrapped = true
+			return
+		end
+		for i, item in ipairs(items) do
+			if item:IsA("StringValue") then
+				local l = label(lcd, string.format("%s: %s", tostring(item:GetAttribute("Speaker")), item.Value), 15, 0, 0, WIDTH - 64, 0, LCD_TEXT)
+				l.LayoutOrder = i
+				l.TextWrapped = true
+				l.AutomaticSize = Enum.AutomaticSize.Y
+			end
+		end
+		if addedNew then
+			task.defer(function()
+				lcd.CanvasPosition = Vector2.new(0, 99999)
+			end)
 		end
 	end
 
@@ -22446,7 +23406,7 @@ return RadioController
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="91">
+          <Item class="ModuleScript" referent="93">
             <Properties>
               <string name="Name">RoleMenuController</string>
               <string name="Source"><![CDATA[--!strict
@@ -22573,7 +23533,7 @@ return RoleMenuController
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="92">
+          <Item class="ModuleScript" referent="94">
             <Properties>
               <string name="Name">ScbaController</string>
               <string name="Source"><![CDATA[--!strict
@@ -22759,7 +23719,7 @@ return ScbaController
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="93">
+          <Item class="ModuleScript" referent="95">
             <Properties>
               <string name="Name">SoundController</string>
               <string name="Source"><![CDATA[--!strict
@@ -22928,9 +23888,18 @@ local function stepMachines()
 	end
 	local roof = cas and cas:FindFirstChild("BeaconBar")
 	if cas and roof then
-		-- Dvoutónová houkačka: tatáž smyčka střídá dvě výšky
-		local tone = if os.clock() % 1.2 < 0.6 then 1 else 1.33
-		loop(roof, "ZvukSireny", IDS.Horn, cas:GetAttribute("SirenOn") == true, 0.45, tone, 15, 260)
+		-- Klasická česká dvoutónová hasičská houkačka (čistá kvarta 4:3, rytmus ta-tů-ta-tů)
+		local on = cas:GetAttribute("SirenOn") == true
+		local tone = if os.clock() % 0.9 < 0.45 then 0.46 else 0.613
+		loop(roof, "ZvukSireny", IDS.Whistle, on, 0.55, tone, 18, 280)
+		local s = roof:FindFirstChild("ZvukSireny")
+		if s and not s:FindFirstChildOfClass("EqualizerSoundEffect") then
+			local eq = Instance.new("EqualizerSoundEffect")
+			eq.LowGain = 5
+			eq.MidGain = 6
+			eq.HighGain = -10
+			eq.Parent = s
+		end
 	end
 	for _, nozzle in ipairs(CollectionService:GetTagged("LaidNozzle")) do
 		local handle = nozzle:FindFirstChild("Handle")
@@ -23062,7 +24031,7 @@ return SoundController
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="94">
+          <Item class="ModuleScript" referent="96">
             <Properties>
               <string name="Name">StartMenuController</string>
               <string name="Source"><![CDATA[--!strict
@@ -23241,33 +24210,84 @@ function StartMenuController.Init()
 	end
 	local reserve = text(panel, "", 14, Theme.Colors.TextMuted, UDim2.fromOffset(24, 484), UDim2.fromOffset(450, 34))
 
-	-- Scénáře
+	-- Scénáře (seskupené karty s přepínadlem variant)
 	text(panel, "2. Zvolte scénář", 18, Theme.Colors.AccentAmber, UDim2.fromOffset(506, 80), UDim2.fromOffset(440, 22), true)
-	local cards: { { Info: ScenarioCatalog.ScenarioInfo, Button: TextButton, Stroke: UIStroke, Mark: TextLabel } } = {}
-	-- Karty se vejdou nad tlačítka dole i při větším počtu scénářů
-	local pitch = math.min(69, 416 / #ScenarioCatalog.List)
-	local tight = pitch < 66
-	for i, info in ipairs(ScenarioCatalog.List) do
-		local b = button(panel, UDim2.fromOffset(506, 108 + (i - 1) * pitch), UDim2.fromOffset(450, pitch - 6), Theme.Colors.BgPanel)
-		b.Name = "Scenario_" .. info.Id .. "_" .. info.Variant
+	type CardEntry = {
+		Group: ScenarioCatalog.ScenarioGroup,
+		Button: TextButton,
+		Stroke: UIStroke,
+		Mark: TextLabel,
+		Desc: TextLabel,
+		Pills: { [string]: { Button: TextButton, Stroke: UIStroke } },
+	}
+	local cards: { CardEntry } = {}
+	local groups = ScenarioCatalog.Groups()
+	local pitch = math.min(82, 416 / #groups)
+	for i, group in ipairs(groups) do
+		local hasVariants = #group.Variants > 1
+		local b = button(panel, UDim2.fromOffset(506, 108 + (i - 1) * pitch), UDim2.fromOffset(450, pitch - 8), Theme.Colors.BgPanel)
+		if not hasVariants then
+			local single = group.Variants[1]
+			b.Name = "Scenario_" .. single.Id .. "_" .. single.Variant
+		else
+			b.Name = "Group_" .. group.Id
+		end
 		local strip = Instance.new("Frame")
 		strip.Size = UDim2.new(0, 5, 1, -12)
 		strip.Position = UDim2.fromOffset(6, 6)
-		strip.BackgroundColor3 = info.Color
+		strip.BackgroundColor3 = group.Color
 		strip.BorderSizePixel = 0
 		strip.Parent = b
-		text(b, info.Title, 17, Theme.Colors.TextMain, UDim2.fromOffset(20, if tight then 2 else 6), UDim2.fromOffset(330, 22), true)
-		text(b, info.Desc, if tight then 13 else 14, Theme.Colors.TextMuted, UDim2.fromOffset(20, if tight then 22 else 28), UDim2.fromOffset(350, if tight then 28 else 34))
-		local mark = text(b, "VYBRÁNO", 13, Theme.Colors.AccentGreen, UDim2.fromOffset(370, 0), UDim2.new(0, 70, 1, 0), true)
+		text(b, group.Title, 17, Theme.Colors.TextMain, UDim2.fromOffset(20, 4), UDim2.fromOffset(330, 22), true)
+		local desc = text(b, group.Variants[1].Desc, 13, Theme.Colors.TextMuted, UDim2.fromOffset(20, 24), UDim2.fromOffset(365, if hasVariants then 20 else 36))
+		local mark = text(b, "VYBRÁNO", 12, Theme.Colors.AccentGreen, UDim2.fromOffset(370, 4), UDim2.fromOffset(70, 18), true)
 		mark.TextXAlignment = Enum.TextXAlignment.Right
 		local stroke = Instance.new("UIStroke")
 		stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 		stroke.Thickness = 2
 		stroke.Color = Theme.Colors.AccentGreen
 		stroke.Parent = b
-		table.insert(cards, { Info = info, Button = b, Stroke = stroke, Mark = mark })
+
+		local pills: { [string]: { Button: TextButton, Stroke: UIStroke } } = {}
+		if hasVariants then
+			local x = 20
+			for _, info in ipairs(group.Variants) do
+				local label = info.VariantLabel or info.Variant
+				local w = math.max(76, #label * 9 + 22)
+				local pill = button(b, UDim2.fromOffset(x, pitch - 34), UDim2.fromOffset(w, 22), Theme.Colors.BgButton)
+				pill.Name = "Scenario_" .. info.Id .. "_" .. info.Variant
+				pill.Font = Enum.Font.SourceSansBold
+				pill.TextSize = 13
+				pill.TextColor3 = Theme.Colors.TextMain
+				pill.Text = label
+				local pStroke = Instance.new("UIStroke")
+				pStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+				pStroke.Thickness = 1.5
+				pStroke.Color = Theme.Colors.AccentGreen
+				pStroke.Enabled = false
+				pStroke.Parent = pill
+				pills[info.Variant] = { Button = pill, Stroke = pStroke }
+				pill.MouseButton1Click:Connect(function()
+					action:FireServer("Pick", info.Id, info.Variant)
+				end)
+				x += w + 8
+			end
+		end
+
+		table.insert(cards, { Group = group, Button = b, Stroke = stroke, Mark = mark, Desc = desc, Pills = pills })
 		b.MouseButton1Click:Connect(function()
-			action:FireServer("Pick", info.Id, info.Variant)
+			local pickedId = simState:GetAttribute("PickedId")
+			local pickedVar = simState:GetAttribute("PickedVariant")
+			local target = group.Variants[1]
+			if pickedId == group.Id then
+				for _, info in ipairs(group.Variants) do
+					if info.Variant == pickedVar then
+						target = info
+						break
+					end
+				end
+			end
+			action:FireServer("Pick", target.Id, target.Variant)
 		end)
 	end
 
@@ -23309,11 +24329,29 @@ function StartMenuController.Init()
 		end
 		reserve.Text = if #free > 0 then "Bez funkce: " .. table.concat(free, ", ") else ""
 
+		local pickedId = simState:GetAttribute("PickedId")
+		local pickedVar = simState:GetAttribute("PickedVariant")
 		for _, card in ipairs(cards) do
-			local picked = card.Info.Id == simState:GetAttribute("PickedId") and card.Info.Variant == simState:GetAttribute("PickedVariant")
-			card.Stroke.Enabled = picked
-			card.Mark.Visible = picked
+			local groupPicked = card.Group.Id == pickedId
+			card.Stroke.Enabled = groupPicked
+			card.Mark.Visible = groupPicked
 			card.Button.AutoButtonColor = canCommand
+			local activeInfo = card.Group.Variants[1]
+			if groupPicked then
+				for _, info in ipairs(card.Group.Variants) do
+					if info.Variant == pickedVar then
+						activeInfo = info
+						break
+					end
+				end
+			end
+			card.Desc.Text = activeInfo.Desc
+			for variantId, pill in pairs(card.Pills) do
+				local sel = groupPicked and variantId == pickedVar
+				pill.Stroke.Enabled = sel
+				pill.Button.BackgroundColor3 = if sel then Color3.fromRGB(36, 98, 56) else Theme.Colors.BgButton
+				pill.Button.AutoButtonColor = canCommand
+			end
 		end
 
 		startBtn.Active = canCommand
@@ -23367,7 +24405,7 @@ return StartMenuController
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="95">
+          <Item class="ModuleScript" referent="97">
             <Properties>
               <string name="Name">StretcherController</string>
               <string name="Source"><![CDATA[--!strict
@@ -23549,7 +24587,7 @@ return StretcherController
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="96">
+          <Item class="ModuleScript" referent="98">
             <Properties>
               <string name="Name">ThermalCameraController</string>
               <string name="Source"><![CDATA[--!strict
@@ -23861,7 +24899,7 @@ return ThermalCameraController
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="97">
+          <Item class="ModuleScript" referent="99">
             <Properties>
               <string name="Name">ToastController</string>
               <string name="Source"><![CDATA[--!strict
@@ -24043,7 +25081,7 @@ return ToastController
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="98">
+          <Item class="ModuleScript" referent="100">
             <Properties>
               <string name="Name">TrafficController</string>
               <string name="Source"><![CDATA[--!strict
@@ -24128,7 +25166,7 @@ return TrafficController
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="99">
+          <Item class="ModuleScript" referent="101">
             <Properties>
               <string name="Name">TrafoController</string>
               <string name="Source"><![CDATA[--!strict
@@ -24241,7 +25279,7 @@ return TrafoController
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="100">
+          <Item class="ModuleScript" referent="102">
             <Properties>
               <string name="Name">VehicleLightsController</string>
               <string name="Source"><![CDATA[--!strict
@@ -24315,7 +25353,7 @@ return VehicleLightsController
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="101">
+          <Item class="ModuleScript" referent="103">
             <Properties>
               <string name="Name">WaterAimController</string>
               <string name="Source"><![CDATA[--!strict
@@ -24596,7 +25634,7 @@ return WaterAimController
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="102">
+          <Item class="ModuleScript" referent="104">
             <Properties>
               <string name="Name">WaterSpillController</string>
               <string name="Source"><![CDATA[--!strict
@@ -24809,11 +25847,11 @@ return WaterSpillController
             </Properties>
           </Item>
         </Item>
-        <Item class="Folder" referent="103">
+        <Item class="Folder" referent="105">
           <Properties>
             <string name="Name">UI</string>
           </Properties>
-          <Item class="ModuleScript" referent="104">
+          <Item class="ModuleScript" referent="106">
             <Properties>
               <string name="Name">PanelParts</string>
               <string name="Source"><![CDATA[--!strict
@@ -25021,7 +26059,7 @@ return PanelParts
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="105">
+          <Item class="ModuleScript" referent="107">
             <Properties>
               <string name="Name">Theme</string>
               <string name="Source"><![CDATA[--!strict
@@ -25059,7 +26097,7 @@ return Theme
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="106">
+          <Item class="ModuleScript" referent="108">
             <Properties>
               <string name="Name">ThermalScene</string>
               <string name="Source"><![CDATA[--!strict
@@ -25425,12 +26463,12 @@ return ThermalScene
       </Item>
     </Item>
   </Item>
-  <Item class="Workspace" referent="107">
+  <Item class="Workspace" referent="109">
     <Properties>
       <string name="Name">Workspace</string>
       <bool name="NeedsPivotMigration">false</bool>
     </Properties>
-    <Item class="Part" referent="108">
+    <Item class="Part" referent="110">
       <Properties>
         <string name="Name">Baseplate</string>
         <bool name="Anchored">true</bool>
@@ -25458,7 +26496,7 @@ return ThermalScene
         </Vector3>
       </Properties>
     </Item>
-    <Item class="SpawnLocation" referent="109">
+    <Item class="SpawnLocation" referent="111">
       <Properties>
         <string name="Name">SpawnLocation</string>
         <bool name="Anchored">true</bool>

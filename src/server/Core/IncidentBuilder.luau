@@ -120,11 +120,17 @@ local function buildSpill(model: Model, truck: CFrame, site: Vector3)
 	-- Výpusť míří ke vpusti
 	local fallen = CFrame.new(site.X - 1.5, ground + 1.47, site.Z + 16.5) * CFrame.Angles(0, math.rad(-78), 0) * CFrame.Angles(0, 0, math.rad(90))
 	local mouth = buildIbc(k, fallen, 0.55, true).Position
-	k:tube("Vytok", mouth, Vector3.new(mouth.X + 0.5, ground + 0.02, mouth.Z), 0.22, LIQUID, nil, { Trans = 0.2, Shadow = false })
+	local stream = k:tube("Vytok", mouth, Vector3.new(mouth.X + 0.5, ground + 0.02, mouth.Z), 0.22, LIQUID, nil, { Trans = 0.2, Shadow = false })
+	stream.CanQuery = true
+	addPrompt(stream, "Provizorně utěsnit únik (těsnicí klín)", "Únik z IBC kontejneru", 1.5)
 	-- Louže z překrývajících se kruhů se pomalu rozlévá
+	local puddleFolder = Instance.new("Folder")
+	puddleFolder.Name = "Louze"
+	puddleFolder.Parent = model
 	for i, spot in ipairs({ { 0.6, 0, 3.6 }, { 2.6, -0.7, 3.2 }, { 4.4, -1.4, 2.6 }, { 2.0, 1.2, 2.2 }, { -0.8, 1.0, 2.0 }, { 5.8, -2.0, 1.6 } }) do
 		local dia = spot[3]
 		local puddle = k:post("Louze", 0.03, dia * 0.5, CFrame.new(mouth.X + spot[1], ground + 0.02 + i * 0.002, mouth.Z + spot[2]), LIQUID, nil, { Trans = 0.12, Refl = 0.12, Shadow = false })
+		puddle.Parent = puddleFolder
 		TweenService:Create(puddle, TweenInfo.new(150, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Size = Vector3.new(0.03, dia, dia) }):Play()
 	end
 end
@@ -170,6 +176,106 @@ function IncidentBuilder.Build(container: Instance, base: CFrame, addVictim: Add
 	-- Nárazník zkroucený nárazem
 	k:block("Naraznik", Vector3.new(6.6, 0.9, 0.5), CFrame.new(0.2, 1.7, -10.1) * CFrame.Angles(0, math.rad(6), math.rad(5)), DARK, nil, SOLID)
 	VehicleParts.Plate(k, CFrame.new(0, 2.2, 9.9), "4K2 7318", true)
+
+	-- Oranžová výstražná tabulka ADR (Kemler 80 / UN 1789 — žíravá kapalina) čitelná dalekohledem zpoza zóny
+	local adr = k:block("AdrPlate", Vector3.new(2.0, 1.5, 0.08), CFrame.new(2.0, 4.1, 9.88), Color3.fromRGB(245, 130, 18), nil, FLAT)
+	for _, face in ipairs({ Enum.NormalId.Back, Enum.NormalId.Front }) do
+		local sg = Instance.new("SurfaceGui")
+		sg.Face = face
+		sg.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+		sg.PixelsPerStud = 60
+		sg.Parent = adr
+		local top = Instance.new("TextLabel")
+		top.Size = UDim2.new(1, 0, 0.5, -2)
+		top.BackgroundTransparency = 1
+		top.Font = Enum.Font.SourceSansBold
+		top.TextScaled = true
+		top.TextColor3 = Color3.new(0, 0, 0)
+		top.Text = "80"
+		top.Parent = sg
+		local line = Instance.new("Frame")
+		line.Position = UDim2.new(0, 0, 0.5, -2)
+		line.Size = UDim2.new(1, 0, 0, 4)
+		line.BackgroundColor3 = Color3.new(0, 0, 0)
+		line.BorderSizePixel = 0
+		line.Parent = sg
+		local bot = Instance.new("TextLabel")
+		bot.Position = UDim2.new(0, 0, 0.5, 2)
+		bot.Size = UDim2.new(1, 0, 0.5, -2)
+		bot.BackgroundTransparency = 1
+		bot.Font = Enum.Font.SourceSansBold
+		bot.TextScaled = true
+		bot.TextColor3 = Color3.new(0, 0, 0)
+		bot.Text = "1789"
+		bot.Parent = sg
+	end
+
+	-- Bezpečnostní značka třídy 8 (žíravé látky): kosočtverec se symbolem korodující ruky a povrchu a číslicí 8 dole
+	local diamond = k:block("AdrDiamond", Vector3.new(1.6, 1.6, 0.08), CFrame.new(-0.3, 4.1, 9.88) * CFrame.Angles(0, 0, math.rad(45)), Color3.fromRGB(246, 246, 246), nil, FLAT)
+	for _, face in ipairs({ Enum.NormalId.Back, Enum.NormalId.Front }) do
+		local sg = Instance.new("SurfaceGui")
+		sg.Face = face
+		sg.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+		sg.PixelsPerStud = 60
+		sg.Parent = diamond
+		local border = Instance.new("Frame")
+		border.Size = UDim2.fromScale(1, 1)
+		border.BackgroundColor3 = Color3.new(1, 1, 1)
+		border.BorderSizePixel = 0
+		border.Parent = sg
+		local stroke = Instance.new("UIStroke")
+		stroke.Thickness = 4
+		stroke.Color = Color3.new(0, 0, 0)
+		stroke.Parent = border
+		-- Spodní černá polovina (v otočeném čtverci tvoří roh kolem +X/+Y)
+		local lower = Instance.new("Frame")
+		lower.Position = UDim2.fromScale(0, 0.5)
+		lower.Size = UDim2.fromScale(1, 0.5)
+		lower.BackgroundColor3 = Color3.new(0, 0, 0)
+		lower.BorderSizePixel = 0
+		lower.Rotation = -45
+		lower.AnchorPoint = Vector2.new(0.5, 0.5)
+		lower.Position = UDim2.fromScale(0.72, 0.72)
+		lower.Size = UDim2.fromScale(1.45, 0.75)
+		lower.Parent = border
+		-- Číslice 8 v dolním rohu
+		local num = Instance.new("TextLabel")
+		num.AnchorPoint = Vector2.new(0.5, 0.5)
+		num.Position = UDim2.fromScale(0.78, 0.78)
+		num.Size = UDim2.fromScale(0.45, 0.45)
+		num.Rotation = -45
+		num.BackgroundTransparency = 1
+		num.Font = Enum.Font.SourceSansBold
+		num.TextScaled = true
+		num.TextColor3 = Color3.new(1, 1, 1)
+		num.Text = "8"
+		num.Parent = border
+		-- Symbol korodující ruky a kovového povrchu v horní bílé části
+		local symbol = Instance.new("Frame")
+		symbol.AnchorPoint = Vector2.new(0.5, 0.5)
+		symbol.Position = UDim2.fromScale(0.32, 0.32)
+		symbol.Size = UDim2.fromScale(0.72, 0.52)
+		symbol.Rotation = -45
+		symbol.BackgroundTransparency = 1
+		symbol.Parent = border
+		for _, spec in ipairs({
+			{ 0.16, 0.18, 0.28, 0.12, 35 }, -- zkumavka vlevo
+			{ 0.56, 0.18, 0.28, 0.12, -35 }, -- zkumavka vpravo
+			{ 0.30, 0.42, 0.05, 0.12, 0 }, -- kapka vlevo
+			{ 0.65, 0.42, 0.05, 0.12, 0 }, -- kapka vpravo
+			{ 0.12, 0.68, 0.32, 0.16, 0 }, -- kovový povrch
+			{ 0.54, 0.66, 0.32, 0.14, -8 }, -- ruka
+			{ 0.56, 0.80, 0.26, 0.08, 0 }, -- prsty/důlek
+		}) do
+			local f = Instance.new("Frame")
+			f.Position = UDim2.fromScale(spec[1], spec[2])
+			f.Size = UDim2.fromScale(spec[3], spec[4])
+			f.Rotation = spec[5]
+			f.BackgroundColor3 = Color3.new(0, 0, 0)
+			f.BorderSizePixel = 0
+			f.Parent = symbol
+		end
+	end
 
 	-- Valník s dřevěnou podlahou a hliníkovými bočnicemi, zadní čelo je spadlé
 	k:block("Podlaha", Vector3.new(6.8, 0.4, 14.4), CFrame.new(0, 2.8, 2.6), WOOD, Enum.Material.WoodPlanks, SOLID)

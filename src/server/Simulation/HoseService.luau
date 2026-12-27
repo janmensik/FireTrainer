@@ -46,6 +46,10 @@ local function refreshSockets()
 	end
 end
 
+function HoseService.RefreshSockets()
+	refreshSockets()
+end
+
 function HoseService.GetSocketSnapshots(): { [string]: Types.SocketState }
 	local out: { [string]: Types.SocketState } = {}
 	for id, part in pairs(sockets) do

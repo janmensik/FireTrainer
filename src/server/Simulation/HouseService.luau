@@ -107,6 +107,10 @@ local function bindEnergy(house: Model, box: BasePart)
 				end
 			end
 			InstructorService.LogEvent(string.format("%s vypnul elektřinu hlavním vypínačem.", player.Name))
+		elseif box:GetAttribute("PointKind") == "Fve" then
+			house:SetAttribute("FveOff", true)
+			InstructorService.LogEvent(string.format("%s vypnul střídač FVE. Pozor: panely na střeše zůstávají na světle pod napětím (BŘ ML P.47)!", player.Name))
+			InstructorService.Notify(player, "Fotovoltaika (ML P.47)", "Střídač je vypnutý, ale samotné panely zůstávají na světle pod napětím! Haste roztříštěným proudem z ≥ 5 m.")
 		else
 			house:SetAttribute("GasOn", false)
 			InstructorService.LogEvent(string.format("%s uzavřel hlavní uzávěr plynu.", player.Name))
@@ -285,8 +289,11 @@ local function stepFires(house: Model)
 	if left == 0 and house:GetAttribute("GasOn") ~= true then
 		complete(house, "FiresDone", "Všechna ohniska v domě jsou uhašená.")
 	end
-	if house:GetAttribute("EnergyDone") ~= true and house:GetAttribute("PowerOn") ~= true and house:GetAttribute("GasOn") ~= true then
-		complete(house, "EnergyDone", "Elektřina i plyn jsou vypnuté.")
+	local fveOk = house:GetAttribute("Variant") ~= "FVE" or house:GetAttribute("FveOff") == true
+	if house:GetAttribute("EnergyDone") ~= true and house:GetAttribute("PowerOn") ~= true and house:GetAttribute("GasOn") ~= true and fveOk then
+		complete(house, "EnergyDone", if house:GetAttribute("Variant") == "FVE"
+			then "Elektřina, plyn a střídač FVE jsou vypnuté (panely zůstávají na světle pod napětím)."
+			else "Elektřina i plyn jsou vypnuté.")
 	end
 	if house:GetAttribute("AllDone") ~= true then
 		for _, step in ipairs({ "CasDone", "SurveyDone", "EnergyDone", "LadderDone", "WaterDone", "EntryDone", "RescueDone", "FiresDone", "AirDone" }) do

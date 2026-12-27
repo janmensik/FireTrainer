@@ -201,11 +201,25 @@ Config.Ladder = {
 Config.House = {
 	SURVEY_RADIUS = 8.0, -- studs od středu každé strany domu
 	SHOCK_DAMAGE = 8.0, -- za sekundu hašení vodou při zapnuté elektřině
+	FVE_SAFE_DIST = 14.0, -- studs (5 m) pro hašení FVE roztříštěným proudem (BŘ ML P.47 / P.25)
 	CLOUD_FILL_SEC = 14.0, -- sražený plamen při otevřeném HUP: doba do výbušné směsi
 	CLOUD_CLEAR_SEC = 20.0,
 	CLOUD_DAMAGE = 60.0,
 	CLOUD_RADIUS = 18.0,
 	ALONE_SEC = 6.0, -- jak dlouho může být v domě jediný hasič bez upozornění
+}
+
+-- Tlaková láhev acetylenu v požáru dílny (BŘ ML P.33)
+Config.Acetylene = {
+	HEAT_PER_FIRE = 0.30, -- °C/s na každé hořící ohnisko po otevření vrat (3+ minuty do výbuchu)
+	CLOSED_FACTOR = 0.4, -- pomalejší ohřev při zavřených vratech
+	DECOMP_TEMP = 100.0, -- °C, práh samovolného tepelného rozkladu
+	SELF_HEAT_RATE = 0.20, -- °C/s při rozkladu i bez ohně
+	COOLING_RATE = 0.8, -- °C/s přirozené chladnutí pod prahem rozkladu
+	HOT_WARN_TEMP = 95.0, -- °C, varování při přiblížení
+	EXPLODE_TEMP = 240.0, -- °C, výbuch láhve
+	SAFE_TEMP = 50.0, -- °C, bezpečná teplota pro sledování
+	WATCH_SEC = 15.0, -- s sledování stability teploty po uhašení
 }
 
 -- Nehoda nákladního auta s únikem neznámé látky (BŘ ML L.1)
@@ -224,6 +238,8 @@ Config.Incident = {
 	UNIT_GAP = 30.0, -- studs mezi středem první CAS a středem vozu, který zastaví za ní
 	UNIT_RUN = 150.0, -- studs, z jaké dálky vůz předurčené jednotky přijíždí
 	UNIT_SPEED = 22.0, -- studs/s, průměr při příjezdu
+	HAZARD_DAMAGE = 6.0, -- poškození/s v nebezpečné zóně bez masky IDP
+	PUDDLE_DAMAGE = 8.0, -- poškození/s při stání v uniklé žíravině
 }
 
 -- Vysílačka velitele (RadioService)

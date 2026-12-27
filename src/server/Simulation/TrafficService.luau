@@ -28,6 +28,7 @@ type Car = {
 	S: number,
 	V: number,
 	Waiting: number, -- jak dlouho ho blokuje překážka mimo uzavírku
+	Clearing: boolean?, -- Policie ČR vykázala vůz pryč
 	LastHit: { [Player]: number },
 }
 type Obstacle = { S: number, X0: number, X1: number }
@@ -50,6 +51,20 @@ local untilFirst: { [number]: number? } = {} -- za jak dlouho smí první auto d
 local closed: { [number]: boolean } = { [1] = false, [-1] = false }
 local scenario: Instance? = nil
 local carCounter = 0
+local policeCleared = false
+
+-- Policie ČR uzavře komunikaci dál od místa a vykáže stojící civilní auta pryč
+function TrafficService.PoliceClear()
+	policeCleared = true
+	folder:SetAttribute("PoliceCleared", true)
+	closed[1] = true
+	closed[-1] = true
+	folder:SetAttribute("ClosedPlus", true)
+	folder:SetAttribute("ClosedMinus", true)
+	for _, car in ipairs(cars) do
+		car.Clearing = true
+	end
+end
 
 -- Předlohy aut: všechny díly přivařené k neviditelné karoserii, klient pak hýbe jediným dílem
 local function buildTemplates()
@@ -372,6 +387,15 @@ local function stepDirection(dir: number, cas: Obstacle?, beacons: boolean)
 	local count, lastS = 0, math.huge
 	for _, car in ipairs(cars) do
 		if car.Dir == dir then
+			if car.Clearing then
+				-- Vykázaná auta couvají zpět pryč z prostoru a na kraji silnice zmizí
+				car.V = math.max(-22, car.V - cfg.BRAKE * STEP)
+				car.S += car.V * STEP
+				car.State:SetAttribute("Z", car.S * dir)
+				car.State:SetAttribute("V", math.abs(car.V))
+				car.State:SetAttribute("Braking", false)
+				continue
+			end
 			count += 1
 			lastS = math.min(lastS, car.S)
 			-- Nejbližší místo, kde musí auto stát
@@ -443,7 +467,7 @@ local function stepDirection(dir: number, cas: Obstacle?, beacons: boolean)
 		end
 	end
 
-	if holdFirstCar(dir, start, cas, cruise) then
+	if policeCleared or holdFirstCar(dir, start, cas, cruise) then
 		return
 	end
 	nextSpawn[dir] -= STEP
@@ -466,6 +490,8 @@ local function clear()
 	end
 	folder:SetAttribute("ClosedPlus", false)
 	folder:SetAttribute("ClosedMinus", false)
+	policeCleared = false
+	folder:SetAttribute("PoliceCleared", false)
 end
 
 function TrafficService.Init()

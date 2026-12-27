@@ -3,6 +3,8 @@
 -- sprcha ze dvou stojek s proudnicí, kartáče a pytle na odložené věci.
 -- Místní souřadnice: -Z míří k nebezpečné zóně (špinavá strana), y = 0 na zemi.
 
+local CollectionService = game:GetService("CollectionService")
+
 local ModelKit = require(script.Parent:WaitForChild("ModelKit"))
 
 local DeconBuilder = {}
@@ -85,6 +87,27 @@ function DeconBuilder.Build(parent: Instance, base: CFrame): (Model, BasePart)
 	k:block("Bedna", Vector3.new(1.8, 1.1, 1.2), CFrame.new(-2.6, 0.65, 4.8), Color3.fromRGB(70, 78, 90))
 	k:block("Rucniky", Vector3.new(1.5, 0.3, 0.9), CFrame.new(-2.6, 1.32, 4.8), WHITE, FABRIC)
 	board(k, CFrame.new(3.0, 0, 6), "ČISTÁ STRANA", GREEN, 2.5)
+
+	-- Přívod vody C do sprchy (WaterSocket)
+	local inlet = k:block("DeconInlet", Vector3.new(0.85, 0.85, 0.85), CFrame.new(4.6, 0.45, 6.2), STEEL, METAL, FLAT)
+	CollectionService:AddTag(inlet, "WaterSocket")
+	inlet:SetAttribute("SocketId", "DECON_IN")
+	inlet:SetAttribute("SocketKind", "C_In")
+	inlet:SetAttribute("ParentEquipmentId", "DeconStation")
+	inlet:SetAttribute("ValveOpen", true)
+	inlet:SetAttribute("ConnectedHoseId", "")
+	inlet:SetAttribute("HasNozzle", false)
+	inlet:SetAttribute("PressureBar", 0)
+	local attach = Instance.new("Attachment")
+	attach.Name = "SocketAttach"
+	attach.Parent = inlet
+	local inletPrompt = Instance.new("ProximityPrompt")
+	inletPrompt.ActionText = "Připojit hadici C (přívod vody)"
+	inletPrompt.ObjectText = "Přívod dekontaminace"
+	inletPrompt.HoldDuration = 0.2
+	inletPrompt.MaxActivationDistance = 8
+	inletPrompt.RequiresLineOfSight = false
+	inletPrompt.Parent = inlet
 
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.ActionText = "Opláchnout se"

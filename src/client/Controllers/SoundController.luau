@@ -164,9 +164,18 @@ local function stepMachines()
 	end
 	local roof = cas and cas:FindFirstChild("BeaconBar")
 	if cas and roof then
-		-- Dvoutónová houkačka: tatáž smyčka střídá dvě výšky
-		local tone = if os.clock() % 1.2 < 0.6 then 1 else 1.33
-		loop(roof, "ZvukSireny", IDS.Horn, cas:GetAttribute("SirenOn") == true, 0.45, tone, 15, 260)
+		-- Klasická česká dvoutónová hasičská houkačka (čistá kvarta 4:3, rytmus ta-tů-ta-tů)
+		local on = cas:GetAttribute("SirenOn") == true
+		local tone = if os.clock() % 0.9 < 0.45 then 0.46 else 0.613
+		loop(roof, "ZvukSireny", IDS.Whistle, on, 0.55, tone, 18, 280)
+		local s = roof:FindFirstChild("ZvukSireny")
+		if s and not s:FindFirstChildOfClass("EqualizerSoundEffect") then
+			local eq = Instance.new("EqualizerSoundEffect")
+			eq.LowGain = 5
+			eq.MidGain = 6
+			eq.HighGain = -10
+			eq.Parent = s
+		end
 	end
 	for _, nozzle in ipairs(CollectionService:GetTagged("LaidNozzle")) do
 		local handle = nozzle:FindFirstChild("Handle")
