@@ -4,7 +4,7 @@ Výcviková hra pro hasičské družstvo 1+5 v prostředí Roblox. Jeden až še
 
 Hra je ve vývoji. Slouží jako doplněk výcviku, nenahrazuje praktický výcvik ani platné předpisy.
 
-**Scénáře:** požár rodinného domu, požár auta (benzin, LPG, elektromobil), požár v garáži a únik nebezpečné látky (rozpracovaný).
+**Scénáře:** požár rodinného domu, požár auta (benzin, LPG, elektromobil), požár v garáži, požár trafostanice se spadlým vedením a únik nebezpečné látky (rozpracovaný).
 
 - [Jak hru spustit](#jak-hru-spustit)
 - [Jak se Roblox ovládá](#jak-se-roblox-ovládá)
@@ -152,6 +152,17 @@ V levé roletě CAS s hadicemi je jeden práškový a jeden CO2 přístroj.
 - **Prázdný přístroj** vraťte do levé rolety, vymění se za plný.
 - **Dohasit vodou:** pevné látky po přístroji dál žhnou a za chvíli se znovu rozhoří. Baterii elektromobilu přístroj neuhasí.
 - **Trojitá ochrana:** u požárů aut a úniku látky je to jeden z kroků zásahu. Splní se, když u místa zásahu připravíte proud pod tlakem, práškový i CO2 přístroj. U auta stačí do 10 m od něj, u úniku látky je nechte u hranice zóny.
+
+### Trafostanice a spadlé vedení
+
+Technika elektřiny přivolá velitel vysílačkou (`1`). Dokud vedení nevypne, nechoďte ke spadlému vodiči blíž než 30 m a nehaste. Dole na obrazovce vidíte vzdálenost od vodiče.
+
+| Klávesa | Co dělá |
+| --- | --- |
+| `C` | krátké kroky a zpět na běžnou chůzi; do 20 m od vodiče běžný krok zraňuje |
+| `E` | u vozu provozovatele převzít vypnuté pracoviště, na konci předat místo |
+
+Po vypnutí uhaste olej pod stanicí přístrojem CO2 a transformátor na stožáru roztříštěným proudem ze vzdálenosti asi 6 m.
 
 ### Čerpadlo a rozdělovač
 

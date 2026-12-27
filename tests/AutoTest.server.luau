@@ -12,6 +12,7 @@ local Simulation = game:GetService("ServerScriptService").Server.Simulation
 local FireService = require(Simulation.FireService)
 local HoseService = require(Simulation.HoseService)
 local IncidentService = require(Simulation.IncidentService)
+local TransformerService = require(Simulation.TransformerService)
 local RadioService = require(Simulation.RadioService)
 local RadioCatalog = require(RS.Shared.RadioCatalog)
 local StagingService = require(Simulation.StagingService)
@@ -69,6 +70,7 @@ f.OnServerInvoke = function(player, cmd, a, b, c)
 		end
 		StagingService.FinishStaging(StagingService.PlaceCAS(a))
 		IncidentService.CheckCas()
+		TransformerService.CheckCas()
 	end
 	if cmd == "service" then
 		-- Postaví vůz přivolané složky na místo bez hovoru a jízdy (a = Id z RadioCatalog)

@@ -1,6 +1,6 @@
 --!strict
 -- Kam míří proudnice nebo hasicí přístroj: kroužek v místě, kam voda nebo hasivo opravdu dopadne.
--- U hořícího auta je pod ním řádek, co hoří v cestě proudu a jestli tam voda dosáhla. Zásah potvrzuje server atributem WaterLpm.
+-- U hořícího auta a trafostanice je pod ním řádek, co hoří v cestě proudu a jestli tam voda dosáhla. Zásah potvrzuje server atributem WaterLpm.
 
 local Workspace = game:GetService("Workspace")
 local Players = game:GetService("Players")
@@ -23,6 +23,9 @@ local NAMES: { [string]: string } = {
 	LpgTankFire = "hořící plyn",
 	LpgMultivalve = "nádrž LPG",
 	EvBatteryFire = "baterie pod podlahou",
+	TrafoFire = "transformátor",
+	OlejFire = "hořící olej",
+	TravaFire = "tráva",
 }
 local MAX_NAMES = 2
 local TEXT_SEC = 0.15 -- jak často se mění text, ať nebliká
@@ -133,7 +136,7 @@ local function describe(targets: { Target }, pattern: string, spraying: boolean)
 	for _, t in ipairs(targets) do
 		if num(t.Part, "WaterLpm") > 0 then
 			if FireLook.IsBoilover(t.Part) then
-				return "Plný proud rozstřikuje hořící benzin", Theme.Colors.AccentRed
+				return if t.Part.Name == "SpillFire" then "Plný proud rozstřikuje hořící benzin" else "Plný proud rozstřikuje hořící olej", Theme.Colors.AccentRed
 			end
 			table.insert(hit, t)
 		end
@@ -209,7 +212,7 @@ function WaterAimController.Init()
 	RunService.RenderStepped:Connect(function()
 		local char = player.Character
 		local scenario = Workspace:FindFirstChild("ActiveScenario")
-		local car = scenario and scenario:FindFirstChild("ScenarioCar")
+		local car = scenario and (scenario:FindFirstChild("ScenarioCar") or scenario:FindFirstChild("ScenarioTrafo"))
 		local cam = Workspace.CurrentCamera
 		if not char or not cam then
 			sg.Enabled = false

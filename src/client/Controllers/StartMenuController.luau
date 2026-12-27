@@ -177,8 +177,11 @@ function StartMenuController.Init()
 	-- Scénáře
 	text(panel, "2. Zvolte scénář", 18, Theme.Colors.AccentAmber, UDim2.fromOffset(506, 80), UDim2.fromOffset(440, 22), true)
 	local cards: { { Info: ScenarioCatalog.ScenarioInfo, Button: TextButton, Stroke: UIStroke, Mark: TextLabel } } = {}
+	-- Karty se vejdou nad tlačítka dole i při větším počtu scénářů
+	local pitch = math.min(69, 416 / #ScenarioCatalog.List)
+	local tight = pitch < 66
 	for i, info in ipairs(ScenarioCatalog.List) do
-		local b = button(panel, UDim2.fromOffset(506, 108 + (i - 1) * 69), UDim2.fromOffset(450, 63), Theme.Colors.BgPanel)
+		local b = button(panel, UDim2.fromOffset(506, 108 + (i - 1) * pitch), UDim2.fromOffset(450, pitch - 6), Theme.Colors.BgPanel)
 		b.Name = "Scenario_" .. info.Id .. "_" .. info.Variant
 		local strip = Instance.new("Frame")
 		strip.Size = UDim2.new(0, 5, 1, -12)
@@ -186,8 +189,8 @@ function StartMenuController.Init()
 		strip.BackgroundColor3 = info.Color
 		strip.BorderSizePixel = 0
 		strip.Parent = b
-		text(b, info.Title, 17, Theme.Colors.TextMain, UDim2.fromOffset(20, 6), UDim2.fromOffset(330, 22), true)
-		text(b, info.Desc, 14, Theme.Colors.TextMuted, UDim2.fromOffset(20, 28), UDim2.fromOffset(350, 34))
+		text(b, info.Title, 17, Theme.Colors.TextMain, UDim2.fromOffset(20, if tight then 2 else 6), UDim2.fromOffset(330, 22), true)
+		text(b, info.Desc, if tight then 13 else 14, Theme.Colors.TextMuted, UDim2.fromOffset(20, if tight then 22 else 28), UDim2.fromOffset(350, if tight then 28 else 34))
 		local mark = text(b, "VYBRÁNO", 13, Theme.Colors.AccentGreen, UDim2.fromOffset(370, 0), UDim2.new(0, 70, 1, 0), true)
 		mark.TextXAlignment = Enum.TextXAlignment.Right
 		local stroke = Instance.new("UIStroke")

@@ -12,6 +12,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Arrival = require(Shared:WaitForChild("Arrival"))
 local Config = require(Shared:WaitForChild("Config"))
+local Cordon = require(Shared:WaitForChild("Cordon"))
+local TrafoLine = require(Shared:WaitForChild("TrafoLine"))
 
 local Core = script.Parent.Parent:WaitForChild("Core")
 local CarBuilder = require(Core:WaitForChild("CarBuilder"))
@@ -129,6 +131,10 @@ local function sceneStart(dir: number, cas: Obstacle?): number
 		-- CAS tu stojí daleko od nehody. Uzavírka platí kdekoli před nebezpečnou zónou, i mezi zónou a CAS.
 		return incident.PrimaryPart.Position.Z * dir - Config.Incident.ZONE_RADIUS * Config.STUDS_PER_METER
 	end
+	local trafo = TrafoLine.Scenario()
+	if trafo then
+		return TrafoLine.ZoneStart(trafo, dir) -- uzavírka platí kdekoli před zónou 30 m
+	end
 	local house = scenario and scenario:FindFirstChild("ScenarioHouse")
 	local front = house and house:FindFirstChild("FireFront")
 	if front and front:IsA("BasePart") then
@@ -200,6 +206,16 @@ local function obstaclesFor(dir: number, lane: number, cas: Obstacle?): { Obstac
 			local p = incident.PrimaryPart.Position
 			-- Nákladní auto i s nákladem vypadlým za ním
 			table.insert(list, { S = p.Z * dir - 18, X0 = p.X - 6, X1 = p.X + 6 })
+		end
+		-- Spadlý vodič na vozovce řidič vidí a zastaví před ním
+		local trafo = TrafoLine.Scenario()
+		local spans: { Cordon.Span } = if trafo then TrafoLine.Spans(trafo) else {}
+		for _, span in ipairs(spans) do
+			table.insert(list, {
+				S = math.min(span.A.Z * dir, span.B.Z * dir),
+				X0 = math.min(span.A.X, span.B.X),
+				X1 = math.max(span.A.X, span.B.X),
+			})
 		end
 		local unit = scenario:FindFirstChild("SpecialUnit", true)
 		local truck = if unit and unit:IsA("Model") then casObstacle(unit, dir) else nil
@@ -341,6 +357,13 @@ local function stepDirection(dir: number, cas: Obstacle?, beacons: boolean)
 		InstructorService.LogEvent(
 			if line then "Jeden směr komunikace je uzavřen, auta zastaví před kužely nebo páskou." else "Jeden směr komunikace je znovu průjezdný."
 		)
+	end
+	-- U trafostanice stejně neprojedou: počkají už za CAS, aby se nemačkala mezi ni a krajnici
+	if cas and TrafoLine.Scenario() and (cas.X0 + cas.X1) * lane > 0 then
+		cas = { S = cas.S, X0 = math.min(cas.X0, lane), X1 = math.max(cas.X1, lane) }
+		if line then
+			line = math.min(line, cas.S)
+		end
 	end
 	local obstacles = obstaclesFor(dir, lane, cas)
 	local cruise = if beacons then cfg.SPEED_BEACONS else cfg.SPEED

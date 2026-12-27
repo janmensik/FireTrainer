@@ -301,4 +301,22 @@ function VanBuilder.Ambulance(parent: Instance, base: CFrame): BasePart
 	return bed
 end
 
+-- Vůz provozovatele sítě ve scénáři trafostanice. Díly jsou přivařené k ukotvené obálce, za jízdy se posouvá jen ona
+function VanBuilder.Utility(parent: Instance, base: CFrame): (Model, BasePart)
+	local body = VanBuilder.Van(parent, "UtilityVan", base, VanBuilder.Styles.Electric)
+	local van = body.Parent :: Model
+	for _, d in ipairs(van:GetDescendants()) do
+		if d:IsA("BasePart") and d ~= body then
+			local weld = Instance.new("Weld")
+			weld.Part0 = body
+			weld.Part1 = d
+			weld.C0 = body.CFrame:ToObjectSpace(d.CFrame)
+			weld.Parent = d
+			d.Massless = true
+			d.Anchored = false
+		end
+	end
+	return van, body
+end
+
 return VanBuilder

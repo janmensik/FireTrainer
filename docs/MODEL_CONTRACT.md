@@ -125,6 +125,14 @@ Staví ho `IncidentBuilder.luau`, pravidla řídí `IncidentService.luau`, konst
 * **Dekontaminace:** nástroj `Dekontaminace` postaví `DeconStation` (`DeconBuilder.luau`) 15 až 23 m od místa úniku na návětrné straně. Kdo vstoupil do zóny, opláchne se na díle `Vana`.
 * **Předurčená jednotka:** model `SpecialUnit` (`UnitTruckBuilder.luau`, vzhled z `CasBuilder.luau`) přijede po silnici a zastaví za první CAS.
 
+### 2.4c Požár trafostanice (`ScenarioTrafo`)
+Staví ho `TrafoBuilder.luau`, pravidla řídí `TransformerService.luau`, konstanty jsou v `Config.Trafo`. Vzdálenost od spadlého vodiče počítá `TrafoLine.luau` z dílů `VodicNaZemi`. `PrimaryPart` `AccidentPoint` je zhruba uprostřed ležícího vodiče.
+
+* **Kroky (atributy modelu, `boolean`):** `CasDone`, `RoadDone`, `SurveyDone`, `ZoneDone`, `UtilityHere`, `CoverDone`, `OffDone`, `MaskDone`, `FiresDone`, `AllDone`. Doplňují je `PowerOn` (vedení je pod napětím), `UtilityCalled`, `SwitchSec` (zbývající sekundy vypínání), `CasDistance` (m), `CasFar`, `RoadClosed`, `SurveySeen`, `ZonePercent` a `FiresLeft`. `ZoneDone` po vypnutí vedení zůstane splněný, `FiresDone` platí jen po vypnutí.
+* **Přivolání provozovatele:** velitel vysílačkou, složka `Electric`. Příjezd řídí scénář přes `RadioService.SetHandler` a `TransformerService.CallUtility`. Ostatním složkám určuje místo atributy `Spot_<Id>`.
+* **Ohniska:** `TrafoFire` a `OlejFire` (`FuelClass="Liquid"`), `TravaFire` (`"Solid"`).
+* **Vůz provozovatele:** `UtilityVan` z `VanBuilder.luau`, výzva `Provozovatel` je na jeho `PrimaryPart`.
+
 ### 2.4b Předání osoby záchranné službě
 * Ve scénářích s osobou (garáž, dům, únik látky) přijede po přivolání vysílačkou do `ActiveScenario` model `Ambulance` z `VanBuilder.luau`. Kde zaparkuje, určuje atribut složky `ActiveScenario` `Spot_Ambulance` (`CFrame`, záď směrem +Z). Stejně jde určit místo i pro jinou složku (`Spot_<Id>`), jinak si vůz najde volné na krajnici u CAS. Za zádí má díl `Nositka` s tagem `AmbulanceBed` a promptem.
 * Osobu nese `GarageService`. Atribut `OutOfDanger` dostane po vynesení z nebezpečí, `Rescued` až po uložení na nosítka. Cestou ji hasič neodkládá, leží na zemi jen tehdy, když je sám vyřazený.

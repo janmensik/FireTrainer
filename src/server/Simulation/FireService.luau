@@ -104,6 +104,19 @@ local function setFireVisuals(part: BasePart, active: boolean, heat: number)
 	end
 end
 
+-- Úraz proudem přes vodu. Proud může v jednom kroku zasáhnout víc ohnisek, šok se počítá jen jednou
+local function shock(shooter: Player, rule: string, damage: number, dt: number)
+	InstructorService.TriggerRule(rule, shooter)
+	local now = os.clock()
+	local last: number = lastShock[shooter] or 0
+	local first = now - last > dt * 0.5
+	local hum = shooter.Character and shooter.Character:FindFirstChildOfClass("Humanoid")
+	if hum and first then
+		lastShock[shooter] = now
+		hum:TakeDamage(damage * dt)
+	end
+end
+
 -- Aplikace vody z proudnice na konkrétní zasažený objekt (voláno z NozzleServerService).
 -- shooter je nil u proudnice, která leží na zemi: nikoho pak nemůže zranit proud ani odražený plamen
 function FireService.ApplyWaterToPart(
@@ -162,6 +175,12 @@ function FireService.ApplyWaterToPart(
 		lastHosing[shooter] = os.clock()
 	end
 
+	-- Trafostanice pod vysokým napětím: voda vede proud v každém tvaru proudu (BŘ ML N.14, P.25)
+	local trafo = hitPart:FindFirstAncestor("ScenarioTrafo")
+	if trafo and trafo:GetAttribute("PowerOn") == true and shooter then
+		shock(shooter, "TRAFO_WATER_LIVE", Config.Trafo.WATER_DAMAGE, dt)
+	end
+
 	-- Speciální nebezpečí: vzkypění horkého kapalného paliva kompaktním proudem
 	if fuelClass == "Liquid" and pattern == Config.NozzlePatterns.COMPACT and heat > Config.Fire.TEMP_BOIL_EXPLOSION then
 		InstructorService.TriggerRule("LIQUID_BOILOVER", shooter)
@@ -194,15 +213,7 @@ function FireService.ApplyWaterToPart(
 		shockRule, shockDamage = "HOUSE_POWER_SHOCK", Config.House.SHOCK_DAMAGE
 	end
 	if shockRule and shooter then
-		InstructorService.TriggerRule(shockRule, shooter)
-		-- Proud může v jednom kroku zasáhnout víc ohnisek, šok se počítá jen jednou
-		local now = os.clock()
-		local first = now - (lastShock[shooter] or 0) > dt * 0.5
-		local hum = shooter.Character and shooter.Character:FindFirstChildOfClass("Humanoid")
-		if hum and first then
-			lastShock[shooter] = now
-			hum:TakeDamage(shockDamage * dt)
-		end
+		shock(shooter, shockRule, shockDamage, dt)
 	end
 
 	local nextHeat = math.max(Config.Fire.TEMP_AMBIENT, heat - coolCfg.HeatReduction * flowScale * dt)
@@ -257,6 +268,10 @@ function FireService.ApplyAgentToPart(node: BasePart, agentId: string, dt: numbe
 	local house = node:FindFirstAncestor("ScenarioHouse")
 	if house then
 		checkRescueFirst(house, shooter)
+	end
+	local trafo = node:FindFirstAncestor("ScenarioTrafo")
+	if trafo and trafo:GetAttribute("PowerOn") == true then
+		InstructorService.TriggerRule("TRAFO_AGENT_CLOSE", shooter)
 	end
 
 	local heat = (node:GetAttribute("Heat") or Config.Fire.TEMP_AMBIENT) :: number

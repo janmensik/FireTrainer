@@ -125,6 +125,23 @@ Nehoda valníku na vzdáleném konci silnice, ze kterého vypadl IBC kontejner a
   11. **Předání:** velitel vysílačkou přivolá předurčenou jednotku, ta za 2 minuty přijede a zastaví za první CAS. Místo převezme, až je vše ostatní splněné.
 * **Zatím chybí:** účinky látky a měření, její rozpoznání a hlášení, následky chyb v zóně, jištění a hlídání vzduchu.
 
+### Scénář E: Požár trafostanice (`ML N.14`, `ML P.25`)
+Na stožárové trafostanici 22 kV hoří transformátor, pod ní vyteklý olej a tráva. Krajní vodič vysokého napětí je přetržený a leží přes krajnici na silnici.
+
+* **Pod napětím se nehasí:** vodou se smí jen do 400 V (`ML P.25`), nevodivým hasivem jen z prostoru mimo ochranné pásmo, u stožárové stanice 7 m. Voda hasiče zraní, uhašený olej oblouk znovu zapálí. Plný proud je zakázaný do 30 m od holého vedení.
+* **Spadlý vodič:** zákaz přístupu do 30 m, dokud není vedení prokazatelně vypnuté. Do 20 m působí krokové napětí: běžný krok zraňuje, krátké kroky (klávesa `C`) ne. Přiblížení pod 1,26 m je smrtelné. Krátké kroky slouží k odchodu ze zóny, metodický list je nepopisuje.
+* **Kroky zásahu (doporučené pořadí):**
+  1. **CAS** aspoň 30 m od vodiče a zajištěná.
+  2. **Uzavření silnice** v obou směrech před zónou.
+  3. **Průzkum** ze dvou stran, 30 až 70 m od vodiče: druh vedení, co hoří, číslo stanice.
+  4. **Zóna 30 m** od vodiče vytyčená páskou.
+  5. **Provozovatel sítě:** velitel ohlásí výsledek průzkumu a vysílačkou přivolá technika elektřiny.
+  6. **Trojitá ochrana** připravená za hranicí zóny.
+  7. **Vypnutí a zajištění vedení** provede technik, hasiči od něj pracoviště převezmou.
+  8. **Maska IDP** u trafostanice.
+  9. **Hašení:** olej na zemi CO2, transformátor na stožáru roztříštěným proudem, trávu dohasit vodou.
+  10. **Předání místa** provozovateli sítě.
+
 ### Záchrana osob, padlí hasiči a Game Over
 * **Nošení:** zraněnou osobu bere hasič do náruče před sebe (`E`), nebo ji táhne po zemi (`T`). Klávesou `G` ji položí. Při nošení i tažení má plné ruce, nářadí si nevezme.
 * **Zdravotnická nosítka:** leží složená na střeše CAS vedle žebříku (`R`), v CAS jsou jedna.

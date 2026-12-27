@@ -63,6 +63,14 @@ ScenarioCatalog.List = {
 		LogTitle = "únik nebezpečné látky",
 		Color = Color3.fromRGB(60, 165, 165),
 	},
+	{
+		Id = "Trafo",
+		Variant = "Standard",
+		Title = "Požár trafostanice",
+		Desc = "Spadlé vedení vn: zóna 30 m, vypnutí provozovatelem, potom hašení CO2 a mlhou.",
+		LogTitle = "požár trafostanice a spadlé vedení vysokého napětí",
+		Color = Color3.fromRGB(240, 205, 40),
+	},
 } :: { ScenarioInfo }
 
 function ScenarioCatalog.Find(id: any, variant: any): ScenarioInfo?

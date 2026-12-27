@@ -28,6 +28,7 @@ FireTrainer/
     │   ├── Arrival.luau          # Zda je družstvo ještě na cestě
     │   ├── Cordon.luau           # Jak velkou část obvodu kolem místa uzavírá páska
     │   ├── FireLook.luau         # Velikost plamene a síla zásahu vodou (herní obraz i termokamera)
+    │   ├── TrafoLine.luau        # Vzdálenost od spadlého vodiče (server i klient)
     │   ├── WaterJet.luau         # Balistická dráha plného proudu (server i klient)
     │   ├── Zones.luau            # Hráč v zakouřeném prostoru, přiváděcí a odváděcí otvory budovy
     │   ├── InstructorRules.luau  # Katalog pravidel BŘ (ML kódy, texty toastů, cooldowny)
@@ -46,6 +47,7 @@ FireTrainer/
     │   │   ├── CarBuilder.luau           # Vzhled osobního auta
     │   │   ├── HouseBuilder.luau         # Dvoupodlažní rodinný dům pro scénář požáru domu
     │   │   ├── IncidentBuilder.luau      # Nehoda valníku pro scénář úniku látky
+    │   │   ├── TrafoBuilder.luau         # Vedení vn, stožárová trafostanice a spadlý vodič
     │   │   ├── StretcherBuilder.luau     # Rozložená zdravotnická nosítka
     │   │   ├── VanBuilder.luau           # Dodávky složek: záchranná služba s nosítky, policie, technici
     │   │   ├── RoutePlanner.luau         # Trasa vozu po silnici kolem kuželů, pásky a CAS (čistý výpočet)
@@ -60,6 +62,7 @@ FireTrainer/
     │   │   ├── StretcherService.luau     # Nosítka: střecha CAS, naložení osoby, nesení ve dvou, předání
     │   │   ├── HouseService.luau         # Požár domu: obhlídka, elektřina, plyn, vstup, plnění kroků
     │   │   ├── IncidentService.luau      # Únik látky: CAS, zóna, řidič, okolí, vítr, předání
+    │   │   ├── TransformerService.luau   # Požár trafostanice: zóna, krokové napětí, provozovatel sítě, vypnutí, předání
     │   │   ├── ChecklistService.luau     # Kroky zásahu u hořícího auta (benzin, LPG, elektromobil), garáže a část kroků domu
     │   │   ├── RadioService.luau         # Vysílačka velitele: platnost hlášení, hovor s KOPIS, přivolání složek
     │   │   ├── LadderService.luau        # Ustavení a odnesení nastavovacího žebříku
@@ -90,6 +93,7 @@ FireTrainer/
         │   ├── NozzleController.luau     # HUD proudnice, míření kamerou, částice proudu, kamerový ráz
         │   ├── AimCameraController.luau  # 3. osoba s proudnicí nebo hasicím přístrojem: kamera přes pravé rameno
         │   ├── WaterAimController.luau   # Kroužek v místě dopadu vody nebo hasiva, u hořícího auta řádek, co proud zasahuje
+        │   ├── TrafoController.luau      # Vzdálenost od spadlého vodiče, krátké kroky (C)
         │   ├── FireEffectsController.luau # Plamen, pára a kouř při zásahu vodou (podle WaterLpm)
         │   ├── ThermalCameraController.luau # Displej termokamery, stupnice a bodový teploměr
         │   ├── ScbaController.luau       # HUD tlaku a stavu IDP, maska (M), zorník, akustický varovný signál, efekt kouře

@@ -49,6 +49,8 @@ function ScenarioService.LoadScenario(scenarioId: Types.ScenarioId, variant: str
 		HouseService.Bind(ProceduralBuilder.BuildHouseScenario(container))
 	elseif scenarioId == "Incident" then
 		IncidentService.Bind(ProceduralBuilder.BuildIncidentScenario(container))
+	elseif scenarioId == "Trafo" then
+		ProceduralBuilder.BuildTrafoScenario(container)
 	else
 		local driveType: Types.CarDriveType = "ICE"
 		if variant == "LPG" or variant == "EV" then

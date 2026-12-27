@@ -68,8 +68,8 @@ function StagingService.CheckCasTactics(cas: Model)
 		return
 	end
 	local active = Workspace:FindFirstChild("ActiveScenario")
-	if active and active:FindFirstChild("ScenarioIncident") then
-		return -- odstup a směr větru u úniku látky hlídá IncidentService
+	if active and (active:FindFirstChild("ScenarioIncident") or active:FindFirstChild("ScenarioTrafo")) then
+		return -- odstup hlídá IncidentService a TransformerService
 	end
 	local casPos = cas.PrimaryPart.Position
 	local targetPos = Arrival.Target()

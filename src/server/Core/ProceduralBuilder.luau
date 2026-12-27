@@ -14,6 +14,7 @@ local CarBuilder = require(script.Parent:WaitForChild("CarBuilder"))
 local CasBuilder = require(script.Parent:WaitForChild("CasBuilder"))
 local HouseBuilder = require(script.Parent:WaitForChild("HouseBuilder"))
 local IncidentBuilder = require(script.Parent:WaitForChild("IncidentBuilder"))
+local TrafoBuilder = require(script.Parent:WaitForChild("TrafoBuilder"))
 local VictimBuilder = require(script.Parent:WaitForChild("VictimBuilder"))
 
 local ProceduralBuilder = {}
@@ -637,6 +638,12 @@ function ProceduralBuilder.BuildIncidentScenario(container: Instance): Model
 	ProceduralBuilder.BuildEnvironment(container)
 	container:SetAttribute("Spot_Ambulance", CFrame.new(-23, 0, -6) * CFrame.Angles(0, math.pi, 0))
 	return IncidentBuilder.Build(container, CFrame.new(5.5, 0, Config.Incident.SITE_Z) * CFrame.Angles(0, math.rad(14), 0), addVictim)
+end
+
+-- Scénář E: hořící stožárová trafostanice a přetržený vodič vn přes silnici
+function ProceduralBuilder.BuildTrafoScenario(container: Instance): Model
+	ProceduralBuilder.BuildEnvironment(container)
+	return TrafoBuilder.Build(container, addFireNode)
 end
 
 return ProceduralBuilder

@@ -234,6 +234,32 @@ Config.Radio = {
 	LOCALIZED_SHARE = 0.5, -- lokalizace: hoří nejvýš tento podíl původních ohnisek
 }
 
+-- Požár trafostanice a spadlý vodič vn 22 kV (BŘ ML N.14). Vzdálenosti v metrech, časy jsou zkrácené
+Config.Trafo = {
+	LINE_X = 24.0, -- studs, osa vedení podél silnice (TrafoBuilder)
+	ZONE_RADIUS = 30.0, -- m, zákaz přístupu ke spadlému vodiči vn; do 30 m od vedení se nesmí ani plným proudem
+	ZONE_TOLERANCE = 1.0, -- m, o kolik smí hasič hranici přešlápnout při natahování pásky bez upozornění
+	ZONE_BINS = 72,
+	ZONE_GAP_BINS = 2,
+	STEP_RADIUS = 20.0, -- m, dosah krokového napětí
+	STEP_DAMAGE = 45.0, -- za sekundu běžné chůze těsně u vodiče
+	SAFE_SPEED = 5.0, -- studs/s, krátké kroky pod touto rychlostí neškodí
+	SHORT_STEP_SPEED = 3.5, -- studs/s
+	TOUCH_DIST = 1.26, -- m, minimální vzdálenost Dv u 22 kV pro osoby bez elektrotechnické kvalifikace
+	TOUCH_DAMAGE = 200.0,
+	WATER_DAMAGE = 40.0, -- za sekundu hašení vodou pod napětím
+	STATION_ZONE = 7.0, -- m, ochranné pásmo stožárové stanice
+	REIGNITE_SEC = 8.0, -- za jak dlouho oblouk znovu zapálí olej, dokud je stanice pod napětím
+	SURVEY_FAR = 70.0, -- m od vodiče, odkud je ještě vše vidět
+	COVER_REACH = 50.0, -- m od středu zóny, kde čeká trojitá ochrana
+	MASK_DIST = 34.0, -- studs od trafostanice
+	UTILITY_SEC = 45.0, -- příjezd provozovatele sítě od zavolání
+	SWITCH_SEC = 20.0, -- vypnutí, zajištění a zkratování vedení
+	UTILITY_GAP = 26.0, -- studs za středem CAS
+	UTILITY_RUN = 150.0,
+	UTILITY_SPEED = 22.0,
+}
+
 -- Dýchací technika (IDP / SCBA) a nebezpečí
 Config.SCBA = {
 	MAX_PRESSURE_BAR = 300.0,

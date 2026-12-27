@@ -358,6 +358,9 @@ function ServiceVehicle.Drive(parent: Instance, name: string, kind: string, want
 			lane = if cas.X >= 0 then -9 else 9 -- objede CAS volným pruhem
 		end
 	end
+	if wanted and wanted.Position.X * lane < 0 then
+		lane = -lane -- scénář určil místo na druhé straně silnice
+	end
 	-- Vyjede až za uzávěrou, aby měl místo se jí vyhnout
 	for _, point in ipairs(perimeter()) do
 		if (point.Z - place.Position.Z) * side > 0 and math.abs(point.X) < VERGE then
@@ -390,9 +393,14 @@ function ServiceVehicle.Drive(parent: Instance, name: string, kind: string, want
 	return true, reached
 end
 
--- Uzávěra a CAS pro vozy, které si místo k zastavení určuje scénář sám
-function ServiceVehicle.Obstacles(): { Vector3 }
-	return obstacles("")
+-- Uzávěra, CAS a ostatní vozy pro vůz, kterému místo k zastavení určuje scénář sám
+function ServiceVehicle.Obstacles(name: string?): { Vector3 }
+	return obstacles(name or "")
+end
+
+-- Ostatní složky takovému vozu uhnou a nezaparkují na jeho místě
+function ServiceVehicle.Reserve(name: string, place: CFrame)
+	reserved[name] = place
 end
 
 return ServiceVehicle

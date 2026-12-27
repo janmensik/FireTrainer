@@ -1,6 +1,6 @@
 --!strict
--- Přehled kroků zásahu vlevo na obrazovce, každý scénář a každý pohon auta má vlastní (BŘ ML D.5, D.7, L.1, L.4, O.6, O.7, P.8, P.12, P.14).
--- Pořadí odpovídá doporučenému postupu, plnit je lze v libovolném pořadí. Splnění hodnotí HouseService, IncidentService a ChecklistService.
+-- Přehled kroků zásahu vlevo na obrazovce, každý scénář a každý pohon auta má vlastní (BŘ ML D.5, D.7, L.1, L.4, N.14, O.6, O.7, P.8, P.12, P.14).
+-- Pořadí odpovídá doporučenému postupu, plnit je lze v libovolném pořadí. Splnění hodnotí HouseService, IncidentService, TransformerService a ChecklistService.
 
 local Workspace = game:GetService("Workspace")
 local Players = game:GetService("Players")
@@ -252,6 +252,56 @@ local GARAGE_STEPS: { Step } = {
 	end },
 }
 
+local TRAFO_STEPS: { Step } = {
+	{ Attribute = "CasDone", Text = function(site)
+		if site:GetAttribute("CasFar") ~= true then
+			return string.format("1. CAS aspoň 30 m od vodiče: %d m", num(site, "CasDistance"))
+		elseif site:GetAttribute("CasDone") ~= true then
+			return "1. CAS zajistit: klíny, brzda, majáky"
+		end
+		return string.format("1. CAS zajištěná, %d m od vodiče", num(site, "CasDistance"))
+	end },
+	{ Attribute = "RoadDone", Text = function(site)
+		return string.format("2. Silnice uzavřená před zónou: %d ze 2", num(site, "RoadClosed"))
+	end },
+	{ Attribute = "SurveyDone", Text = function(site)
+		return string.format("3. Průzkum zpoza 30 m: %d ze 2 stran", num(site, "SurveySeen"))
+	end },
+	{ Attribute = "ZoneDone", Text = function(site)
+		return string.format("4. Zóna 30 m vytyčená páskou: %d %%", num(site, "ZonePercent"))
+	end },
+	{ Attribute = "UtilityHere", Text = function(site)
+		if site:GetAttribute("UtilityHere") == true then
+			return "5. Provozovatel sítě je na místě"
+		elseif site:GetAttribute("UtilityCalled") == true then
+			return "5. Provozovatel sítě je na cestě"
+		end
+		return "5. Vysílačkou (1) přivolat technika elektřiny"
+	end },
+	{ Attribute = "CoverDone", Text = function(site)
+		return "6. " .. coverText(site)
+	end },
+	{ Attribute = "OffDone", Text = function(site)
+		if site:GetAttribute("OffDone") == true then
+			return "7. Vedení je vypnuté a zajištěné"
+		elseif site:GetAttribute("UtilityHere") ~= true then
+			return "7. Nehasit, počkat na vypnutí vedení"
+		elseif num(site, "SwitchSec") > 0 then
+			return string.format("7. Technik vypíná vedení: %d s", math.ceil(num(site, "SwitchSec")))
+		end
+		return "7. Převzít pracoviště od technika"
+	end },
+	{ Attribute = "MaskDone", Text = function()
+		return "8. Ke stanici s nasazenou maskou IDP"
+	end },
+	{ Attribute = "FiresDone", Text = function(site)
+		return string.format("9. CO2 a mlha: zbývá ohnisek %d", num(site, "FiresLeft"))
+	end },
+	{ Attribute = "AllDone", Text = function()
+		return "10. Předat místo provozovateli sítě"
+	end },
+}
+
 type Panel = { Model: string, Drive: string?, Title: string, Done: string, Steps: { Step } }
 
 local PANELS: { Panel } = {
@@ -260,6 +310,7 @@ local PANELS: { Panel } = {
 	{ Model = "ScenarioCar", Drive = "ICE", Title = "POŽÁR AUTA: BENZIN", Done = "ZÁSAH SPLNĚN", Steps = ICE_STEPS },
 	{ Model = "ScenarioCar", Drive = "LPG", Title = "POŽÁR AUTA: LPG", Done = "ZÁSAH SPLNĚN", Steps = LPG_STEPS },
 	{ Model = "ScenarioCar", Drive = "EV", Title = "POŽÁR AUTA: ELEKTROMOBIL", Done = "ZÁSAH SPLNĚN", Steps = EV_STEPS },
+	{ Model = "ScenarioTrafo", Title = "POŽÁR TRAFOSTANICE", Done = "MÍSTO ZÁSAHU PŘEDÁNO", Steps = TRAFO_STEPS },
 	{ Model = "ScenarioGarage", Title = "POŽÁR V GARÁŽI", Done = "ZÁSAH SPLNĚN", Steps = GARAGE_STEPS },
 }
 

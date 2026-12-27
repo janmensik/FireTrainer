@@ -21,6 +21,7 @@ local RoleService = require(Core:WaitForChild("RoleService"))
 local HoseService = require(script.Parent:WaitForChild("HoseService"))
 local IncidentService = require(script.Parent:WaitForChild("IncidentService"))
 local StagingService = require(script.Parent:WaitForChild("StagingService"))
+local TransformerService = require(script.Parent:WaitForChild("TransformerService"))
 
 local DriveService = {}
 
@@ -251,6 +252,7 @@ local function park(player: Player)
 	InstructorService.LogEvent(string.format("%s zastavil CAS a zařadil P, vozidlo je zabrzděné.", player.Name))
 	StagingService.FinishStaging(model)
 	IncidentService.CheckCas()
+	TransformerService.CheckCas()
 end
 
 -- Proč teď s CAS nejde odjet, nebo nil
