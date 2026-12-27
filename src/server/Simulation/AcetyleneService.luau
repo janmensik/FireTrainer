@@ -28,20 +28,79 @@ end
 local function explode(garage: Model, bottle: BasePart)
 	bottle:SetAttribute("Exploded", true)
 	garage:SetAttribute("BottleExploded", true)
+	local pos = bottle.Position
 	bottle.Transparency = 1
+	bottle.CanCollide = false
+	-- Odstranit všechny díly láhve, aby nic nelevitovalo ve vzduchu
+	for _, p in ipairs(CollectionService:GetTagged("AcetylenePart")) do
+		if p:IsDescendantOf(garage) then
+			p:Destroy()
+		end
+	end
+	-- Ohořelé torzo roztržené láhve na podlaze dílny
+	local scorch = Instance.new("Part")
+	scorch.Name = "AcetyleneScorch"
+	scorch.Shape = Enum.PartType.Cylinder
+	scorch.Size = Vector3.new(0.06, 6.2, 6.2)
+	scorch.CFrame = CFrame.new(pos.X, 0.43, pos.Z) * CFrame.Angles(0, 0, math.rad(90))
+	scorch.Color = Color3.fromRGB(20, 18, 17)
+	scorch.Material = Enum.Material.SmoothPlastic
+	scorch.Anchored = true
+	scorch.CanCollide = false
+	scorch.Parent = garage
+
+	local torso = Instance.new("Part")
+	torso.Name = "AcetyleneTorso"
+	torso.Shape = Enum.PartType.Cylinder
+	torso.Size = Vector3.new(2.8, 1.35, 1.15)
+	torso.CFrame = CFrame.new(pos.X + 0.5, 0.9, pos.Z + 0.6) * CFrame.Angles(math.rad(12), math.rad(35), math.rad(8))
+	torso.Color = Color3.fromRGB(36, 30, 28)
+	torso.Material = Enum.Material.Metal
+	torso.Anchored = true
+	torso.CanCollide = true
+	torso.Parent = garage
+	local smoke = Instance.new("ParticleEmitter")
+	smoke.Texture = "rbxasset://textures/particles/smoke_main.dds"
+	smoke.Color = ColorSequence.new(Color3.fromRGB(35, 34, 34), Color3.fromRGB(90, 88, 88))
+	smoke.Size = NumberSequence.new(1.2, 4.0)
+	smoke.Transparency = NumberSequence.new(0.4, 1)
+	smoke.Speed = NumberRange.new(3, 6)
+	smoke.Lifetime = NumberRange.new(2, 3.5)
+	smoke.Rate = 18
+	smoke.Parent = torso
+
+	local shard = Instance.new("Part")
+	shard.Name = "AcetyleneShard"
+	shard.Size = Vector3.new(1.3, 0.14, 0.8)
+	shard.CFrame = CFrame.new(pos.X - 1.6, 0.49, pos.Z + 1.4) * CFrame.Angles(0, math.rad(-28), 0)
+	shard.Color = Color3.fromRGB(48, 32, 28)
+	shard.Material = Enum.Material.Metal
+	shard.Anchored = true
+	shard.CanCollide = true
+	shard.Parent = garage
+
 	local exp = Instance.new("Explosion")
-	exp.Position = bottle.Position
+	exp.Position = pos
 	exp.BlastRadius = 18
 	exp.BlastPressure = 0
 	exp.DestroyJointRadiusPercent = 0
 	exp.ExplosionType = Enum.ExplosionType.NoCraters
 	exp.Parent = Workspace
+	task.delay(0.18, function()
+		local exp2 = Instance.new("Explosion")
+		exp2.Position = pos + Vector3.new(0, 1.5, 0)
+		exp2.BlastRadius = 14
+		exp2.BlastPressure = 0
+		exp2.DestroyJointRadiusPercent = 0
+		exp2.ExplosionType = Enum.ExplosionType.NoCraters
+		exp2.Parent = Workspace
+	end)
 	for _, p in ipairs(Players:GetPlayers()) do
 		local char = p.Character
 		local hum = char and char:FindFirstChildOfClass("Humanoid")
 		local hrp = char and char.PrimaryPart
 		if hum and hrp then
-			local d = (hrp.Position - bottle.Position).Magnitude
+			local d = (hrp.Position - pos).Magnitude
 			if d < 28 then
 				hum:TakeDamage(95 * (1 - 0.75 * d / 28))
 			end

@@ -26,6 +26,14 @@ local NAMES: { [string]: string } = {
 	TrafoFire = "transformátor",
 	OlejFire = "hořící olej",
 	TravaFire = "tráva",
+	KitchenFire = "kuchyň",
+	KitchenGasFire = "sporák (plyn)",
+	SofaFire = "obývák",
+	ChildRoomFire = "dětský pokoj",
+	FveFire = "FVE panely na střeše",
+	GarageCarFire = "auto v garáži",
+	TireRackFire = "pneumatiky",
+	AcetyleneBottle = "acetylenová láhev",
 }
 local MAX_NAMES = 2
 local TEXT_SEC = 0.15 -- jak často se mění text, ať nebliká
@@ -47,6 +55,8 @@ local function needsWater(part: BasePart): boolean
 		-- Nádrž se chladí od začátku, dokud u ní hoří plyn, ne až když je horká
 		local flame = part.Parent and part.Parent:FindFirstChild("LpgTankFire")
 		return num(part, "SurfaceTemp") > Config.Fire.TEMP_EV_SAFE or (flame ~= nil and flame:GetAttribute("Active") == true)
+	elseif part.Name == "AcetyleneBottle" then
+		return part:GetAttribute("Exploded") ~= true and num(part, "SurfaceTemp") > Config.Acetylene.SAFE_TEMP
 	elseif part.Name == "EvBatteryFire" and num(part, "Heat") > Config.Fire.TEMP_EV_SAFE then
 		return true
 	end
@@ -144,7 +154,13 @@ local function describe(targets: { Target }, pattern: string, spraying: boolean)
 	if first and first.Blocked then
 		return "Motor je pod zavřenou kapotou, voda se k němu nedostane", Theme.Colors.AccentAmber
 	elseif #hit > 0 then
-		return "Voda zasahuje: " .. names(hit), Theme.Colors.AccentGreen
+		local cooling = true
+		for _, t in ipairs(hit) do
+			if t.Part.Name ~= "LpgMultivalve" and t.Part.Name ~= "AcetyleneBottle" and (t.Part.Name ~= "EvBatteryFire" or t.Part:GetAttribute("Active") == true) then
+				cooling = false
+			end
+		end
+		return (if cooling then "Voda chladí: " else "Voda zasahuje: ") .. names(hit), Theme.Colors.AccentGreen
 	elseif pattern == Config.NozzlePatterns.SHIELD then
 		return "Clona chrání hasiče, k hašení změňte tvar proudu (R)", Theme.Colors.AccentAmber
 	elseif first then
@@ -212,7 +228,7 @@ function WaterAimController.Init()
 	RunService.RenderStepped:Connect(function()
 		local char = player.Character
 		local scenario = Workspace:FindFirstChild("ActiveScenario")
-		local car = scenario and (scenario:FindFirstChild("ScenarioCar") or scenario:FindFirstChild("ScenarioTrafo"))
+		local car = scenario and (scenario:FindFirstChild("ScenarioCar") or scenario:FindFirstChild("ScenarioTrafo") or scenario:FindFirstChild("ScenarioHouse") or scenario:FindFirstChild("ScenarioGarage"))
 		local cam = Workspace.CurrentCamera
 		if not char or not cam then
 			sg.Enabled = false

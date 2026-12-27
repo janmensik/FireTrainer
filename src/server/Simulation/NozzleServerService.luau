@@ -70,9 +70,13 @@ local function isPathClear(origin: Vector3, node: BasePart, rcParams: RaycastPar
 		return true
 	end
 	local car = node:FindFirstAncestor("ScenarioCar")
-	return car ~= nil
-		and res.Instance:IsDescendantOf(car)
-		and (res.Position - node.Position).Magnitude <= CAR_SHELL_DEPTH
+	if car ~= nil and res.Instance:IsDescendantOf(car) and (res.Position - node.Position).Magnitude <= CAR_SHELL_DEPTH then
+		return true
+	end
+	if node:GetAttribute("IsFve") == true and (res.Instance.Name == "FvePanel" or res.Instance.Name == "FveFrame" or res.Instance.Name == "Roof") and (res.Position - node.Position).Magnitude <= 5.0 then
+		return true
+	end
+	return false
 end
 
 local function streamParams(holder: Model?): RaycastParams

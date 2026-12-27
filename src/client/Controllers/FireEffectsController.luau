@@ -196,11 +196,12 @@ local function step(part: BasePart, fx: Effect, dt: number, now: number)
 		fx.Wet = math.max(target, fx.Wet - dt / DRY_SEC)
 	end
 	local heat = surfaceHeat(part)
-	local hot = if heat > STEAM_FROM then math.clamp(0.25 + (heat - STEAM_FROM) / 350, 0, 1) else 0
+	local minHeat = if CollectionService:HasTag(part, "LpgValve") or CollectionService:HasTag(part, "AcetyleneBottle") then 38.0 else STEAM_FROM
+	local hot = if heat > minHeat then math.clamp(0.35 + (heat - minHeat) / 300, 0, 1) else 0
 	local isFire = fx.Smoke ~= nil
 	local active = part:GetAttribute("Active") == true
 
-	setRate(fx.Steam, fx.Wet * hot * (if isFire then 42 else 26))
+	setRate(fx.Steam, fx.Wet * hot * (if isFire then 42 else 36))
 	setRate(fx.Smoke, fx.Wet * hot * (if active then 20 else 10))
 	setRate(fx.Spray, if target > 0 then 70 * target else 0)
 	if isFire then

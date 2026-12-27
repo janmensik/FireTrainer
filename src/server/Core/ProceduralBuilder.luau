@@ -626,14 +626,29 @@ function ProceduralBuilder.BuildGarageScenario(container: Instance, variant: str
 	elseif mode == "Acetylen" then
 		-- Pracovní stůl a dobře viditelná kaštanově hnědá tlaková láhev acetylenu u vchodu vlevo (BŘ ML P.33)
 		makePart("Workbench", Vector3.new(2.2, 2.4, 4.4), origin * CFrame.new(-6.6, 1.2, 2.5), Color3.fromRGB(122, 92, 62), Enum.Material.WoodPlanks, garage)
-		local bottle = makeCylinder("AcetyleneBottle", 5.0, 1.45, origin * CFrame.new(-4.8, 2.5, 2.5) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(128, 38, 30), Enum.Material.Metal, garage)
+		local brown = Color3.fromRGB(128, 38, 30)
+		local steel = Color3.fromRGB(62, 65, 70)
+		local bx, bz = -4.8, 2.5
+		local bottle = makeCylinder("AcetyleneBottle", 4.2, 1.45, origin * CFrame.new(bx, 2.5, bz) * CFrame.Angles(0, 0, math.rad(90)), brown, Enum.Material.Metal, garage)
 		CollectionService:AddTag(bottle, "ThermalTarget")
 		CollectionService:AddTag(bottle, "AcetyleneBottle")
 		bottle:SetAttribute("SurfaceTemp", 45)
 		bottle:SetAttribute("Exploded", false)
 		garage:SetAttribute("BottleTemp", 45)
 		garage:SetAttribute("AcetyleneWatchSec", 0)
-		local band = makePart("AcetyleneLabel", Vector3.new(0.08, 0.9, 1.35), origin * CFrame.new(-4.8, 3.0, 3.24), Color3.fromRGB(245, 245, 242), Enum.Material.SmoothPlastic, garage, true, false)
+
+		local function part(p: BasePart)
+			CollectionService:AddTag(p, "AcetylenePart")
+			return p
+		end
+		-- Zaoblené rameno (kupole), ocelový podstavec, ochranný límec, ventil a manometr
+		local dome = part(makePart("AcetyleneDome", Vector3.new(1.45, 1.45, 1.45), origin * CFrame.new(bx, 4.55, bz), brown, Enum.Material.Metal, garage))
+		dome.Shape = Enum.PartType.Ball
+		part(makeCylinder("AcetyleneFoot", 0.3, 1.54, origin * CFrame.new(bx, 0.55, bz) * CFrame.Angles(0, 0, math.rad(90)), steel, Enum.Material.Metal, garage))
+		part(makeCylinder("AcetyleneCollar", 0.4, 0.86, origin * CFrame.new(bx, 5.25, bz) * CFrame.Angles(0, 0, math.rad(90)), steel, Enum.Material.Metal, garage))
+		part(makeCylinder("AcetyleneValve", 0.65, 0.38, origin * CFrame.new(bx, 5.6, bz) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(196, 178, 92), Enum.Material.Metal, garage))
+		part(makeCylinder("AcetyleneGauge", 0.22, 0.5, origin * CFrame.new(bx + 0.4, 5.75, bz + 0.25) * CFrame.Angles(0, math.rad(90), 0), Color3.fromRGB(235, 235, 230), Enum.Material.Metal, garage))
+		local band = part(makePart("AcetyleneLabel", Vector3.new(0.08, 0.9, 1.35), origin * CFrame.new(bx, 3.1, bz + 0.76), Color3.fromRGB(245, 242, 226), Enum.Material.SmoothPlastic, garage, true, false))
 		local bGui = Instance.new("SurfaceGui")
 		bGui.Face = Enum.NormalId.Front
 		bGui.Parent = band
@@ -642,11 +657,9 @@ function ProceduralBuilder.BuildGarageScenario(container: Instance, variant: str
 		bLbl.BackgroundTransparency = 1
 		bLbl.Font = Enum.Font.SourceSansBold
 		bLbl.TextScaled = true
-		bLbl.TextColor3 = Color3.fromRGB(128, 38, 30)
+		bLbl.TextColor3 = brown
 		bLbl.Text = "ACETYLEN"
 		bLbl.Parent = bGui
-		makeCylinder("AcetyleneValve", 0.85, 0.5, origin * CFrame.new(-4.8, 5.35, 2.5) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(196, 178, 92), Enum.Material.Metal, garage)
-		makeCylinder("AcetyleneGauge", 0.25, 0.55, origin * CFrame.new(-4.35, 5.55, 2.75) * CFrame.Angles(0, math.rad(90), 0), Color3.fromRGB(235, 235, 230), Enum.Material.Metal, garage)
 	end
 
 	garage.Parent = container

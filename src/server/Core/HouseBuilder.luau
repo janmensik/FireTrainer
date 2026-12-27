@@ -375,19 +375,24 @@ function HouseBuilder.Build(container: Instance, origin: CFrame, addFireNode: Fi
 	addVictim(origin * CFrame.new(7.6, UPPER + 0.5, 2), house, "Woman")
 
 	if isFve then
-		-- Fotovoltaické panely na přední střešní rovině (BŘ ML P.47)
+		-- Fotovoltaické panely uložené přímo na přední střešní rovině (BŘ ML P.47)
+		local rise = 7
+		local slope = math.atan2(rise, HALF_D)
+		local roofCf = CFrame.new(0, TOP + 0.4 + rise + 0.2, 0) * CFrame.Angles(slope, 0, 0)
+		local frameColor = Color3.fromRGB(195, 200, 208)
+		local cellColor = Color3.fromRGB(18, 42, 92)
 		for row = 0, 1 do
 			for col = -1, 1 do
-				local px = col * 7.2
-				local py = 20.6 + row * 2.8
-				local pz = 7.4 - row * 4.2
-				local panel = k:block("FvePanel", Vector3.new(6.2, 0.2, 3.8), CFrame.new(px, py, pz) * CFrame.Angles(math.rad(33), 0, 0), Color3.fromRGB(22, 46, 88), Enum.Material.Glass, { Refl = 0.25 })
+				local px = col * 7.0
+				local pz = 4.0 + row * 4.5
+				k:block("FveFrame", Vector3.new(6.4, 0.22, 4.0), roofCf * CFrame.new(px, 0.34, pz), frameColor, METAL, { Shadow = false })
+				local panel = k:block("FvePanel", Vector3.new(6.0, 0.14, 3.6), roofCf * CFrame.new(px, 0.44, pz), cellColor, Enum.Material.Glass, { Refl = 0.3, Shadow = false })
 				CollectionService:AddTag(panel, "ThermalTarget")
 				panel:SetAttribute("SurfaceTemp", 65)
 			end
 		end
 		-- Střídač / DC odpojovač FVE na pravé zdi vedle hlavního vypínače
-		local fveBox = k:block("FveBox", Vector3.new(0.6, 2.2, 1.8), CFrame.new(HALF_W + 0.3, 4.6, 5.2), Color3.fromRGB(235, 130, 20), Enum.Material.Metal, SOLID)
+		local fveBox = k:block("FveBox", Vector3.new(0.6, 2.2, 1.8), CFrame.new(HALF_W + 0.3, 4.6, 5.2), Color3.fromRGB(235, 130, 20), METAL, SOLID)
 		fveBox:SetAttribute("PointKind", "Fve")
 		fveBox:SetAttribute("Done", false)
 		prompt(fveBox, "Vypnout střídač / DC odpojovač FVE", "Střídač FVE (ML P.47)", 0.8, 7)
@@ -403,8 +408,8 @@ function HouseBuilder.Build(container: Instance, origin: CFrame, addFireNode: Fi
 		lbl.TextColor3 = Color3.new(0, 0, 0)
 		lbl.Text = "FVE POD NAPĚTÍM"
 		lbl.Parent = sg
-		-- Ohnisko na střeše u panelů: bezpiečně hasí jen roztříštěný proud z ≥ 5 m
-		local fveFire = addFireNode("FveFire", Vector3.new(4.8, 1.6, 3.2), origin * CFrame.new(0, 21.8, 6.6), "Solid", 580, 75, nil, house)
+		-- Ohnisko na střeše přímo na dolních panelech: bezpečně hasí jen roztříštěný proud z ≥ 5 m
+		local fveFire = addFireNode("FveFire", Vector3.new(5.5, 2.0, 3.8), origin * roofCf * CFrame.new(0, 1.3, 8.8), "Solid", 580, 65, nil, house)
 		fveFire:SetAttribute("IsFve", true)
 	end
 

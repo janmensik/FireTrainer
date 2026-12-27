@@ -23,6 +23,8 @@ local IDS = {
 	GasLeak = 9116496050,
 	Steam = 9113079144,
 	Explosion = 138533090376585,
+	Backdraft = 105556169770784, -- assets/sounds/backdraft.mp3
+	Siren = 124140270214701, -- assets/sounds/cas_siren.mp3
 	Car = 74532914640475,
 	Horn = 9114402205,
 	Skid = 9126103903,
@@ -30,6 +32,7 @@ local IDS = {
 	Coupling = 99402090325513,
 	Shock = 9114237705,
 	Pry = 9125785734,
+	GlassBreak = 12222005,
 	Metal = 9116673678,
 }
 SoundController.IDS = IDS
@@ -164,18 +167,7 @@ local function stepMachines()
 	end
 	local roof = cas and cas:FindFirstChild("BeaconBar")
 	if cas and roof then
-		-- Klasická česká dvoutónová hasičská houkačka (čistá kvarta 4:3, rytmus ta-tů-ta-tů)
-		local on = cas:GetAttribute("SirenOn") == true
-		local tone = if os.clock() % 0.9 < 0.45 then 0.46 else 0.613
-		loop(roof, "ZvukSireny", IDS.Whistle, on, 0.55, tone, 18, 280)
-		local s = roof:FindFirstChild("ZvukSireny")
-		if s and not s:FindFirstChildOfClass("EqualizerSoundEffect") then
-			local eq = Instance.new("EqualizerSoundEffect")
-			eq.LowGain = 5
-			eq.MidGain = 6
-			eq.HighGain = -10
-			eq.Parent = s
-		end
+		loop(roof, "ZvukSireny", IDS.Siren, cas:GetAttribute("SirenOn") == true, 0.65, 1, 18, 280)
 	end
 	for _, nozzle in ipairs(CollectionService:GetTagged("LaidNozzle")) do
 		local handle = nozzle:FindFirstChild("Handle")
@@ -250,7 +242,9 @@ function SoundController.Init()
 		once(part, IDS.Pry, 0.8)
 	end)
 	watchAttribute("VentOpening", "IsOpen", function(part)
-		once(part, IDS.Pry, 0.8, 1.2)
+		if part:GetAttribute("IsOpen") == true then
+			once(part, IDS.GlassBreak, 1.0, 1, 10, 140)
+		end
 	end)
 	watchAttribute("HouseDoor", "IsOpen", function(part)
 		once(part, IDS.Pry, 0.9, 0.9)
@@ -262,7 +256,20 @@ function SoundController.Init()
 		once(part, IDS.Metal, 0.6, 1.3)
 	end)
 	watchAttribute("GarageDoor", "IsOpen", function(part)
-		once(part, IDS.Metal, 0.9, 0.8)
+		if part:GetAttribute("IsOpen") ~= true then
+			return
+		end
+		once(part, IDS.Metal, 0.5, 0.55, 8, 90)
+		task.delay(0.12, function()
+			if part.Parent then
+				once(part, IDS.Pry, 0.9, 0.45, 10, 120)
+			end
+		end)
+	end)
+	watchAttribute("CompartmentZone", "BackdraftHappened", function(zone)
+		if zone:GetAttribute("BackdraftHappened") == true and zone:IsA("BasePart") then
+			onceAt(zone.Position, IDS.Backdraft, 1.8, 1, 30, 420)
+		end
 	end)
 
 	-- Výbuchy: malé vzkypění paliva jen zasyčí, velké duní i z dálky

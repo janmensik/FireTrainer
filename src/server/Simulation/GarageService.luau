@@ -106,7 +106,29 @@ function GarageService.OnDoorOpened(door: BasePart, doorFrame: CFrame)
 		InstructorService.LogEvent("Garáž otevřena po snížení teploty a kouře, k backdraftu nedošlo.")
 		return
 	end
+	-- Nejdřív se z vrat valí hustý černý dým jako varování před backdraftem
+	local pre = Instance.new("Attachment")
+	pre.Name = "BackdraftPreSmoke"
+	pre.WorldPosition = doorFrame.Position
+	pre.Parent = Workspace.Terrain
+	local smoke = Instance.new("ParticleEmitter")
+	smoke.Texture = "rbxasset://textures/particles/smoke_main.dds"
+	smoke.Color = ColorSequence.new(Color3.fromRGB(16, 16, 18), Color3.fromRGB(36, 34, 34))
+	smoke.Size = NumberSequence.new(3.0, 8.5)
+	smoke.Transparency = NumberSequence.new(0.15, 0.95)
+	smoke.EmissionDirection = Enum.NormalId.Back
+	smoke.SpreadAngle = Vector2.new(40, 22)
+	smoke.Speed = NumberRange.new(9, 15)
+	smoke.Lifetime = NumberRange.new(2.0, 3.2)
+	smoke.Rate = 75
+	smoke.Parent = pre
+	pre.WorldCFrame = doorFrame
+
 	task.delay(Config.Backdraft.DELAY_SEC, function()
+		smoke.Enabled = false
+		task.delay(3, function()
+			pre:Destroy()
+		end)
 		if door:IsDescendantOf(Workspace) then
 			flash(door, doorFrame, zone, risk)
 		end
