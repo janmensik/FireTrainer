@@ -124,8 +124,14 @@ local function testIce()
 	check("IDP odlozen", (stav()) == "Bez")
 	goto(ground(cas.Shutter_Hoses.Position) + Vector3.new(-4, 0, 0)) press(cas.Shutter_Hoses)
 	check("roleta otevre prehled", player.PlayerGui:FindFirstChild("CasLockerGui") ~= nil and not player.Backpack:FindFirstChild("HadiceB"))
-	for _, t in { "HadiceB", "HadiceC", "Rozdelovac", "Proudnice" } do remotes.CasLocker:FireServer("Take", t) task.wait(0.2) end
-	check("hadice ze skrine", player.Backpack:FindFirstChild("HadiceC") and player.Backpack:FindFirstChild("Proudnice"))
+	-- Hasič nese jen jednu věc: další kus dostane, až když předchozí vrátí
+	local function carried(t) return char:FindFirstChild(t) or player.Backpack:FindFirstChild(t) end
+	remotes.CasLocker:FireServer("Take", "HadiceB") task.wait(0.5)
+	remotes.CasLocker:FireServer("Take", "HadiceC") task.wait(0.5)
+	check("hadice ze skrine, druha vec uz ne", carried("HadiceB") ~= nil and carried("HadiceC") == nil)
+	remotes.CasLocker:FireServer("Return", "HadiceB") task.wait(0.5)
+	remotes.CasLocker:FireServer("Take", "HadiceC") task.wait(0.5)
+	check("po vraceni jde vzit hadice C", carried("HadiceB") == nil and carried("HadiceC") ~= nil)
 
 	goto(ground(cas.Outlet_B1.Position) + Vector3.new(-1, 0, 4))
 	equip("HadiceB") press(cas.Outlet_B1)

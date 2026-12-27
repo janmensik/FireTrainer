@@ -534,7 +534,42 @@ local function testExtinguishers()
 	log("FOTO prehled uniku latky") task.wait(3)
 end
 
-local ALL = { PRISTROJE = testExtinguishers, OVLADANI = testControls, SKLAD = testStock, ZEM = testGround, HADICE = testHoses, IDP = testScba, SANITKA = testAmbulance, ZEBRIK = testLadder, VENTILATOR = testFan, NESENI = testCarry, KLIN = testChocks }
+-- Zvětšené hasicí přístroje: roleta, ruka, zem a začátek proudu u hubice
+local function testBottleSize()
+	load("Car", "ICE")
+	atShutter("Shutter_Hoses", -1) press(cas.Shutter_Hoses)
+	log("FOTO pristroje v rolete") task.wait(PHOTO)
+	for name, height in { HasiciPrasek = 1.95, HasiciCO2 = 2.28 } do
+		goto(Vector3.new(-24, 0, 34))
+		local tool = equip(name) task.wait(0.5)
+		local handle = tool.Handle
+		check(name .. ": velikost", math.abs(handle.Size.Y - height) < 0.01, handle.Size)
+		local hand = (char:FindFirstChild("RightHand") or char:FindFirstChild("Right Arm")).Position
+		local gap = (handle.CFrame * tool.Grip.Position - hand).Magnitude
+		check(name .. ": ruka drzi madlo", gap < 0.6, gap)
+		local bottom = handle.Position.Y - height / 2
+		check(name .. ": nedre o zem", bottom > 0.3, bottom)
+		portrait(name, { 35, -60 })
+		-- Oblak vychází z konce hubice, ne z těla přístroje
+		local front = math.huge
+		for _, p in handle:GetChildren() do
+			if p:IsA("BasePart") and string.sub(p.Name, 1, 6) == "Hubice" then
+				front = math.min(front, handle.CFrame:PointToObjectSpace(p.Position).Z - p.Size.X / 2)
+			end
+		end
+		check(name .. ": zacatek proudu na konci hubice", math.abs(handle.Usti.Position.Z - front) < 0.06, `{handle.Usti.Position.Z} / {front}`)
+		tool:Activate() task.wait(1)
+		local cloud = handle.Usti:FindFirstChild("Hasivo")
+		check(name .. ": strika z hubice", cloud ~= nil and cloud.Enabled)
+		log("FOTO " .. name .. " strika") task.wait(3)
+		tool:Deactivate() task.wait(0.5)
+		remotes.DropTool:FireServer() task.wait(0.5)
+		local laid = lying(name)[1]
+		check(name .. ": stoji na zemi", laid ~= nil and math.abs(laid.PrimaryPart.Position.Y - height / 2) < 0.4, laid and laid.PrimaryPart.Position)
+	end
+end
+
+local ALL = { VELIKOST = testBottleSize, PRISTROJE = testExtinguishers, OVLADANI = testControls, SKLAD = testStock, ZEM = testGround, HADICE = testHoses, IDP = testScba, SANITKA = testAmbulance, ZEBRIK = testLadder, VENTILATOR = testFan, NESENI = testCarry, KLIN = testChocks }
 for _, name in string.split(RS:WaitForChild("TestPlan").Value, " ") do
 	log("== " .. name)
 	local ok, err = xpcall(ALL[name], debug.traceback)

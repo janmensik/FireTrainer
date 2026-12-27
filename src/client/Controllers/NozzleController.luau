@@ -69,6 +69,14 @@ local function patternCzech(p: string): string
 	return "Kompaktní (0°)"
 end
 
+local THIRD_PERSON_DIST = 2.0 -- studs kamery od hlavy, dál už je to pohled ve 3. osobě
+local MAX_TURN = math.cos(math.rad(25))
+
+local function isThirdPerson(cam: Camera): boolean
+	local head = player.Character and player.Character:FindFirstChild("Head")
+	return head ~= nil and head:IsA("BasePart") and (cam.CFrame.Position - head.Position).Magnitude > THIRD_PERSON_DIST
+end
+
 -- Směr k bodu, na který míří střed kamery; proudnice se do něj natočí. Plný proud cestou klesá, na dálku se míří výš
 local function getAimDirection(origin: Vector3): Vector3?
 	local cam = Workspace.CurrentCamera
@@ -95,6 +103,10 @@ local function getAimDirection(origin: Vector3): Vector3?
 	local dir = point - origin
 	-- Bod těsně u hasiče by proudnici stočil do strany: použijeme přímo směr kamery
 	if dir.Magnitude < 2 or dir:Dot(look) <= 0 then
+		return look
+	end
+	-- Kamera ve 3. osobě je stranou: zeď nebo futra těsně vedle hasiče by proudnici stočily do boku
+	if dir.Unit:Dot(look) < MAX_TURN and isThirdPerson(cam) then
 		return look
 	end
 	return dir.Unit
@@ -153,6 +165,17 @@ local function faceAim(dir: Vector3?, dt: number)
 	turning = hum
 	local goal = CFrame.lookAt(root.Position, root.Position + flat)
 	root.CFrame = root.CFrame:Lerp(goal, math.min(1, dt * 14))
+end
+
+-- Zavřená proudnice ve 3. osobě ukazuje, kam bude stříkat, pokud tam hasič aspoň zhruba stojí čelem
+local function restingAim(tool: Tool, handle: BasePart): Vector3?
+	local cam = Workspace.CurrentCamera
+	local root = player.Character and player.Character.PrimaryPart
+	if not cam or not root or not isThirdPerson(cam) then
+		return nil
+	end
+	local dir = getAimDirection(streamOrigin(tool, handle))
+	return if dir and dir:Dot(root.CFrame.LookVector) > 0.5 then dir else nil
 end
 
 local MUZZLE = CFrame.new(0, 0, -1) -- ústí hlavice v modelu proudnice
@@ -421,7 +444,7 @@ local function startHud(tool: Tool)
 		local aim = if handle and isSpraying(tool) then getAimDirection(streamOrigin(tool, handle)) else nil
 		faceAim(aim, dt)
 		if handle then
-			pointNozzle(tool, handle, aim)
+			pointNozzle(tool, handle, aim or restingAim(tool, handle))
 			drawWater(tool, handle, lastHitDistByUser[player.UserId])
 		end
 

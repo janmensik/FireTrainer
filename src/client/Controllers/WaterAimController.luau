@@ -1,6 +1,6 @@
 --!strict
--- Kam míří proudnice u hořícího auta: kroužek v místě, kam voda opravdu dopadne, a pod ním řádek,
--- co hoří v cestě proudu a jestli tam voda dosáhla. Zásah potvrzuje server atributem WaterLpm.
+-- Kam míří proudnice nebo hasicí přístroj: kroužek v místě, kam voda nebo hasivo opravdu dopadne.
+-- U hořícího auta je pod ním řádek, co hoří v cestě proudu a jestli tam voda dosáhla. Zásah potvrzuje server atributem WaterLpm.
 
 local Workspace = game:GetService("Workspace")
 local Players = game:GetService("Players")
@@ -150,6 +150,18 @@ local function describe(targets: { Target }, pattern: string, spraying: boolean)
 	return "Voda jde mimo oheň", Theme.Colors.AccentAmber
 end
 
+-- Proudnice nebo hasicí přístroj v ruce
+local function heldTool(char: Model): (Tool?, BasePart?)
+	for _, name in ipairs({ "Proudnice", "HasiciPrasek", "HasiciCO2" }) do
+		local tool = char:FindFirstChild(name)
+		local handle = tool and tool:FindFirstChild("Handle")
+		if tool and tool:IsA("Tool") and handle and handle:IsA("BasePart") then
+			return tool, handle
+		end
+	end
+	return nil, nil
+end
+
 function WaterAimController.Init()
 	local sg = Instance.new("ScreenGui")
 	sg.Name = "WaterAimGui"
@@ -196,17 +208,21 @@ function WaterAimController.Init()
 	local nextText = 0.0
 	RunService.RenderStepped:Connect(function()
 		local char = player.Character
-		local tool = char and char:FindFirstChild("Proudnice")
-		local handle = tool and tool:FindFirstChild("Handle")
 		local scenario = Workspace:FindFirstChild("ActiveScenario")
 		local car = scenario and scenario:FindFirstChild("ScenarioCar")
 		local cam = Workspace.CurrentCamera
-		if not char or not car or not cam or not tool or not tool:IsA("Tool") or not handle or not handle:IsA("BasePart") then
+		if not char or not cam then
+			sg.Enabled = false
+			return
+		end
+		local tool, handle = heldTool(char)
+		if not tool or not handle then
 			sg.Enabled = false
 			nextText = 0
 			return
 		end
-		local origin = NozzleController.StreamOrigin(tool, handle)
+		local agent = Config.Extinguisher.Agents[tool.Name]
+		local origin = if agent then handle.Position else NozzleController.StreamOrigin(tool, handle)
 		local dir = NozzleController.AimDirection(origin)
 		if not dir then
 			sg.Enabled = false
@@ -219,7 +235,7 @@ function WaterAimController.Init()
 		local rc = rayParams(char)
 		local trace: WaterJet.Trace? = nil
 		local point, length
-		if pattern == Config.NozzlePatterns.COMPACT then
+		if not agent and pattern == Config.NozzlePatterns.COMPACT then
 			local bar = if spraying then num(tool, "EffectivePressure") else REST_BAR
 			local flow = if spraying then num(tool, "EffectiveFlow") else Config.Water.DEFAULT_FLOW
 			local path = WaterJet.Trace(WaterJet.Launch(origin, dir, bar, flow))
@@ -227,11 +243,12 @@ function WaterAimController.Init()
 			trace = path
 			ring.Size = UDim2.fromOffset(26, 26)
 		else
-			local reach = Config.Fire.COOLING[pattern :: any].Distance
+			local reach = if agent then agent.Distance else Config.Fire.COOLING[pattern :: any].Distance
 			local res = Workspace:Raycast(origin, dir * reach, rc)
 			point = if res then res.Position else origin + dir * reach
 			length = (point - origin).Magnitude
-			ring.Size = UDim2.fromOffset(84, 84)
+			local size = if agent then 50 else 84
+			ring.Size = UDim2.fromOffset(size, size)
 		end
 		local at, visible = cam:WorldToViewportPoint(point)
 		ring.Visible = visible
@@ -239,7 +256,10 @@ function WaterAimController.Init()
 
 		if os.clock() >= nextText then
 			nextText = os.clock() + TEXT_SEC
-			local text, color = describe(findTargets(car, origin, dir, pattern, trace, length), pattern, spraying)
+			local text, color = "", Theme.Colors.TextMain
+			if car and not agent then
+				text, color = describe(findTargets(car, origin, dir, pattern, trace, length), pattern, spraying)
+			end
 			label.Text = text
 			label.Visible = text ~= ""
 			label.BackgroundColor3 = if color == Theme.Colors.TextMain then Theme.Colors.BgDark else color:Lerp(Color3.new(), 0.45)

@@ -116,9 +116,9 @@ Prázdná nosítka unese jeden hasič. S osobou je nesou dva, každý na jednom 
 | `X` | odpojit od hadice |
 | `B` (držet) | jistit kolegu s proudnicí, stůjte těsně u něj a proudnici sami nedržte |
 
-Voda míří na střed obrazovky. Směr měníte otáčením pohledu. Kompaktní proud letí obloukem a klesá, na větší dálku proto miřte trochu výš. Roztříštěný proud dosáhne asi 9 m.
+Voda míří na střed obrazovky. Směr měníte otáčením pohledu. V pohledu zezadu se s proudnicí nebo hasicím přístrojem v ruce kamera posune hasiči přes pravé rameno, aby na střed bylo vidět. Kroužek ukazuje, kam voda dopadne. Kompaktní proud letí obloukem a klesá, na větší dálku proto miřte trochu výš. Roztříštěný proud dosáhne asi 9 m.
 
-U hořícího auta kroužek ukazuje, kam voda dopadne, a řádek pod ním, na co míříte a jestli voda oheň zasahuje. Zelený text znamená, že voda zasahuje oheň, oranžový, že k ohni nedojde, a červený, že proud rozstřikuje hořící benzin. Do hořící louže benzinu vedle auta nestříkejte kompaktním proudem, použijte roztříštěný.
+U hořícího auta je pod kroužkem řádek, na co míříte a jestli voda oheň zasahuje. Zelený text znamená, že voda zasahuje oheň, oranžový, že k ohni nedojde, a červený, že proud rozstřikuje hořící benzin. Do hořící louže benzinu vedle auta nestříkejte kompaktním proudem, použijte roztříštěný.
 
 ### Hasicí přístroje
 
@@ -126,7 +126,7 @@ V levé roletě CAS s hadicemi je jeden práškový a jeden CO2 přístroj.
 
 | Klávesa | Co dělá |
 | --- | --- |
-| levé tlačítko myši (držet) | hasit, miřte na spodek plamenů |
+| levé tlačítko myši (držet) | hasit, miřte na spodek plamenů; kroužek ukazuje, kam hasivo dopadne |
 | `G` | odložit na zem, zbytek náplně zůstane |
 | `F` | sebrat ze země |
 

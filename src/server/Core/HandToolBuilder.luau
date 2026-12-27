@@ -20,6 +20,10 @@ local METAL = Enum.Material.Metal
 local SMOOTH = Enum.Material.SmoothPlastic
 local FLAT: ModelKit.Opts = { Shadow = false }
 
+-- Hasicí přístroje se kreslí v rozměrech 6kg předlohy a celé zvětší, protože postava má mohutnější
+-- ruce a trup než člověk a přístroj ve skutečné velikosti vedle ní vypadá malý
+local BOTTLE_SCALE = 1.3
+
 -- Kde nástroj drží ruka
 HandToolBuilder.Grips = {
 	Halligan = CFrame.new(0, 0, 0.3) * CFrame.Angles(math.rad(-38), 0, 0),
@@ -28,8 +32,8 @@ HandToolBuilder.Grips = {
 	HadiceB = CFrame.new(0, 0.62, 0),
 	HadiceC = CFrame.new(0, 0.53, 0),
 	-- Hasicí přístroj visí z ruky za madlo na ventilu
-	HasiciPrasek = CFrame.new(0, 0.68, 0.2),
-	HasiciCO2 = CFrame.new(0, 0.8, 0.2),
+	HasiciPrasek = CFrame.new(0, 0.68 * BOTTLE_SCALE, 0.2 * BOTTLE_SCALE),
+	HasiciCO2 = CFrame.new(0, 0.8 * BOTTLE_SCALE, 0.2 * BOTTLE_SCALE),
 } :: { [string]: CFrame }
 
 local function axial(k: ModelKit.Kit, name: string, z0: number, z1: number, dia: number, color: Color3, material: Enum.Material?, opts: ModelKit.Opts?)
@@ -208,7 +212,7 @@ end
 -- Úchyt Usti je místo, odkud vychází hasivo
 function HandToolBuilder.HasiciPristroj(handle: BasePart, co2: boolean)
 	local k = ModelKit.new(handle, nil, handle)
-	local dia, height = handle.Size.X, handle.Size.Y
+	local dia, height = handle.Size.X / BOTTLE_SCALE, handle.Size.Y / BOTTLE_SCALE
 	local bottom = -height / 2
 	local neck = height / 2 - 0.3 -- horní hrana láhve
 	local red = handle.Color
@@ -266,9 +270,17 @@ function HandToolBuilder.HasiciPristroj(handle: BasePart, co2: boolean)
 		spout("HubiceUsti", y, front - 0.6, front - 0.52, 0.075, RED, FLAT)
 		usti = up(0, y, front - 0.61)
 	end
+	for _, part in ipairs(handle:GetDescendants()) do
+		local weld = part:IsA("BasePart") and part:FindFirstChildOfClass("Weld")
+		if weld and part:IsA("BasePart") then
+			part.Size *= BOTTLE_SCALE
+			weld.C0 = weld.C0.Rotation + weld.C0.Position * BOTTLE_SCALE
+			part.CFrame = handle.CFrame * weld.C0
+		end
+	end
 	local tip = Instance.new("Attachment")
 	tip.Name = "Usti"
-	tip.CFrame = usti
+	tip.CFrame = usti.Rotation + usti.Position * BOTTLE_SCALE
 	tip.Parent = handle
 end
 
