@@ -40,6 +40,7 @@ local TOOL_DEFS: { [string]: { Color: Color3, Size: Vector3, Desc: string } } = 
 	Dalekohled = { Color = Color3.fromRGB(34, 36, 40), Size = Vector3.new(0.9, 0.4, 0.7), Desc = "Dalekohled (držte LMB nebo Q pro přiblížení)" },
 	Halligan = { Color = Color3.fromRGB(150, 155, 165), Size = Vector3.new(0.3, 0.3, 2.6), Desc = "Páčidlo Halligan" },
 	Kuzel = { Color = Color3.fromRGB(245, 105, 20), Size = Vector3.new(1.1, 1.6, 1.1), Desc = "Výstražný kužel (klikněte na zem a položte)" },
+	Klin = { Color = Color3.fromRGB(240, 195, 25), Size = Vector3.new(0.8, 0.5, 0.9), Desc = "Zakládací klíny pod kola CAS i dalších vozidel (U u kola)" },
 	Paska = { Color = Color3.fromRGB(230, 40, 40), Size = Vector3.new(0.6, 0.6, 0.6), Desc = "Vytyčovací páska (klikněte na zem, kde má stát sloupek)" },
 	PPV = { Color = Color3.fromRGB(220, 175, 30), Size = Vector3.new(1.6, 1.6, 1.2), Desc = "Přetlakový ventilátor" },
 	Ucpavka = { Color = Color3.fromRGB(190, 40, 36), Size = Vector3.new(1.8, 0.16, 1.4), Desc = "Rychloucpávka kanálové vpusti (použijte přímo u vpusti)" },
@@ -86,6 +87,17 @@ local function decorateTool(toolName: string, handle: BasePart)
 		addToolPart(handle, Vector3.new(0.5, 0.75, 0.75), CFrame.new(0, -0.35, 0) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(255, 98, 15), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder)
 		addToolPart(handle, Vector3.new(0.32, 0.56, 0.56), CFrame.new(0, 0.05, 0) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(245, 248, 255), Enum.Material.Neon, Enum.PartType.Cylinder)
 		addToolPart(handle, Vector3.new(0.45, 0.38, 0.38), CFrame.new(0, 0.42, 0) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(255, 98, 15), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder)
+	elseif toolName == "Klin" then
+		-- Dva žluté zakládací klíny s černou gumovou základnou
+		handle.Transparency = 1
+		local yellow = Color3.fromRGB(240, 195, 25)
+		local dark = Color3.fromRGB(26, 27, 30)
+		for _, x in ipairs({ -0.24, 0.24 }) do
+			addToolPart(handle, Vector3.new(0.36, 0.08, 0.72), CFrame.new(x, -0.18, 0), dark, Enum.Material.Rubber)
+			addToolPart(handle, Vector3.new(0.34, 0.16, 0.52), CFrame.new(x, -0.06, -0.08), yellow, Enum.Material.SmoothPlastic)
+			addToolPart(handle, Vector3.new(0.34, 0.16, 0.30), CFrame.new(x, 0.08, -0.18), yellow, Enum.Material.SmoothPlastic)
+		end
+		addToolPart(handle, Vector3.new(0.56, 0.08, 0.08), CFrame.new(0, 0.2, -0.22), dark, Enum.Material.Metal)
 	elseif toolName == "Rozdelovac" then
 		handle.Transparency = 1
 		DistributorBuilder.Build(handle, CFrame.new(), handle)

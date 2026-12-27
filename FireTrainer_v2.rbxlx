@@ -533,6 +533,7 @@ EquipmentCatalog.Items = {
 	{ Id = "Dalekohled", Title = "Dalekohled", Side = "Right", Count = 1 },
 	{ Id = "PPV", Title = "Přetlakový ventilátor", Side = "Right", Count = 1 },
 	{ Id = "Kuzel", Title = "Výstražné kužely", Side = "Right" },
+	{ Id = "Klin", Title = "Zakládací klíny", Side = "Right" },
 	{ Id = "Paska", Title = "Vytyčovací páska", Side = "Right" },
 	{ Id = "Zebrik", Title = "Nastavovací žebřík", Side = "Roof", Count = 1 },
 	{ Id = "Ucpavka", Title = "Rychloucpávka", Side = "Right", Count = 1, Scenario = "ScenarioIncident" },
@@ -1025,6 +1026,27 @@ InstructorRules.Rules = {
 		Message = "V zakouřeném domě jste sám. Průzkumnou skupinu tvoří nejméně dva hasiči.",
 		Severity = "Warning",
 		CooldownSec = 30,
+	},
+	VICTIM_DRAG_INJURY = {
+		Id = "VICTIM_DRAG_INJURY",
+		MlCode = "BŘ ML O.7",
+		Message = "Tažení civilní osoby po zemi je rychlejší, ale způsobuje drobné odřeniny a pohmožděniny. Šetrnější je nesení v náruči nebo nosítka ve dvou. (Výjimka: hasiče v zásahovém obleku lze táhnout bez zranění.)",
+		Severity = "Warning",
+		CooldownSec = 25,
+	},
+	VICTIM_DRAG_STAIRS = {
+		Id = "VICTIM_DRAG_STAIRS",
+		MlCode = "BŘ ML O.7",
+		Message = "Tažení civilní osoby po schodech je náročné a zvyšuje riziko poranění. Ze schodů osobu raději sneste v náruči.",
+		Severity = "Warning",
+		CooldownSec = 20,
+	},
+	VEHICLE_UNCHOCKED = {
+		Id = "VEHICLE_UNCHOCKED",
+		MlCode = "BŘ ML D.1 / D.7",
+		Message = "Vozidlo není zajištěné zakládacími klíny proti pohybu! Vezměte zakládací klíny z pravé rolety CAS a založte kola (U).",
+		Severity = "Warning",
+		CooldownSec = 20,
 	},
 	HOUSE_FVE_SHOCK = {
 		Id = "HOUSE_FVE_SHOCK",
@@ -1713,8 +1735,8 @@ return ScenarioCatalog
 
 local StretcherMotion = {}
 
-StretcherMotion.SPEED_ONE = 6.0 -- studs/s, když nosítka vede jeden
-StretcherMotion.SPEED_BOTH = 8.5 -- když oba jdou stejným směrem
+StretcherMotion.SPEED_ONE = 7.5 -- studs/s, když nosítka vede jeden
+StretcherMotion.SPEED_BOTH = 11.5 -- když oba jdou stejným směrem (nejrychlejší a nejšetrnější)
 StretcherMotion.TURN_SPEED = 5.0 -- krok jednoho konce do strany
 
 -- Rychlost podél nosítek; protichůdné kroky se odečtou, stejně silné se vyruší
@@ -2878,25 +2900,24 @@ local function buildBody(k: ModelKit.Kit)
 	k:block("BodyPodlaha", Vector3.new(5.0, 1.5, 7.0), CFrame.new(0, 2.6, -0.8), DARK, nil, FLAT)
 
 	for _, s in ipairs({ -1, 1 }) do
-		local first = buildShutter(k, if s < 0 then "Locker_PPE" else "Roleta", s, -2.55, 3.05, 1.9, 7.45)
+		local first = buildShutter(k, if s < 0 then "Locker_PPE" else "Locker_PPE_R", s, -2.55, 3.05, 1.9, 7.45)
 		local second = buildShutter(k, if s < 0 then "Shutter_Hoses" else "Shutter_Tech", s, 0.95, 3.3, 1.9, 7.45)
 		buildShutter(k, "Roleta", s, 4.6, 3.3, 4.6, 7.45)
 		buildShutter(k, "Roleta", s, 7.65, 2.0, 3.6, 7.45) -- pod ní je výtlak čerpadla (buildRear)
+		CollectionService:AddTag(first, "CAS_LockerPPE")
+		-- IDP, roleta a klíny mají každý svou klávesu (P, E, U)
+		local gear = addPrompt(first, "Obléci výstroj a IDP", "Výstrojní skříň CAS")
+		gear.KeyboardKeyCode = Enum.KeyCode.P
+		gear.HoldDuration = 0.4
+		gear.MaxActivationDistance = 9
 		if s < 0 then
-			CollectionService:AddTag(first, "CAS_LockerPPE")
-			-- IDP, roleta a klíny jsou těsně vedle sebe, proto má každé svou klávesu (P, E, U).
-			-- Klient navíc nabízí jen to, před čím hasič stojí (CasPromptController)
-			local gear = addPrompt(first, "Obléci výstroj a IDP", "Výstrojní skříň CAS")
-			gear.KeyboardKeyCode = Enum.KeyCode.P
-			gear.HoldDuration = 0.4
-			gear.MaxActivationDistance = 7
 			CollectionService:AddTag(second, "CAS_Shutter")
 			second:SetAttribute("Side", "Left")
-			addPrompt(second, "Otevřít roletu", "Hadice, proudnice, hasicí přístroje").MaxActivationDistance = 7
+			addPrompt(second, "Otevřít roletu", "Hadice, proudnice, hasicí přístroje").MaxActivationDistance = 13
 		else
 			CollectionService:AddTag(second, "CAS_Shutter")
 			second:SetAttribute("Side", "Right")
-			addPrompt(second, "Otevřít roletu", "Nářadí, ventilátor, kužely, páska")
+			addPrompt(second, "Otevřít roletu", "Nářadí, ventilátor, kužely, páska").MaxActivationDistance = 13
 		end
 
 		-- Bílý pruh s retroreflexním obrysem přes celou nástavbu včetně rolet
@@ -3172,31 +3193,49 @@ function CasBuilder.Build(pivot: CFrame, addSocket: AddSocket): Model
 		k:cyl("Naprava", 4.6, 0.5, CFrame.new(0, 1.45, z), DARK, METAL, FLAT)
 	end
 
-	-- Zakládací klíny k levému zadnímu kolu: vozí se v držácích za ním, po založení se objeví u pneumatiky
-	local spot = k:block("WheelChockSpot", Vector3.new(1.3, 0.12, 4.6), CFrame.new(-4.2, 0.27, REAR_AXLE.Z), YELLOW, nil, { Trans = 1, Shadow = false, Query = true })
-	CollectionService:AddTag(spot, "CAS_ChockSpot")
-	local spotPrompt = addPrompt(spot, "", "Zajištění CAS (ML O.5)")
-	spotPrompt.KeyboardKeyCode = Enum.KeyCode.U
-	spotPrompt.MaxActivationDistance = 5.5
-	-- Odebrat klíny trvá déle než založit, aby se to nestalo omylem
+	-- Zakládací klíny k oběma zadním kolům: po založení se objeví u obou pneumatik
+	local spotPrompts: { ProximityPrompt } = {}
+	for _, s in ipairs({ -1, 1 }) do
+		local spot = k:block(if s < 0 then "WheelChockSpot" else "WheelChockSpot_R", Vector3.new(1.3, 0.12, 4.6), CFrame.new(s * 4.2, 0.27, REAR_AXLE.Z), YELLOW, nil, { Trans = 1, Shadow = false, Query = true })
+		CollectionService:AddTag(spot, "CAS_ChockSpot")
+		local spotPrompt = addPrompt(spot, "", "Zajištění CAS (ML O.5)")
+		spotPrompt.KeyboardKeyCode = Enum.KeyCode.U
+		spotPrompt.MaxActivationDistance = 7
+		table.insert(spotPrompts, spotPrompt)
+	end
 	local function describeChocks()
 		local placed = cas:GetAttribute("ChocksPlaced") == true
-		spotPrompt.ActionText = if placed then "Odebrat klíny a vypnout majáky" else "Založit klíny a zapnout majáky"
-		spotPrompt.HoldDuration = if placed then 1.2 else 0.4
+		for _, spotPrompt in ipairs(spotPrompts) do
+			spotPrompt.ActionText = if placed then "Odebrat klíny a vypnout majáky" else "Založit klíny a zapnout majáky"
+			spotPrompt.HoldDuration = if placed then 1.2 else 0.4
+		end
 	end
 	describeChocks()
 	cas:GetAttributeChangedSignal("ChocksPlaced"):Connect(describeChocks)
-	for i, dir in ipairs({ -1, 1 }) do
-		local turn = CFrame.Angles(0, if dir > 0 then 0 else math.pi, 0)
-		wheelChock(k, "ZakladaciKlin", CFrame.new(-2.95, 0, REAR_AXLE.Z) * turn, 1)
-		-- V držáku stojí klín na výšku, základnou k vozu
-		local slot = CFrame.new(-2.85, 0.95, 6.35 + i * 0.75)
-		wheelChock(k, "KlinVDrzaku", slot * CFrame.Angles(math.rad(90), 0, 0) * CFrame.Angles(0, 0, math.rad(90)) * CFrame.new(0, -CHOCK_GROUND, -1.35), 0)
-		k:block("DrzakKlinu", Vector3.new(0.08, 1.0, 0.62), slot * CFrame.new(0.05, 0.1, 0), DARK, METAL, FLAT)
+	for _, s in ipairs({ -1, 1 }) do
+		for i, dir in ipairs({ -1, 1 }) do
+			local turn = CFrame.Angles(0, if dir > 0 then 0 else math.pi, 0)
+			wheelChock(k, "ZakladaciKlin", CFrame.new(s * 2.95, 0, REAR_AXLE.Z) * turn, 1)
+			if s < 0 then
+				-- V držáku stojí klín na výšku, základnou k vozu
+				local slot = CFrame.new(-2.85, 0.95, 6.35 + i * 0.75)
+				wheelChock(k, "KlinVDrzaku", slot * CFrame.Angles(math.rad(90), 0, 0) * CFrame.Angles(0, 0, math.rad(90)) * CFrame.new(0, -CHOCK_GROUND, -1.35), 0)
+				k:block("DrzakKlinu", Vector3.new(0.08, 1.0, 0.62), slot * CFrame.new(0.05, 0.1, 0), DARK, METAL, FLAT)
+			end
+		end
 	end
 
 	cas.Parent = Workspace
 	return cas
+end
+
+-- Stejný model zakládacích klínů jako u CAS, pro jakékoli jiné vozidlo
+function CasBuilder.PlaceWheelChocks(parent: Instance, wheelBase: CFrame)
+	local k = ModelKit.new(parent, wheelBase)
+	for _, dir in ipairs({ -1, 1 }) do
+		local turn = CFrame.Angles(0, if dir > 0 then 0 else math.pi, 0)
+		wheelChock(k, "ZalozenyKlin", turn, 0)
+	end
 end
 
 return CasBuilder
@@ -3524,6 +3563,7 @@ local TOOL_DEFS: { [string]: { Color: Color3, Size: Vector3, Desc: string } } = 
 	Dalekohled = { Color = Color3.fromRGB(34, 36, 40), Size = Vector3.new(0.9, 0.4, 0.7), Desc = "Dalekohled (držte LMB nebo Q pro přiblížení)" },
 	Halligan = { Color = Color3.fromRGB(150, 155, 165), Size = Vector3.new(0.3, 0.3, 2.6), Desc = "Páčidlo Halligan" },
 	Kuzel = { Color = Color3.fromRGB(245, 105, 20), Size = Vector3.new(1.1, 1.6, 1.1), Desc = "Výstražný kužel (klikněte na zem a položte)" },
+	Klin = { Color = Color3.fromRGB(240, 195, 25), Size = Vector3.new(0.8, 0.5, 0.9), Desc = "Zakládací klíny pod kola CAS i dalších vozidel (U u kola)" },
 	Paska = { Color = Color3.fromRGB(230, 40, 40), Size = Vector3.new(0.6, 0.6, 0.6), Desc = "Vytyčovací páska (klikněte na zem, kde má stát sloupek)" },
 	PPV = { Color = Color3.fromRGB(220, 175, 30), Size = Vector3.new(1.6, 1.6, 1.2), Desc = "Přetlakový ventilátor" },
 	Ucpavka = { Color = Color3.fromRGB(190, 40, 36), Size = Vector3.new(1.8, 0.16, 1.4), Desc = "Rychloucpávka kanálové vpusti (použijte přímo u vpusti)" },
@@ -3570,6 +3610,17 @@ local function decorateTool(toolName: string, handle: BasePart)
 		addToolPart(handle, Vector3.new(0.5, 0.75, 0.75), CFrame.new(0, -0.35, 0) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(255, 98, 15), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder)
 		addToolPart(handle, Vector3.new(0.32, 0.56, 0.56), CFrame.new(0, 0.05, 0) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(245, 248, 255), Enum.Material.Neon, Enum.PartType.Cylinder)
 		addToolPart(handle, Vector3.new(0.45, 0.38, 0.38), CFrame.new(0, 0.42, 0) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(255, 98, 15), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder)
+	elseif toolName == "Klin" then
+		-- Dva žluté zakládací klíny s černou gumovou základnou
+		handle.Transparency = 1
+		local yellow = Color3.fromRGB(240, 195, 25)
+		local dark = Color3.fromRGB(26, 27, 30)
+		for _, x in ipairs({ -0.24, 0.24 }) do
+			addToolPart(handle, Vector3.new(0.36, 0.08, 0.72), CFrame.new(x, -0.18, 0), dark, Enum.Material.Rubber)
+			addToolPart(handle, Vector3.new(0.34, 0.16, 0.52), CFrame.new(x, -0.06, -0.08), yellow, Enum.Material.SmoothPlastic)
+			addToolPart(handle, Vector3.new(0.34, 0.16, 0.30), CFrame.new(x, 0.08, -0.18), yellow, Enum.Material.SmoothPlastic)
+		end
+		addToolPart(handle, Vector3.new(0.56, 0.08, 0.08), CFrame.new(0, 0.2, -0.22), dark, Enum.Material.Metal)
 	elseif toolName == "Rozdelovac" then
 		handle.Transparency = 1
 		DistributorBuilder.Build(handle, CFrame.new(), handle)
@@ -5324,12 +5375,13 @@ function HouseBuilder.Build(container: Instance, origin: CFrame, addFireNode: Fi
 				panel:SetAttribute("SurfaceTemp", 65)
 			end
 		end
-		-- Střídač / DC odpojovač FVE na pravé zdi vedle hlavního vypínače
-		local fveBox = k:block("FveBox", Vector3.new(0.6, 2.2, 1.8), CFrame.new(HALF_W + 0.3, 4.6, 5.2), Color3.fromRGB(235, 130, 20), METAL, SOLID)
+		-- Střídač / DC odpojovač FVE na pravé zdi dál od hlavního vypínače (PowerBox je na Z = 4)
+		local fveBox = k:block("FveBox", Vector3.new(0.6, 2.2, 1.8), CFrame.new(HALF_W + 0.3, 4.6, -2.5), Color3.fromRGB(235, 130, 20), METAL, { Collide = true, Query = true })
+		CollectionService:AddTag(fveBox, "HouseSafetyPoint")
 		fveBox:SetAttribute("PointKind", "Fve")
 		fveBox:SetAttribute("Done", false)
 		prompt(fveBox, "Vypnout střídač / DC odpojovač FVE", "Střídač FVE (ML P.47)", 0.8, 7)
-		local sign = k:block("FveSign", Vector3.new(0.08, 1.0, 2.4), CFrame.new(HALF_W + 0.1, 6.6, 5.2), Color3.fromRGB(245, 200, 30), nil, { Shadow = false })
+		local sign = k:block("FveSign", Vector3.new(0.08, 1.0, 2.4), CFrame.new(HALF_W + 0.1, 6.6, -2.5), Color3.fromRGB(245, 200, 30), nil, { Shadow = false })
 		local sg = Instance.new("SurfaceGui")
 		sg.Face = Enum.NormalId.Right
 		sg.Parent = sign
@@ -5569,71 +5621,53 @@ function IncidentBuilder.Build(container: Instance, base: CFrame, addVictim: Add
 		bot.Parent = sg
 	end
 
-	-- Bezpečnostní značka třídy 8 (žíravé látky): kosočtverec se symbolem korodující ruky a povrchu a číslicí 8 dole
-	local diamond = k:block("AdrDiamond", Vector3.new(1.6, 1.6, 0.08), CFrame.new(-0.3, 4.1, 9.88) * CFrame.Angles(0, 0, math.rad(45)), Color3.fromRGB(246, 246, 246), nil, FLAT)
-	for _, face in ipairs({ Enum.NormalId.Back, Enum.NormalId.Front }) do
-		local sg = Instance.new("SurfaceGui")
-		sg.Face = face
-		sg.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
-		sg.PixelsPerStud = 60
-		sg.Parent = diamond
-		local border = Instance.new("Frame")
-		border.Size = UDim2.fromScale(1, 1)
-		border.BackgroundColor3 = Color3.new(1, 1, 1)
-		border.BorderSizePixel = 0
-		border.Parent = sg
-		local stroke = Instance.new("UIStroke")
-		stroke.Thickness = 4
-		stroke.Color = Color3.new(0, 0, 0)
-		stroke.Parent = border
-		-- Spodní černá polovina (v otočeném čtverci tvoří roh kolem +X/+Y)
-		local lower = Instance.new("Frame")
-		lower.Position = UDim2.fromScale(0, 0.5)
-		lower.Size = UDim2.fromScale(1, 0.5)
-		lower.BackgroundColor3 = Color3.new(0, 0, 0)
-		lower.BorderSizePixel = 0
-		lower.Rotation = -45
-		lower.AnchorPoint = Vector2.new(0.5, 0.5)
-		lower.Position = UDim2.fromScale(0.72, 0.72)
-		lower.Size = UDim2.fromScale(1.45, 0.75)
-		lower.Parent = border
-		-- Číslice 8 v dolním rohu
-		local num = Instance.new("TextLabel")
-		num.AnchorPoint = Vector2.new(0.5, 0.5)
-		num.Position = UDim2.fromScale(0.78, 0.78)
-		num.Size = UDim2.fromScale(0.45, 0.45)
-		num.Rotation = -45
-		num.BackgroundTransparency = 1
-		num.Font = Enum.Font.SourceSansBold
-		num.TextScaled = true
-		num.TextColor3 = Color3.new(1, 1, 1)
-		num.Text = "8"
-		num.Parent = border
-		-- Symbol korodující ruky a kovového povrchu v horní bílé části
-		local symbol = Instance.new("Frame")
-		symbol.AnchorPoint = Vector2.new(0.5, 0.5)
-		symbol.Position = UDim2.fromScale(0.32, 0.32)
-		symbol.Size = UDim2.fromScale(0.72, 0.52)
-		symbol.Rotation = -45
-		symbol.BackgroundTransparency = 1
-		symbol.Parent = border
-		for _, spec in ipairs({
-			{ 0.16, 0.18, 0.28, 0.12, 35 }, -- zkumavka vlevo
-			{ 0.56, 0.18, 0.28, 0.12, -35 }, -- zkumavka vpravo
-			{ 0.30, 0.42, 0.05, 0.12, 0 }, -- kapka vlevo
-			{ 0.65, 0.42, 0.05, 0.12, 0 }, -- kapka vpravo
-			{ 0.12, 0.68, 0.32, 0.16, 0 }, -- kovový povrch
-			{ 0.54, 0.66, 0.32, 0.14, -8 }, -- ruka
-			{ 0.56, 0.80, 0.26, 0.08, 0 }, -- prsty/důlek
-		}) do
-			local f = Instance.new("Frame")
-			f.Position = UDim2.fromScale(spec[1], spec[2])
-			f.Size = UDim2.fromScale(spec[3], spec[4])
-			f.Rotation = spec[5]
-			f.BackgroundColor3 = Color3.new(0, 0, 0)
-			f.BorderSizePixel = 0
-			f.Parent = symbol
-		end
+	-- Bezpečnostní značka třídy 8 (žíravé látky): vzpřímený kosočtverec (nahoře bílá s grafikou, dole černá s číslicí 8)
+	local dcx, dcy, dcz = -0.3, 4.1, 9.88
+	local function dpts(r: number): { Vector2 }
+		return { Vector2.new(0, r), Vector2.new(r, 0), Vector2.new(0, -r), Vector2.new(-r, 0) }
+	end
+	k:poly("AdrDiamondBg", dpts(1.06), 0.04, CFrame.new(dcx, dcy, dcz), Color3.new(1, 1, 1), nil, FLAT)
+	k:poly("AdrDiamondBorder", dpts(0.98), 0.04, CFrame.new(dcx, dcy, dcz + 0.01), Color3.new(0, 0, 0), nil, FLAT)
+	k:poly("AdrDiamondTop", { Vector2.new(0, 0.90), Vector2.new(0.90, 0), Vector2.new(-0.90, 0) }, 0.04, CFrame.new(dcx, dcy, dcz + 0.02), Color3.new(1, 1, 1), nil, FLAT)
+	k:poly("AdrDiamondBottom", { Vector2.new(0.90, 0), Vector2.new(0, -0.90), Vector2.new(-0.90, 0) }, 0.04, CFrame.new(dcx, dcy, dcz + 0.02), Color3.new(0, 0, 0), nil, FLAT)
+
+	-- Průhledná čelní plocha bez rotace pro ostrý symbol a číslici 8
+	local diamond = k:block("AdrDiamond", Vector3.new(2.0, 2.0, 0.04), CFrame.new(dcx, dcy, dcz + 0.05), Color3.new(1, 1, 1), nil, { Trans = 1, Shadow = false })
+	local dsg = Instance.new("SurfaceGui")
+	dsg.Face = Enum.NormalId.Back
+	dsg.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	dsg.PixelsPerStud = 80
+	dsg.Parent = diamond
+
+	-- Číslice 8 uprostřed dolního černého trojúhelníku
+	local dnum = Instance.new("TextLabel")
+	dnum.AnchorPoint = Vector2.new(0.5, 0)
+	dnum.Position = UDim2.fromScale(0.5, 0.58)
+	dnum.Size = UDim2.fromScale(0.28, 0.26)
+	dnum.BackgroundTransparency = 1
+	dnum.Font = Enum.Font.SourceSansBold
+	dnum.TextScaled = true
+	dnum.TextColor3 = Color3.new(1, 1, 1)
+	dnum.Text = "8"
+	dnum.Parent = dsg
+
+	-- Symbol zkumavek kapajících na kovový povrch a ruku v horním bílém trojúhelníku
+	for _, spec in ipairs({
+		{ 0.34, 0.25, 0.14, 0.045, -14 }, -- zkumavka vlevo
+		{ 0.52, 0.25, 0.14, 0.045, 14 }, -- zkumavka vpravo
+		{ 0.37, 0.32, 0.022, 0.05, 0 }, -- kapka vlevo
+		{ 0.61, 0.32, 0.022, 0.05, 0 }, -- kapka vpravo
+		{ 0.27, 0.42, 0.18, 0.04, 0 }, -- kovový povrch
+		{ 0.54, 0.40, 0.18, 0.035, 0 }, -- hřbet ruky
+		{ 0.56, 0.435, 0.13, 0.022, 0 }, -- prsty
+	}) do
+		local f = Instance.new("Frame")
+		f.Position = UDim2.fromScale(spec[1], spec[2])
+		f.Size = UDim2.fromScale(spec[3], spec[4])
+		f.Rotation = spec[5]
+		f.BackgroundColor3 = Color3.new(0, 0, 0)
+		f.BorderSizePixel = 0
+		f.Parent = dsg
 	end
 
 	-- Valník s dřevěnou podlahou a hliníkovými bočnicemi, zadní čelo je spadlé
@@ -5651,6 +5685,25 @@ function IncidentBuilder.Build(container: Instance, base: CFrame, addVictim: Add
 	local battery = k:block("Battery", Vector3.new(0.9, 1.1, 2), CFrame.new(-2.2, 1.9, -3.4), Color3.fromRGB(58, 61, 67), METAL, SOLID)
 	k:block("BatteryLabel", Vector3.new(0.06, 0.5, 0.5), CFrame.new(-2.67, 2, -3.4), Color3.fromRGB(240, 205, 30), nil, FLAT)
 	addPrompt(battery, "Odpojit akumulátor", "Akumulátor vozidla", 1.0)
+
+	-- Místa pro zakládací klíny u všech 4 kol (BŘ ML D.1 / L.1)
+	for i, offset in ipairs({
+		Vector3.new(-3.5, 0.5, -7.4),
+		Vector3.new(3.5, 0.5, -7.4),
+		Vector3.new(-3.5, 0.5, 5.6),
+		Vector3.new(3.5, 0.5, 5.6),
+	}) do
+		local chock = k:block("VehicleChockSpot_" .. i, Vector3.new(1.2, 1.0, 2.2), CFrame.new(offset), Color3.fromRGB(240, 195, 25), nil, { Trans = 1, Shadow = false })
+		chock:AddTag("VehicleChockSpot")
+		local cp = Instance.new("ProximityPrompt")
+		cp.ActionText = "Založit zakládací klíny"
+		cp.ObjectText = "Zajištění vozidla (ML D.1)"
+		cp.KeyboardKeyCode = Enum.KeyCode.U
+		cp.HoldDuration = 0.6
+		cp.MaxActivationDistance = 7
+		cp.RequiresLineOfSight = false
+		cp.Parent = chock
+	end
 
 	-- Řidič leží asi 4 m před vozem
 	local site = base.Position
@@ -6382,6 +6435,26 @@ function ProceduralBuilder.BuildCarScenario(container: Instance, driveType: Type
 	local body, hood = CarBuilder.Build(car, carCenter, paintColor, driveType)
 	CollectionService:AddTag(body, "ThermalTarget")
 	body:SetAttribute("SurfaceTemp", 180)
+
+	-- Místa pro zakládací klíny u všech 4 kol (BŘ ML D.1 / D.7)
+	for i, offset in ipairs({
+		Vector3.new(-3.2, 0.5, -4.0),
+		Vector3.new(3.2, 0.5, -4.0),
+		Vector3.new(-3.2, 0.5, 4.0),
+		Vector3.new(3.2, 0.5, 4.0),
+	}) do
+		local chock = makePart("VehicleChockSpot_" .. i, Vector3.new(1.2, 1.0, 2.0), carCenter * CFrame.new(offset), Color3.fromRGB(240, 195, 25), Enum.Material.SmoothPlastic, car, true, false)
+		chock.Transparency = 1
+		CollectionService:AddTag(chock, "VehicleChockSpot")
+		local chockPrompt = Instance.new("ProximityPrompt")
+		chockPrompt.ActionText = "Založit zakládací klíny"
+		chockPrompt.ObjectText = "Zajištění vozidla (ML D.1 / D.7)"
+		chockPrompt.KeyboardKeyCode = Enum.KeyCode.U
+		chockPrompt.HoldDuration = 0.6
+		chockPrompt.MaxActivationDistance = 7
+		chockPrompt.RequiresLineOfSight = false
+		chockPrompt.Parent = chock
+	end
 
 	-- Kapota (okluze motoru, u elektromobilu servisního odpojovače)
 	CollectionService:AddTag(hood, "BreachablePart")
@@ -10653,7 +10726,7 @@ local GarageService = {}
 
 export type CarryMode = "Arms" | "Drag"
 
-local CARRY_SPEED: { [CarryMode]: number } = { Arms = 9, Drag = 7 }
+local CARRY_SPEED: { [CarryMode]: number } = { Arms = 6.5, Drag = 9.0 }
 local LAY_AHEAD = 2.6 -- studs před hasičem, kam se osoba pokládá
 
 -- Nosítka (StretcherService): komu je hráč právě přinesl, tomu z nich osobu sundá a vrátí ji
@@ -10820,7 +10893,12 @@ function GarageService.PickUpVictim(player: Player, victim: BasePart, mode: Carr
 	weld.Parent = victim
 	victim.Anchored = false
 	hum.WalkSpeed = CARRY_SPEED[mode]
+	hum:SetStateEnabled(Enum.HumanoidStateType.Climbing, false)
 	char:SetAttribute("CarryMode", mode) -- polohu paží podle toho kreslí CarryController
+	if mode == "Drag" and victim:GetAttribute("IsFirefighter") ~= true then
+		victim:SetAttribute("DragInjured", true)
+		InstructorService.TriggerRule("VICTIM_DRAG_INJURY", player)
+	end
 	InstructorService.LogEvent(string.format(if mode == "Drag" then "%s táhne osobu do bezpečí." else "%s vzal osobu do náruče a vynáší ji.", player.Name))
 	return true
 end
@@ -10832,6 +10910,7 @@ local function endCarry(victim: BasePart, info: Carrier)
 	local hum = info.Char:FindFirstChildOfClass("Humanoid")
 	if hum then
 		hum.WalkSpeed = info.Speed
+		hum:SetStateEnabled(Enum.HumanoidStateType.Climbing, true)
 	end
 end
 
@@ -11277,6 +11356,7 @@ local Zones = require(Shared:WaitForChild("Zones"))
 
 local Core = script.Parent.Parent:WaitForChild("Core")
 local InstructorService = require(Core:WaitForChild("InstructorService"))
+local CasBuilder = require(Core:WaitForChild("CasBuilder"))
 
 local FireService = require(script.Parent:WaitForChild("FireService"))
 local GarageService = require(script.Parent:WaitForChild("GarageService"))
@@ -11419,6 +11499,35 @@ local function bindScenarioPrompts()
 		end
 	end
 
+	-- Zakládací klíny pod kola hořícího / havarovaného vozidla (BŘ ML D.1 / D.7)
+	for _, spot in ipairs(CollectionService:GetTagged("VehicleChockSpot")) do
+		local prompt = spot:FindFirstChildOfClass("ProximityPrompt")
+		if prompt and not prompt:GetAttribute("Bound") and spot:IsA("BasePart") then
+			prompt:SetAttribute("Bound", true)
+			prompt.Triggered:Connect(function(player)
+				local model = spot.Parent
+				if not model or model:GetAttribute("VehicleChocked") == true then
+					return
+				end
+				if not player.Character or not player.Character:FindFirstChild("Klin") then
+					InstructorService.Notify(player, "Zakládací klíny", "K zajištění vozidla vezměte zakládací klíny z pravé rolety CAS.")
+					return
+				end
+				model:SetAttribute("VehicleChocked", true)
+				for _, other in ipairs(model:GetChildren()) do
+					if other:HasTag("VehicleChockSpot") then
+						local op = other:FindFirstChildOfClass("ProximityPrompt")
+						if op then
+							op.Enabled = false
+						end
+					end
+				end
+				CasBuilder.PlaceWheelChocks(model, CFrame.new(spot.Position.X, 0, spot.Position.Z) * (spot.CFrame - spot.Position))
+				InstructorService.LogEvent(string.format("%s zajistil vozidlo zakládacími klíny proti pohybu.", player.Name))
+			end)
+		end
+	end
+
 	-- Odváděcí otvory: okna garáže a domu (VentOpening)
 	for _, vent in ipairs(CollectionService:GetTagged("VentOpening")) do
 		local prompt = vent:FindFirstChildOfClass("ProximityPrompt")
@@ -11436,6 +11545,7 @@ local function bindScenarioPrompts()
 				if vent:IsA("BasePart") then
 					vent.Transparency = 1
 					vent.CanCollide = false
+					vent.CanQuery = false
 				end
 				prompt.Enabled = false
 				InstructorService.LogEvent("Vytvořen odváděcí otvor pro PPV (okno/průchod).")
@@ -12780,6 +12890,9 @@ local function handleSocketAction(player: Player, socketId: string, action: stri
 				and not (start and start:GetAttribute("ParentEquipmentId") == socket:GetAttribute("ParentEquipmentId"))
 			local valid = canFeed(hose, socket) or (hose.HoseType == "C" and kind == "C_In" and connectedHoseId == "")
 			if not valid and not merge and not toSource then
+				if hose.HoseType == "B" and kind == "C_Out" then
+					InstructorService.Notify(player, "Hadice", "Levý a pravý výstup rozdělovače jsou pro hadici C. Hadice B patří na vstup nebo střední výstup.")
+				end
 				return
 			end
 			if not inReach(hose, socket.Position) then
@@ -15878,8 +15991,12 @@ function StagingService.PlaceCAS(pivotCFrame: CFrame): Model
 		if CollectionService:HasTag(desc, "CAS_ChockSpot") then
 			local prompt = desc:FindFirstChildOfClass("ProximityPrompt")
 			if prompt then
-				prompt.Triggered:Connect(function()
+				prompt.Triggered:Connect(function(player)
 					local secured = cas:GetAttribute("ChocksPlaced") == true
+					if not secured and (not player.Character or not player.Character:FindFirstChild("Klin")) then
+						InstructorService.Notify(player, "Zakládací klíny", "K založení klínů vezměte zakládací klíny z pravé rolety CAS.")
+						return
+					end
 					StagingService.ApplyCasFeatures(cas, not secured, not secured, not secured)
 					-- Směr zvolený na panelu nebo v kabině zůstane
 					if secured then
@@ -18292,6 +18409,14 @@ function CarryController.Init()
 	end)
 
 	RunService.PreSimulation:Connect(function()
+		local localHum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+		if localHum then
+			local carrying = carryMode(player) ~= nil
+			localHum:SetStateEnabled(Enum.HumanoidStateType.Climbing, not carrying)
+			if carrying and localHum:GetState() == Enum.HumanoidStateType.Climbing then
+				localHum:ChangeState(Enum.HumanoidStateType.Running)
+			end
+		end
 		for _, p in ipairs(Players:GetPlayers()) do
 			local char, mode = p.Character, carryMode(p)
 			local arms = if mode then POSES[mode] else nil
@@ -18344,7 +18469,9 @@ local SPOTS: { Spot } = {
 	{ Name = "Shutter_Hoses", Side = -1 },
 	{ Name = "WheelChockSpot", Side = -1 },
 	{ Name = "DvereVelitel", Side = 1 },
+	{ Name = "Locker_PPE_R", Side = 1 },
 	{ Name = "Shutter_Tech", Side = 1 },
+	{ Name = "WheelChockSpot_R", Side = 1 },
 }
 
 local current: string? = nil
@@ -18425,22 +18552,26 @@ local function update()
 		if not part or not part:IsA("BasePart") then
 			continue
 		end
-		local here = spot.Name == current
-		if spot.Name == "Locker_PPE" then
+		local me = chassis.CFrame:PointToObjectSpace(root.Position)
+		local onSide = math.abs(me.X) >= SIDE and spot.Side == math.sign(me.X)
+		local inCab = onSide and me.Z < -3.6
+		local inBody = onSide and me.Z >= -3.6 and me.Z <= 9.5
+		if spot.Name == "Locker_PPE" or spot.Name == "Locker_PPE_R" then
 			local gear = part:FindFirstChild("VystrojIDP")
-			setPrompt(gear, here)
-			setPrompt(part:FindFirstChild("VymenaLahve"), here and hasScba)
+			setPrompt(gear, inCab)
+			setPrompt(part:FindFirstChild("VymenaLahve"), inCab and hasScba)
 			if gear and gear:IsA("ProximityPrompt") then
-				-- Odložit IDP trvá déle než obléci, aby se to nestalo omylem
 				gear.ActionText = if hasScba then "Odložit IDP" else "Obléci výstroj a IDP"
 				gear.HoldDuration = if hasScba then 1.2 else 0.4
 			end
+		elseif spot.Name == "DvereRidic" or spot.Name == "DvereVelitel" then
+			setPrompt(part:FindFirstChildOfClass("ProximityPrompt"), inCab and not full)
+		elseif spot.Name == "WheelChockSpot" or spot.Name == "WheelChockSpot_R" then
+			setPrompt(part:FindFirstChildOfClass("ProximityPrompt"), inBody)
 		else
 			local prompt = part:FindFirstChildOfClass("ProximityPrompt")
-			local isShutter = string.sub(spot.Name, 1, 8) == "Shutter_"
-			local blocked = if isShutter then dragging elseif spot.Name == "WheelChockSpot" then false else full
-			setPrompt(prompt, here and not blocked)
-			if isShutter and here and not blocked and prompt then
+			setPrompt(prompt, inBody and not dragging)
+			if inBody and not dragging and prompt then
 				local d = (root.Position - part.Position).Magnitude
 				if d <= prompt.MaxActivationDistance then
 					shutterDistance = d

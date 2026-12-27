@@ -120,8 +120,12 @@ function StagingService.PlaceCAS(pivotCFrame: CFrame): Model
 		if CollectionService:HasTag(desc, "CAS_ChockSpot") then
 			local prompt = desc:FindFirstChildOfClass("ProximityPrompt")
 			if prompt then
-				prompt.Triggered:Connect(function()
+				prompt.Triggered:Connect(function(player)
 					local secured = cas:GetAttribute("ChocksPlaced") == true
+					if not secured and (not player.Character or not player.Character:FindFirstChild("Klin")) then
+						InstructorService.Notify(player, "Zakládací klíny", "K založení klínů vezměte zakládací klíny z pravé rolety CAS.")
+						return
+					end
 					StagingService.ApplyCasFeatures(cas, not secured, not secured, not secured)
 					-- Směr zvolený na panelu nebo v kabině zůstane
 					if secured then

@@ -29,6 +29,7 @@ EquipmentCatalog.Items = {
 	{ Id = "Dalekohled", Title = "Dalekohled", Side = "Right", Count = 1 },
 	{ Id = "PPV", Title = "Přetlakový ventilátor", Side = "Right", Count = 1 },
 	{ Id = "Kuzel", Title = "Výstražné kužely", Side = "Right" },
+	{ Id = "Klin", Title = "Zakládací klíny", Side = "Right" },
 	{ Id = "Paska", Title = "Vytyčovací páska", Side = "Right" },
 	{ Id = "Zebrik", Title = "Nastavovací žebřík", Side = "Roof", Count = 1 },
 	{ Id = "Ucpavka", Title = "Rychloucpávka", Side = "Right", Count = 1, Scenario = "ScenarioIncident" },

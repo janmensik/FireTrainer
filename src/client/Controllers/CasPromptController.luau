@@ -21,7 +21,9 @@ local SPOTS: { Spot } = {
 	{ Name = "Shutter_Hoses", Side = -1 },
 	{ Name = "WheelChockSpot", Side = -1 },
 	{ Name = "DvereVelitel", Side = 1 },
+	{ Name = "Locker_PPE_R", Side = 1 },
 	{ Name = "Shutter_Tech", Side = 1 },
+	{ Name = "WheelChockSpot_R", Side = 1 },
 }
 
 local current: string? = nil
@@ -102,22 +104,26 @@ local function update()
 		if not part or not part:IsA("BasePart") then
 			continue
 		end
-		local here = spot.Name == current
-		if spot.Name == "Locker_PPE" then
+		local me = chassis.CFrame:PointToObjectSpace(root.Position)
+		local onSide = math.abs(me.X) >= SIDE and spot.Side == math.sign(me.X)
+		local inCab = onSide and me.Z < -3.6
+		local inBody = onSide and me.Z >= -3.6 and me.Z <= 9.5
+		if spot.Name == "Locker_PPE" or spot.Name == "Locker_PPE_R" then
 			local gear = part:FindFirstChild("VystrojIDP")
-			setPrompt(gear, here)
-			setPrompt(part:FindFirstChild("VymenaLahve"), here and hasScba)
+			setPrompt(gear, inCab)
+			setPrompt(part:FindFirstChild("VymenaLahve"), inCab and hasScba)
 			if gear and gear:IsA("ProximityPrompt") then
-				-- Odložit IDP trvá déle než obléci, aby se to nestalo omylem
 				gear.ActionText = if hasScba then "Odložit IDP" else "Obléci výstroj a IDP"
 				gear.HoldDuration = if hasScba then 1.2 else 0.4
 			end
+		elseif spot.Name == "DvereRidic" or spot.Name == "DvereVelitel" then
+			setPrompt(part:FindFirstChildOfClass("ProximityPrompt"), inCab and not full)
+		elseif spot.Name == "WheelChockSpot" or spot.Name == "WheelChockSpot_R" then
+			setPrompt(part:FindFirstChildOfClass("ProximityPrompt"), inBody)
 		else
 			local prompt = part:FindFirstChildOfClass("ProximityPrompt")
-			local isShutter = string.sub(spot.Name, 1, 8) == "Shutter_"
-			local blocked = if isShutter then dragging elseif spot.Name == "WheelChockSpot" then false else full
-			setPrompt(prompt, here and not blocked)
-			if isShutter and here and not blocked and prompt then
+			setPrompt(prompt, inBody and not dragging)
+			if inBody and not dragging and prompt then
 				local d = (root.Position - part.Position).Magnitude
 				if d <= prompt.MaxActivationDistance then
 					shutterDistance = d

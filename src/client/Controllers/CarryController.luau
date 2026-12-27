@@ -81,6 +81,14 @@ function CarryController.Init()
 	end)
 
 	RunService.PreSimulation:Connect(function()
+		local localHum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+		if localHum then
+			local carrying = carryMode(player) ~= nil
+			localHum:SetStateEnabled(Enum.HumanoidStateType.Climbing, not carrying)
+			if carrying and localHum:GetState() == Enum.HumanoidStateType.Climbing then
+				localHum:ChangeState(Enum.HumanoidStateType.Running)
+			end
+		end
 		for _, p in ipairs(Players:GetPlayers()) do
 			local char, mode = p.Character, carryMode(p)
 			local arms = if mode then POSES[mode] else nil

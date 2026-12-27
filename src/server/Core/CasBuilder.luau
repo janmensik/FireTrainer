@@ -175,25 +175,24 @@ local function buildBody(k: ModelKit.Kit)
 	k:block("BodyPodlaha", Vector3.new(5.0, 1.5, 7.0), CFrame.new(0, 2.6, -0.8), DARK, nil, FLAT)
 
 	for _, s in ipairs({ -1, 1 }) do
-		local first = buildShutter(k, if s < 0 then "Locker_PPE" else "Roleta", s, -2.55, 3.05, 1.9, 7.45)
+		local first = buildShutter(k, if s < 0 then "Locker_PPE" else "Locker_PPE_R", s, -2.55, 3.05, 1.9, 7.45)
 		local second = buildShutter(k, if s < 0 then "Shutter_Hoses" else "Shutter_Tech", s, 0.95, 3.3, 1.9, 7.45)
 		buildShutter(k, "Roleta", s, 4.6, 3.3, 4.6, 7.45)
 		buildShutter(k, "Roleta", s, 7.65, 2.0, 3.6, 7.45) -- pod ní je výtlak čerpadla (buildRear)
+		CollectionService:AddTag(first, "CAS_LockerPPE")
+		-- IDP, roleta a klíny mají každý svou klávesu (P, E, U)
+		local gear = addPrompt(first, "Obléci výstroj a IDP", "Výstrojní skříň CAS")
+		gear.KeyboardKeyCode = Enum.KeyCode.P
+		gear.HoldDuration = 0.4
+		gear.MaxActivationDistance = 9
 		if s < 0 then
-			CollectionService:AddTag(first, "CAS_LockerPPE")
-			-- IDP, roleta a klíny jsou těsně vedle sebe, proto má každé svou klávesu (P, E, U).
-			-- Klient navíc nabízí jen to, před čím hasič stojí (CasPromptController)
-			local gear = addPrompt(first, "Obléci výstroj a IDP", "Výstrojní skříň CAS")
-			gear.KeyboardKeyCode = Enum.KeyCode.P
-			gear.HoldDuration = 0.4
-			gear.MaxActivationDistance = 7
 			CollectionService:AddTag(second, "CAS_Shutter")
 			second:SetAttribute("Side", "Left")
-			addPrompt(second, "Otevřít roletu", "Hadice, proudnice, hasicí přístroje").MaxActivationDistance = 7
+			addPrompt(second, "Otevřít roletu", "Hadice, proudnice, hasicí přístroje").MaxActivationDistance = 13
 		else
 			CollectionService:AddTag(second, "CAS_Shutter")
 			second:SetAttribute("Side", "Right")
-			addPrompt(second, "Otevřít roletu", "Nářadí, ventilátor, kužely, páska")
+			addPrompt(second, "Otevřít roletu", "Nářadí, ventilátor, kužely, páska").MaxActivationDistance = 13
 		end
 
 		-- Bílý pruh s retroreflexním obrysem přes celou nástavbu včetně rolet
@@ -469,31 +468,49 @@ function CasBuilder.Build(pivot: CFrame, addSocket: AddSocket): Model
 		k:cyl("Naprava", 4.6, 0.5, CFrame.new(0, 1.45, z), DARK, METAL, FLAT)
 	end
 
-	-- Zakládací klíny k levému zadnímu kolu: vozí se v držácích za ním, po založení se objeví u pneumatiky
-	local spot = k:block("WheelChockSpot", Vector3.new(1.3, 0.12, 4.6), CFrame.new(-4.2, 0.27, REAR_AXLE.Z), YELLOW, nil, { Trans = 1, Shadow = false, Query = true })
-	CollectionService:AddTag(spot, "CAS_ChockSpot")
-	local spotPrompt = addPrompt(spot, "", "Zajištění CAS (ML O.5)")
-	spotPrompt.KeyboardKeyCode = Enum.KeyCode.U
-	spotPrompt.MaxActivationDistance = 5.5
-	-- Odebrat klíny trvá déle než založit, aby se to nestalo omylem
+	-- Zakládací klíny k oběma zadním kolům: po založení se objeví u obou pneumatik
+	local spotPrompts: { ProximityPrompt } = {}
+	for _, s in ipairs({ -1, 1 }) do
+		local spot = k:block(if s < 0 then "WheelChockSpot" else "WheelChockSpot_R", Vector3.new(1.3, 0.12, 4.6), CFrame.new(s * 4.2, 0.27, REAR_AXLE.Z), YELLOW, nil, { Trans = 1, Shadow = false, Query = true })
+		CollectionService:AddTag(spot, "CAS_ChockSpot")
+		local spotPrompt = addPrompt(spot, "", "Zajištění CAS (ML O.5)")
+		spotPrompt.KeyboardKeyCode = Enum.KeyCode.U
+		spotPrompt.MaxActivationDistance = 7
+		table.insert(spotPrompts, spotPrompt)
+	end
 	local function describeChocks()
 		local placed = cas:GetAttribute("ChocksPlaced") == true
-		spotPrompt.ActionText = if placed then "Odebrat klíny a vypnout majáky" else "Založit klíny a zapnout majáky"
-		spotPrompt.HoldDuration = if placed then 1.2 else 0.4
+		for _, spotPrompt in ipairs(spotPrompts) do
+			spotPrompt.ActionText = if placed then "Odebrat klíny a vypnout majáky" else "Založit klíny a zapnout majáky"
+			spotPrompt.HoldDuration = if placed then 1.2 else 0.4
+		end
 	end
 	describeChocks()
 	cas:GetAttributeChangedSignal("ChocksPlaced"):Connect(describeChocks)
-	for i, dir in ipairs({ -1, 1 }) do
-		local turn = CFrame.Angles(0, if dir > 0 then 0 else math.pi, 0)
-		wheelChock(k, "ZakladaciKlin", CFrame.new(-2.95, 0, REAR_AXLE.Z) * turn, 1)
-		-- V držáku stojí klín na výšku, základnou k vozu
-		local slot = CFrame.new(-2.85, 0.95, 6.35 + i * 0.75)
-		wheelChock(k, "KlinVDrzaku", slot * CFrame.Angles(math.rad(90), 0, 0) * CFrame.Angles(0, 0, math.rad(90)) * CFrame.new(0, -CHOCK_GROUND, -1.35), 0)
-		k:block("DrzakKlinu", Vector3.new(0.08, 1.0, 0.62), slot * CFrame.new(0.05, 0.1, 0), DARK, METAL, FLAT)
+	for _, s in ipairs({ -1, 1 }) do
+		for i, dir in ipairs({ -1, 1 }) do
+			local turn = CFrame.Angles(0, if dir > 0 then 0 else math.pi, 0)
+			wheelChock(k, "ZakladaciKlin", CFrame.new(s * 2.95, 0, REAR_AXLE.Z) * turn, 1)
+			if s < 0 then
+				-- V držáku stojí klín na výšku, základnou k vozu
+				local slot = CFrame.new(-2.85, 0.95, 6.35 + i * 0.75)
+				wheelChock(k, "KlinVDrzaku", slot * CFrame.Angles(math.rad(90), 0, 0) * CFrame.Angles(0, 0, math.rad(90)) * CFrame.new(0, -CHOCK_GROUND, -1.35), 0)
+				k:block("DrzakKlinu", Vector3.new(0.08, 1.0, 0.62), slot * CFrame.new(0.05, 0.1, 0), DARK, METAL, FLAT)
+			end
+		end
 	end
 
 	cas.Parent = Workspace
 	return cas
+end
+
+-- Stejný model zakládacích klínů jako u CAS, pro jakékoli jiné vozidlo
+function CasBuilder.PlaceWheelChocks(parent: Instance, wheelBase: CFrame)
+	local k = ModelKit.new(parent, wheelBase)
+	for _, dir in ipairs({ -1, 1 }) do
+		local turn = CFrame.Angles(0, if dir > 0 then 0 else math.pi, 0)
+		wheelChock(k, "ZalozenyKlin", turn, 0)
+	end
 end
 
 return CasBuilder

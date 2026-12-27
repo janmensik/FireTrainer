@@ -210,71 +210,53 @@ function IncidentBuilder.Build(container: Instance, base: CFrame, addVictim: Add
 		bot.Parent = sg
 	end
 
-	-- Bezpečnostní značka třídy 8 (žíravé látky): kosočtverec se symbolem korodující ruky a povrchu a číslicí 8 dole
-	local diamond = k:block("AdrDiamond", Vector3.new(1.6, 1.6, 0.08), CFrame.new(-0.3, 4.1, 9.88) * CFrame.Angles(0, 0, math.rad(45)), Color3.fromRGB(246, 246, 246), nil, FLAT)
-	for _, face in ipairs({ Enum.NormalId.Back, Enum.NormalId.Front }) do
-		local sg = Instance.new("SurfaceGui")
-		sg.Face = face
-		sg.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
-		sg.PixelsPerStud = 60
-		sg.Parent = diamond
-		local border = Instance.new("Frame")
-		border.Size = UDim2.fromScale(1, 1)
-		border.BackgroundColor3 = Color3.new(1, 1, 1)
-		border.BorderSizePixel = 0
-		border.Parent = sg
-		local stroke = Instance.new("UIStroke")
-		stroke.Thickness = 4
-		stroke.Color = Color3.new(0, 0, 0)
-		stroke.Parent = border
-		-- Spodní černá polovina (v otočeném čtverci tvoří roh kolem +X/+Y)
-		local lower = Instance.new("Frame")
-		lower.Position = UDim2.fromScale(0, 0.5)
-		lower.Size = UDim2.fromScale(1, 0.5)
-		lower.BackgroundColor3 = Color3.new(0, 0, 0)
-		lower.BorderSizePixel = 0
-		lower.Rotation = -45
-		lower.AnchorPoint = Vector2.new(0.5, 0.5)
-		lower.Position = UDim2.fromScale(0.72, 0.72)
-		lower.Size = UDim2.fromScale(1.45, 0.75)
-		lower.Parent = border
-		-- Číslice 8 v dolním rohu
-		local num = Instance.new("TextLabel")
-		num.AnchorPoint = Vector2.new(0.5, 0.5)
-		num.Position = UDim2.fromScale(0.78, 0.78)
-		num.Size = UDim2.fromScale(0.45, 0.45)
-		num.Rotation = -45
-		num.BackgroundTransparency = 1
-		num.Font = Enum.Font.SourceSansBold
-		num.TextScaled = true
-		num.TextColor3 = Color3.new(1, 1, 1)
-		num.Text = "8"
-		num.Parent = border
-		-- Symbol korodující ruky a kovového povrchu v horní bílé části
-		local symbol = Instance.new("Frame")
-		symbol.AnchorPoint = Vector2.new(0.5, 0.5)
-		symbol.Position = UDim2.fromScale(0.32, 0.32)
-		symbol.Size = UDim2.fromScale(0.72, 0.52)
-		symbol.Rotation = -45
-		symbol.BackgroundTransparency = 1
-		symbol.Parent = border
-		for _, spec in ipairs({
-			{ 0.16, 0.18, 0.28, 0.12, 35 }, -- zkumavka vlevo
-			{ 0.56, 0.18, 0.28, 0.12, -35 }, -- zkumavka vpravo
-			{ 0.30, 0.42, 0.05, 0.12, 0 }, -- kapka vlevo
-			{ 0.65, 0.42, 0.05, 0.12, 0 }, -- kapka vpravo
-			{ 0.12, 0.68, 0.32, 0.16, 0 }, -- kovový povrch
-			{ 0.54, 0.66, 0.32, 0.14, -8 }, -- ruka
-			{ 0.56, 0.80, 0.26, 0.08, 0 }, -- prsty/důlek
-		}) do
-			local f = Instance.new("Frame")
-			f.Position = UDim2.fromScale(spec[1], spec[2])
-			f.Size = UDim2.fromScale(spec[3], spec[4])
-			f.Rotation = spec[5]
-			f.BackgroundColor3 = Color3.new(0, 0, 0)
-			f.BorderSizePixel = 0
-			f.Parent = symbol
-		end
+	-- Bezpečnostní značka třídy 8 (žíravé látky): vzpřímený kosočtverec (nahoře bílá s grafikou, dole černá s číslicí 8)
+	local dcx, dcy, dcz = -0.3, 4.1, 9.88
+	local function dpts(r: number): { Vector2 }
+		return { Vector2.new(0, r), Vector2.new(r, 0), Vector2.new(0, -r), Vector2.new(-r, 0) }
+	end
+	k:poly("AdrDiamondBg", dpts(1.06), 0.04, CFrame.new(dcx, dcy, dcz), Color3.new(1, 1, 1), nil, FLAT)
+	k:poly("AdrDiamondBorder", dpts(0.98), 0.04, CFrame.new(dcx, dcy, dcz + 0.01), Color3.new(0, 0, 0), nil, FLAT)
+	k:poly("AdrDiamondTop", { Vector2.new(0, 0.90), Vector2.new(0.90, 0), Vector2.new(-0.90, 0) }, 0.04, CFrame.new(dcx, dcy, dcz + 0.02), Color3.new(1, 1, 1), nil, FLAT)
+	k:poly("AdrDiamondBottom", { Vector2.new(0.90, 0), Vector2.new(0, -0.90), Vector2.new(-0.90, 0) }, 0.04, CFrame.new(dcx, dcy, dcz + 0.02), Color3.new(0, 0, 0), nil, FLAT)
+
+	-- Průhledná čelní plocha bez rotace pro ostrý symbol a číslici 8
+	local diamond = k:block("AdrDiamond", Vector3.new(2.0, 2.0, 0.04), CFrame.new(dcx, dcy, dcz + 0.05), Color3.new(1, 1, 1), nil, { Trans = 1, Shadow = false })
+	local dsg = Instance.new("SurfaceGui")
+	dsg.Face = Enum.NormalId.Back
+	dsg.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	dsg.PixelsPerStud = 80
+	dsg.Parent = diamond
+
+	-- Číslice 8 uprostřed dolního černého trojúhelníku
+	local dnum = Instance.new("TextLabel")
+	dnum.AnchorPoint = Vector2.new(0.5, 0)
+	dnum.Position = UDim2.fromScale(0.5, 0.58)
+	dnum.Size = UDim2.fromScale(0.28, 0.26)
+	dnum.BackgroundTransparency = 1
+	dnum.Font = Enum.Font.SourceSansBold
+	dnum.TextScaled = true
+	dnum.TextColor3 = Color3.new(1, 1, 1)
+	dnum.Text = "8"
+	dnum.Parent = dsg
+
+	-- Symbol zkumavek kapajících na kovový povrch a ruku v horním bílém trojúhelníku
+	for _, spec in ipairs({
+		{ 0.34, 0.25, 0.14, 0.045, -14 }, -- zkumavka vlevo
+		{ 0.52, 0.25, 0.14, 0.045, 14 }, -- zkumavka vpravo
+		{ 0.37, 0.32, 0.022, 0.05, 0 }, -- kapka vlevo
+		{ 0.61, 0.32, 0.022, 0.05, 0 }, -- kapka vpravo
+		{ 0.27, 0.42, 0.18, 0.04, 0 }, -- kovový povrch
+		{ 0.54, 0.40, 0.18, 0.035, 0 }, -- hřbet ruky
+		{ 0.56, 0.435, 0.13, 0.022, 0 }, -- prsty
+	}) do
+		local f = Instance.new("Frame")
+		f.Position = UDim2.fromScale(spec[1], spec[2])
+		f.Size = UDim2.fromScale(spec[3], spec[4])
+		f.Rotation = spec[5]
+		f.BackgroundColor3 = Color3.new(0, 0, 0)
+		f.BorderSizePixel = 0
+		f.Parent = dsg
 	end
 
 	-- Valník s dřevěnou podlahou a hliníkovými bočnicemi, zadní čelo je spadlé
@@ -292,6 +274,25 @@ function IncidentBuilder.Build(container: Instance, base: CFrame, addVictim: Add
 	local battery = k:block("Battery", Vector3.new(0.9, 1.1, 2), CFrame.new(-2.2, 1.9, -3.4), Color3.fromRGB(58, 61, 67), METAL, SOLID)
 	k:block("BatteryLabel", Vector3.new(0.06, 0.5, 0.5), CFrame.new(-2.67, 2, -3.4), Color3.fromRGB(240, 205, 30), nil, FLAT)
 	addPrompt(battery, "Odpojit akumulátor", "Akumulátor vozidla", 1.0)
+
+	-- Místa pro zakládací klíny u všech 4 kol (BŘ ML D.1 / L.1)
+	for i, offset in ipairs({
+		Vector3.new(-3.5, 0.5, -7.4),
+		Vector3.new(3.5, 0.5, -7.4),
+		Vector3.new(-3.5, 0.5, 5.6),
+		Vector3.new(3.5, 0.5, 5.6),
+	}) do
+		local chock = k:block("VehicleChockSpot_" .. i, Vector3.new(1.2, 1.0, 2.2), CFrame.new(offset), Color3.fromRGB(240, 195, 25), nil, { Trans = 1, Shadow = false })
+		chock:AddTag("VehicleChockSpot")
+		local cp = Instance.new("ProximityPrompt")
+		cp.ActionText = "Založit zakládací klíny"
+		cp.ObjectText = "Zajištění vozidla (ML D.1)"
+		cp.KeyboardKeyCode = Enum.KeyCode.U
+		cp.HoldDuration = 0.6
+		cp.MaxActivationDistance = 7
+		cp.RequiresLineOfSight = false
+		cp.Parent = chock
+	end
 
 	-- Řidič leží asi 4 m před vozem
 	local site = base.Position

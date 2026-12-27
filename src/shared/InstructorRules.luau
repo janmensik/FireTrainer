@@ -356,6 +356,27 @@ InstructorRules.Rules = {
 		Severity = "Warning",
 		CooldownSec = 30,
 	},
+	VICTIM_DRAG_INJURY = {
+		Id = "VICTIM_DRAG_INJURY",
+		MlCode = "BŘ ML O.7",
+		Message = "Tažení civilní osoby po zemi je rychlejší, ale způsobuje drobné odřeniny a pohmožděniny. Šetrnější je nesení v náruči nebo nosítka ve dvou. (Výjimka: hasiče v zásahovém obleku lze táhnout bez zranění.)",
+		Severity = "Warning",
+		CooldownSec = 25,
+	},
+	VICTIM_DRAG_STAIRS = {
+		Id = "VICTIM_DRAG_STAIRS",
+		MlCode = "BŘ ML O.7",
+		Message = "Tažení civilní osoby po schodech je náročné a zvyšuje riziko poranění. Ze schodů osobu raději sneste v náruči.",
+		Severity = "Warning",
+		CooldownSec = 20,
+	},
+	VEHICLE_UNCHOCKED = {
+		Id = "VEHICLE_UNCHOCKED",
+		MlCode = "BŘ ML D.1 / D.7",
+		Message = "Vozidlo není zajištěné zakládacími klíny proti pohybu! Vezměte zakládací klíny z pravé rolety CAS a založte kola (U).",
+		Severity = "Warning",
+		CooldownSec = 20,
+	},
 	HOUSE_FVE_SHOCK = {
 		Id = "HOUSE_FVE_SHOCK",
 		MlCode = "BŘ ML P.47 / P.25",

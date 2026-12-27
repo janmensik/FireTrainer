@@ -14,6 +14,7 @@ local Zones = require(Shared:WaitForChild("Zones"))
 
 local Core = script.Parent.Parent:WaitForChild("Core")
 local InstructorService = require(Core:WaitForChild("InstructorService"))
+local CasBuilder = require(Core:WaitForChild("CasBuilder"))
 
 local FireService = require(script.Parent:WaitForChild("FireService"))
 local GarageService = require(script.Parent:WaitForChild("GarageService"))
@@ -156,6 +157,35 @@ local function bindScenarioPrompts()
 		end
 	end
 
+	-- Zakládací klíny pod kola hořícího / havarovaného vozidla (BŘ ML D.1 / D.7)
+	for _, spot in ipairs(CollectionService:GetTagged("VehicleChockSpot")) do
+		local prompt = spot:FindFirstChildOfClass("ProximityPrompt")
+		if prompt and not prompt:GetAttribute("Bound") and spot:IsA("BasePart") then
+			prompt:SetAttribute("Bound", true)
+			prompt.Triggered:Connect(function(player)
+				local model = spot.Parent
+				if not model or model:GetAttribute("VehicleChocked") == true then
+					return
+				end
+				if not player.Character or not player.Character:FindFirstChild("Klin") then
+					InstructorService.Notify(player, "Zakládací klíny", "K zajištění vozidla vezměte zakládací klíny z pravé rolety CAS.")
+					return
+				end
+				model:SetAttribute("VehicleChocked", true)
+				for _, other in ipairs(model:GetChildren()) do
+					if other:HasTag("VehicleChockSpot") then
+						local op = other:FindFirstChildOfClass("ProximityPrompt")
+						if op then
+							op.Enabled = false
+						end
+					end
+				end
+				CasBuilder.PlaceWheelChocks(model, CFrame.new(spot.Position.X, 0, spot.Position.Z) * (spot.CFrame - spot.Position))
+				InstructorService.LogEvent(string.format("%s zajistil vozidlo zakládacími klíny proti pohybu.", player.Name))
+			end)
+		end
+	end
+
 	-- Odváděcí otvory: okna garáže a domu (VentOpening)
 	for _, vent in ipairs(CollectionService:GetTagged("VentOpening")) do
 		local prompt = vent:FindFirstChildOfClass("ProximityPrompt")
@@ -173,6 +203,7 @@ local function bindScenarioPrompts()
 				if vent:IsA("BasePart") then
 					vent.Transparency = 1
 					vent.CanCollide = false
+					vent.CanQuery = false
 				end
 				prompt.Enabled = false
 				InstructorService.LogEvent("Vytvořen odváděcí otvor pro PPV (okno/průchod).")

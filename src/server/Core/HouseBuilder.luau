@@ -391,12 +391,13 @@ function HouseBuilder.Build(container: Instance, origin: CFrame, addFireNode: Fi
 				panel:SetAttribute("SurfaceTemp", 65)
 			end
 		end
-		-- Střídač / DC odpojovač FVE na pravé zdi vedle hlavního vypínače
-		local fveBox = k:block("FveBox", Vector3.new(0.6, 2.2, 1.8), CFrame.new(HALF_W + 0.3, 4.6, 5.2), Color3.fromRGB(235, 130, 20), METAL, SOLID)
+		-- Střídač / DC odpojovač FVE na pravé zdi dál od hlavního vypínače (PowerBox je na Z = 4)
+		local fveBox = k:block("FveBox", Vector3.new(0.6, 2.2, 1.8), CFrame.new(HALF_W + 0.3, 4.6, -2.5), Color3.fromRGB(235, 130, 20), METAL, { Collide = true, Query = true })
+		CollectionService:AddTag(fveBox, "HouseSafetyPoint")
 		fveBox:SetAttribute("PointKind", "Fve")
 		fveBox:SetAttribute("Done", false)
 		prompt(fveBox, "Vypnout střídač / DC odpojovač FVE", "Střídač FVE (ML P.47)", 0.8, 7)
-		local sign = k:block("FveSign", Vector3.new(0.08, 1.0, 2.4), CFrame.new(HALF_W + 0.1, 6.6, 5.2), Color3.fromRGB(245, 200, 30), nil, { Shadow = false })
+		local sign = k:block("FveSign", Vector3.new(0.08, 1.0, 2.4), CFrame.new(HALF_W + 0.1, 6.6, -2.5), Color3.fromRGB(245, 200, 30), nil, { Shadow = false })
 		local sg = Instance.new("SurfaceGui")
 		sg.Face = Enum.NormalId.Right
 		sg.Parent = sign

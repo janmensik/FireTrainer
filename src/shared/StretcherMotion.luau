@@ -4,8 +4,8 @@
 
 local StretcherMotion = {}
 
-StretcherMotion.SPEED_ONE = 6.0 -- studs/s, když nosítka vede jeden
-StretcherMotion.SPEED_BOTH = 8.5 -- když oba jdou stejným směrem
+StretcherMotion.SPEED_ONE = 7.5 -- studs/s, když nosítka vede jeden
+StretcherMotion.SPEED_BOTH = 11.5 -- když oba jdou stejným směrem (nejrychlejší a nejšetrnější)
 StretcherMotion.TURN_SPEED = 5.0 -- krok jednoho konce do strany
 
 -- Rychlost podél nosítek; protichůdné kroky se odečtou, stejně silné se vyruší

@@ -1102,6 +1102,9 @@ local function handleSocketAction(player: Player, socketId: string, action: stri
 				and not (start and start:GetAttribute("ParentEquipmentId") == socket:GetAttribute("ParentEquipmentId"))
 			local valid = canFeed(hose, socket) or (hose.HoseType == "C" and kind == "C_In" and connectedHoseId == "")
 			if not valid and not merge and not toSource then
+				if hose.HoseType == "B" and kind == "C_Out" then
+					InstructorService.Notify(player, "Hadice", "Levý a pravý výstup rozdělovače jsou pro hadici C. Hadice B patří na vstup nebo střední výstup.")
+				end
 				return
 			end
 			if not inReach(hose, socket.Position) then

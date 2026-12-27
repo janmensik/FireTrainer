@@ -335,6 +335,26 @@ function ProceduralBuilder.BuildCarScenario(container: Instance, driveType: Type
 	CollectionService:AddTag(body, "ThermalTarget")
 	body:SetAttribute("SurfaceTemp", 180)
 
+	-- Místa pro zakládací klíny u všech 4 kol (BŘ ML D.1 / D.7)
+	for i, offset in ipairs({
+		Vector3.new(-3.2, 0.5, -4.0),
+		Vector3.new(3.2, 0.5, -4.0),
+		Vector3.new(-3.2, 0.5, 4.0),
+		Vector3.new(3.2, 0.5, 4.0),
+	}) do
+		local chock = makePart("VehicleChockSpot_" .. i, Vector3.new(1.2, 1.0, 2.0), carCenter * CFrame.new(offset), Color3.fromRGB(240, 195, 25), Enum.Material.SmoothPlastic, car, true, false)
+		chock.Transparency = 1
+		CollectionService:AddTag(chock, "VehicleChockSpot")
+		local chockPrompt = Instance.new("ProximityPrompt")
+		chockPrompt.ActionText = "Založit zakládací klíny"
+		chockPrompt.ObjectText = "Zajištění vozidla (ML D.1 / D.7)"
+		chockPrompt.KeyboardKeyCode = Enum.KeyCode.U
+		chockPrompt.HoldDuration = 0.6
+		chockPrompt.MaxActivationDistance = 7
+		chockPrompt.RequiresLineOfSight = false
+		chockPrompt.Parent = chock
+	end
+
 	-- Kapota (okluze motoru, u elektromobilu servisního odpojovače)
 	CollectionService:AddTag(hood, "BreachablePart")
 	CollectionService:AddTag(hood, "ThermalTarget")

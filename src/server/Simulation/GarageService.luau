@@ -25,7 +25,7 @@ local GarageService = {}
 
 export type CarryMode = "Arms" | "Drag"
 
-local CARRY_SPEED: { [CarryMode]: number } = { Arms = 9, Drag = 7 }
+local CARRY_SPEED: { [CarryMode]: number } = { Arms = 6.5, Drag = 9.0 }
 local LAY_AHEAD = 2.6 -- studs před hasičem, kam se osoba pokládá
 
 -- Nosítka (StretcherService): komu je hráč právě přinesl, tomu z nich osobu sundá a vrátí ji
@@ -192,7 +192,12 @@ function GarageService.PickUpVictim(player: Player, victim: BasePart, mode: Carr
 	weld.Parent = victim
 	victim.Anchored = false
 	hum.WalkSpeed = CARRY_SPEED[mode]
+	hum:SetStateEnabled(Enum.HumanoidStateType.Climbing, false)
 	char:SetAttribute("CarryMode", mode) -- polohu paží podle toho kreslí CarryController
+	if mode == "Drag" and victim:GetAttribute("IsFirefighter") ~= true then
+		victim:SetAttribute("DragInjured", true)
+		InstructorService.TriggerRule("VICTIM_DRAG_INJURY", player)
+	end
 	InstructorService.LogEvent(string.format(if mode == "Drag" then "%s táhne osobu do bezpečí." else "%s vzal osobu do náruče a vynáší ji.", player.Name))
 	return true
 end
@@ -204,6 +209,7 @@ local function endCarry(victim: BasePart, info: Carrier)
 	local hum = info.Char:FindFirstChildOfClass("Humanoid")
 	if hum then
 		hum.WalkSpeed = info.Speed
+		hum:SetStateEnabled(Enum.HumanoidStateType.Climbing, true)
 	end
 end
 
