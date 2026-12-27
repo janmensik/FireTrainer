@@ -126,7 +126,7 @@ Staví ho `IncidentBuilder.luau`, pravidla řídí `IncidentService.luau`, konst
 * **Předurčená jednotka:** model `SpecialUnit` (`UnitTruckBuilder.luau`, vzhled z `CasBuilder.luau`) přijede po silnici a zastaví za první CAS.
 
 ### 2.4b Předání osoby záchranné službě
-* Ve scénářích s osobou (garáž, dům, únik látky) stojí od začátku v `ActiveScenario` model `Ambulance` z `VanBuilder.luau`. Za zádí má díl `Nositka` s tagem `AmbulanceBed` a promptem.
+* Ve scénářích s osobou (garáž, dům, únik látky) přijede po přivolání vysílačkou do `ActiveScenario` model `Ambulance` z `VanBuilder.luau`. Kde zaparkuje, určuje atribut složky `ActiveScenario` `Spot_Ambulance` (`CFrame`, záď směrem +Z). Stejně jde určit místo i pro jinou složku (`Spot_<Id>`), jinak si vůz najde volné na krajnici u CAS. Za zádí má díl `Nositka` s tagem `AmbulanceBed` a promptem.
 * Osobu nese `GarageService`. Atribut `OutOfDanger` dostane po vynesení z nebezpečí, `Rescued` až po uložení na nosítka. Cestou ji hasič neodkládá, leží na zemi jen tehdy, když je sám vyřazený.
 * Rozložená nosítka `ZdravotnickaNositka` (tag `Stretcher`) staví `StretcherBuilder.luau` do `ActiveScenario`. Osa `-Z` míří k hlavě. Díly `KonecHlava` a `KonecNohy` nesou výzvy k uchopení. Atributy: `HeadBy` a `FootBy` (UserId nosiče, 0 = nikdo), `Active` (poloha se mění), `PoseBody`, `PoseHead`, `PoseFoot` (cílové polohy ze serveru, klient je vyhlazuje).
 

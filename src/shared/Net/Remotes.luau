@@ -27,6 +27,7 @@ local REMOTE_NAMES = {
 	"LayVictim",
 	"StretcherMove",
 	"InteractHazardPoint",
+	"RadioAction",
 	"InstructorToast",
 	"HoseSync",
 	"WaterBeamFeedback",

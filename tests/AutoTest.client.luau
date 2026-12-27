@@ -55,7 +55,8 @@ local function press(part)
 	c.CameraType = Enum.CameraType.Custom
 end
 local function handOver(victim)
-	local bed = workspace.ActiveScenario.Ambulance.Nositka
+	srv:InvokeServer("service", "Ambulance")
+	local bed = workspace.ActiveScenario:WaitForChild("Ambulance"):WaitForChild("Nositka")
 	press(bed)
 	check("osoba lezi na nositkach", (victim.Position - bed.Position).Magnitude < 1.5 and not victim:FindFirstChild("CarryWeld"))
 	log("FOTO predani") task.wait(6)
@@ -789,7 +790,8 @@ local function testIncident()
 	} do
 		cam.CFrame = CFrame.lookAt(o + view[1], o + view[2]) log("FOTO " .. name) task.wait(6)
 	end
-	local van = active.Ambulance:GetPivot()
+	srv:InvokeServer("service", "Ambulance")
+	local van = active:WaitForChild("Ambulance"):GetPivot()
 	for name, view in {
 		zzs_zepredu = { Vector3.new(-13, 7, -17), Vector3.new(0, 3.5, 0) },
 		zzs_zezadu = { Vector3.new(9, 7, 20), Vector3.new(0, 3.5, 4) },
@@ -864,6 +866,7 @@ local function testIncident()
 	check("CAS zustala na navetrne strane", site:GetAttribute("UpwindDone") == true)
 	goto(ground(site.WindPole.Position) + Vector3.new(-3, 0, 0)) press(site.WindPole)
 	check("vitr zkontrolovany", site:GetAttribute("WindDone") == true)
+	remotes.RadioAction:FireServer("Call", "Hazmat")
 	check("predurcena jednotka prijela", waitFor(400, function() return site:GetAttribute("UnitHere") == true end))
 	local unit = site.SpecialUnit.PrimaryPart
 	local gap = unit.Position - cas.PrimaryPart.Position

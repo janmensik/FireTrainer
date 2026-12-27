@@ -12,6 +12,8 @@ local Simulation = game:GetService("ServerScriptService").Server.Simulation
 local FireService = require(Simulation.FireService)
 local HoseService = require(Simulation.HoseService)
 local IncidentService = require(Simulation.IncidentService)
+local RadioService = require(Simulation.RadioService)
+local RadioCatalog = require(RS.Shared.RadioCatalog)
 local StagingService = require(Simulation.StagingService)
 local FULL = 1e6
 local last = FULL
@@ -67,6 +69,14 @@ f.OnServerInvoke = function(player, cmd, a, b, c)
 		end
 		StagingService.FinishStaging(StagingService.PlaceCAS(a))
 		IncidentService.CheckCas()
+	end
+	if cmd == "service" then
+		-- Postaví vůz přivolané složky na místo bez hovoru a jízdy (a = Id z RadioCatalog)
+		RadioService.Send(RadioCatalog.FindService(a), true)
+	end
+	if cmd == "unitsec" then
+		-- Předurčená jednotka vyjede za a sekund od přivolání
+		require(RS.Shared.Config).Incident.UNIT_SEC = a
 	end
 	if cmd == "water" then
 		-- Voda na ohnisko bez hadic (a = ohnisko, b = sekundy roztříštěného proudu 150 l/min)

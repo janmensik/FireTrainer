@@ -18,7 +18,7 @@ RoleCatalog.Roles = {
 	VZ = {
 		Id = "VZ",
 		Title = "Velitel zásahu (VZ)",
-		ShortDesc = "Průzkum, řízení taktiky, kontrola termokamerou (TIC) a bezpečnosti.",
+		ShortDesc = "Průzkum, řízení taktiky, vysílačka na KOPIS, termokamera (TIC) a bezpečnost.",
 		Color = Color3.fromRGB(220, 60, 60),
 	},
 	S = {

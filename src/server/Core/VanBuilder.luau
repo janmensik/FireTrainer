@@ -1,5 +1,5 @@
 --!strict
--- Sanitní dodávka záchranné služby s vysokou střechou, otevřenou zádí a vystavenými nosítky.
+-- Dodávky složek, které přivolá velitel: sanitka (zaparkovaná má otevřenou záď a vystavená nosítka), policie a technici.
 -- Místní souřadnice: vpředu -Z, y = 0 na zemi.
 
 local ModelKit = require(script.Parent:WaitForChild("ModelKit"))
@@ -15,6 +15,7 @@ export type Style = {
 	SignColor: Color3,
 	Number: string,
 	Plate: string,
+	Beacon: Color3?, -- barva majáků, výchozí modrá
 }
 
 local DARK = Color3.fromRGB(26, 27, 30)
@@ -104,7 +105,7 @@ local function side(k: ModelKit.Kit, s: number, style: Style)
 	k:block("Zrcatko", Vector3.new(0.5, 1.05, 0.35), CFrame.new(s * (HALF + 0.6), 4.95, -4.9), DARK, nil, FLAT)
 	k:block("ZrcatkoSklo", Vector3.new(0.4, 0.9, 0.04), CFrame.new(s * (HALF + 0.6), 4.95, -4.71), Color3.fromRGB(170, 185, 195), Enum.Material.Glass, GLOSS)
 	k:block("Odrazka", Vector3.new(0.03, 0.12, 0.3), CFrame.new(x, 1.45, 1.9), AMBER, nil, FLAT)
-	k:block("BocniMajak", Vector3.new(0.12, 0.22, 0.9), CFrame.new(x, 6.95, 5.9), BLUE, NEON, FLAT)
+	k:block("BocniMajak", Vector3.new(0.12, 0.22, 0.9), CFrame.new(x, 6.95, 5.9), style.Beacon or BLUE, NEON, FLAT)
 end
 
 local function nose(k: ModelKit.Kit, style: Style)
@@ -121,7 +122,7 @@ local function nose(k: ModelKit.Kit, style: Style)
 		k:block("Svetlomet", Vector3.new(1.05, 0.85, 0.12), CFrame.new(s * 2.05, 2.85, -7.98), Color3.fromRGB(60, 66, 74), Enum.Material.Glass, GLOSS)
 		k:cyl("SvetlometCocka", 0.08, 0.5, CFrame.new(s * 1.95, 2.9, -8.05) * CFrame.Angles(0, math.rad(90), 0), LAMP, NEON, FLAT)
 		k:block("Blinkr", Vector3.new(0.95, 0.12, 0.06), CFrame.new(s * 2.05, 2.5, -8.05), AMBER, nil, FLAT)
-		k:block("PredniMajak", Vector3.new(0.5, 0.18, 0.08), CFrame.new(s * 1.0, 2.05, -8.04), BLUE, NEON, FLAT)
+		k:block("PredniMajak", Vector3.new(0.5, 0.18, 0.08), CFrame.new(s * 1.0, 2.05, -8.04), style.Beacon or BLUE, NEON, FLAT)
 		k:cyl("Mlhovka", 0.06, 0.34, CFrame.new(s * 2.0, 1.35, -8.22) * CFrame.Angles(0, math.rad(90), 0), LAMP, Enum.Material.Glass, GLOSS)
 	end
 	VehicleParts.Plate(k, CFrame.new(0, 1.4, -8.24), style.Plate, false)
@@ -145,11 +146,12 @@ local function nose(k: ModelKit.Kit, style: Style)
 	local bar = k:block("RampaStred", Vector3.new(2.4, 0.5, 0.8), CFrame.new(0, ROOF + 0.4, -1.5), style.Paint, nil, FLAT)
 	ModelKit.label(bar, Enum.NormalId.Front, style.Number, style.SignColor)
 	for _, s in ipairs({ -1, 1 }) do
-		k:plan("Majak", 1.25, 0.5, 0.9, 0.3, CFrame.new(s * 1.8, ROOF + 0.4, -1.5), BLUE, NEON, FLAT)
+		k:plan("Majak", 1.25, 0.5, 0.9, 0.3, CFrame.new(s * 1.8, ROOF + 0.4, -1.5), style.Beacon or BLUE, NEON, FLAT)
 	end
 end
 
-local function back(k: ModelKit.Kit, style: Style)
+-- open: otevřené zadní dveře a vybavený ošetřovací prostor sanitky
+local function back(k: ModelKit.Kit, style: Style, open: boolean?)
 	local w = HALF * 2 - 0.3
 	k:block("Strecha", Vector3.new(w, 0.16, BACK + 1.42), CFrame.new(0, ROOF - 0.06, (BACK - 1.42) / 2), style.Paint, nil, PAINT)
 	k:block("Podlaha", Vector3.new(w, 0.3, BACK + 6), CFrame.new(0, 1.45, (BACK - 6) / 2), DARK, nil, FLAT)
@@ -158,7 +160,7 @@ local function back(k: ModelKit.Kit, style: Style)
 	k:block("Klimatizace", Vector3.new(2.6, 0.35, 2.2), CFrame.new(0, ROOF + 0.17, 2.4), WHITE, nil)
 	k:plan("NaraznikZadni", HALF * 2, 0.6, 0.9, 0.3, CFrame.new(0, 1.15, BACK + 0.1), DARK, nil, FLAT)
 	VehicleParts.Plate(k, CFrame.new(0, 1.18, BACK + 0.57), style.Plate, true)
-	k:block("ZadniMajak", Vector3.new(3.6, 0.28, 0.2), CFrame.new(0, ROOF + 0.12, BACK - 0.1), BLUE, NEON, FLAT)
+	k:block("ZadniMajak", Vector3.new(3.6, 0.28, 0.2), CFrame.new(0, ROOF + 0.12, BACK - 0.1), style.Beacon or BLUE, NEON, FLAT)
 	k:block("ZadniPreklad", Vector3.new(w, 0.5, 0.16), CFrame.new(0, ROOF - 0.35, BACK - 0.06), style.Paint, nil, PAINT)
 	for _, s in ipairs({ -1, 1 }) do
 		k:block("ZadniSloupek", Vector3.new(0.35, 5.6, 0.16), CFrame.new(s * (HALF - 0.17), 4.4, BACK - 0.04), style.Paint, nil, PAINT)
@@ -166,12 +168,15 @@ local function back(k: ModelKit.Kit, style: Style)
 		k:block("ZadniBlinkr", Vector3.new(0.3, 0.35, 0.1), CFrame.new(s * (HALF - 0.17), 3.6, BACK + 0.08), AMBER, nil, FLAT)
 		-- Dveřní křídlo: počátek v závěsu, otevřené se odklopí ven podél boku
 		local width = HALF - 0.36
-		local hinge = CFrame.new(s * (HALF - 0.34), 4.3, BACK + 0.02) * CFrame.Angles(0, s * math.rad(100), 0)
+		local hinge = CFrame.new(s * (HALF - 0.34), 4.3, BACK + 0.02) * CFrame.Angles(0, if open then s * math.rad(100) else 0, 0)
 		local door = hinge * CFrame.new(-s * width / 2, 0, 0)
 		k:block("ZadniDvere", Vector3.new(width - 0.03, 5.3, 0.16), door, style.Paint, nil, PAINT)
 		k:block("ZadniOkno", Vector3.new(width - 0.7, 1.7, 0.2), door * CFrame.new(0, 1.25, 0), GLASS, Enum.Material.Glass, GLOSS)
 		k:block("ZadniPruh", Vector3.new(width - 0.05, 0.75, 0.2), door * CFrame.new(0, -1.85, 0), style.Band, nil, FLAT)
 		k:block("ZadniKlika", Vector3.new(0.14, 0.7, 0.26), door * CFrame.new(-s * (width / 2 - 0.25), -0.6, 0), DARK, nil, FLAT)
+	end
+	if not open then
+		return
 	end
 	-- Ošetřovací prostor: skříňky, police, sedačka, kyslík a stropní světlo
 	k:block("Interier", Vector3.new(0.08, 5.3, BACK + 1.7), CFrame.new(-(HALF - 0.26), 4.4, 2.6), WHITE, nil, FLAT)
@@ -192,7 +197,7 @@ local function back(k: ModelKit.Kit, style: Style)
 	light.Parent = lamp
 end
 
-local function build(parent: Instance, name: string, base: CFrame, style: Style): BasePart
+local function build(parent: Instance, name: string, base: CFrame, style: Style, open: boolean?): BasePart
 	local van = Instance.new("Model")
 	van.Name = name
 	local k = ModelKit.new(van, base)
@@ -204,14 +209,13 @@ local function build(parent: Instance, name: string, base: CFrame, style: Style)
 		side(k, s, style)
 	end
 	nose(k, style)
-	back(k, style)
+	back(k, style, open)
 	van.Parent = parent
 	return body
 end
 
--- Přistavený vůz zdravotnické záchranné služby s nosítky za zádí. Prompt na díle "Nositka" ovládá GarageService.
-function VanBuilder.Ambulance(parent: Instance, base: CFrame): BasePart
-	local body = build(parent, "Ambulance", base, {
+VanBuilder.Styles = {
+	Ambulance = {
 		Paint = Color3.fromRGB(246, 206, 20),
 		Band = Color3.fromRGB(200, 24, 28),
 		Line = WHITE,
@@ -219,11 +223,61 @@ function VanBuilder.Ambulance(parent: Instance, base: CFrame): BasePart
 		SignColor = Color3.fromRGB(190, 20, 24),
 		Number = "155",
 		Plate = "4K5 1550",
-	})
-	local k = ModelKit.new(body.Parent :: Instance, base)
+		Beacon = BLUE,
+	},
+	Police = {
+		Paint = Color3.fromRGB(198, 202, 207),
+		Band = Color3.fromRGB(20, 72, 160),
+		Line = Color3.fromRGB(214, 226, 50),
+		Sign = "POLICIE",
+		SignColor = Color3.fromRGB(20, 60, 140),
+		Number = "158",
+		Plate = "4K5 1580",
+		Beacon = BLUE,
+	},
+	Electric = {
+		Paint = WHITE,
+		Band = Color3.fromRGB(236, 120, 24),
+		Line = DARK,
+		Sign = "ELEKTŘINA - PORUCHOVÁ SLUŽBA",
+		SignColor = Color3.fromRGB(196, 84, 10),
+		Number = "PORUCHY",
+		Plate = "4K5 2300",
+		Beacon = AMBER,
+	},
+	Gas = {
+		Paint = WHITE,
+		Band = Color3.fromRGB(240, 190, 20),
+		Line = Color3.fromRGB(30, 80, 160),
+		Sign = "PLYN - POHOTOVOSTNÍ SLUŽBA",
+		SignColor = Color3.fromRGB(30, 80, 160),
+		Number = "1239",
+		Plate = "4K5 1239",
+		Beacon = AMBER,
+	},
+} :: { [string]: Style }
+
+local function stars(model: Instance, base: CFrame)
+	local k = ModelKit.new(model, base)
 	for _, s in ipairs({ -1, 1 }) do
 		star(k, s * (HALF + 0.03), 3.65, 2.95, 1.25)
 	end
+end
+
+-- Dodávka se zavřenou zádí; takto složky přijíždějí. Vrací karoserii (PrimaryPart modelu).
+function VanBuilder.Van(parent: Instance, name: string, base: CFrame, style: Style): BasePart
+	local body = build(parent, name, base, style, false)
+	if style == VanBuilder.Styles.Ambulance then
+		stars(body.Parent :: Instance, base)
+	end
+	return body
+end
+
+-- Zaparkovaný vůz zdravotnické záchranné služby s nosítky za zádí. Prompt na díle "Nositka" ovládá GarageService.
+function VanBuilder.Ambulance(parent: Instance, base: CFrame): BasePart
+	local body = build(parent, "Ambulance", base, VanBuilder.Styles.Ambulance, true)
+	stars(body.Parent :: Instance, base)
+	local k = ModelKit.new(body.Parent :: Instance, base)
 	local bed = k:block("Nositka", Vector3.new(2.2, 0.35, 5), CFrame.new(0, 2, 11.2), Color3.fromRGB(196, 92, 30), nil, { Collide = true })
 	k:block("NositkaPolstar", Vector3.new(1.8, 0.16, 1), CFrame.new(0, 2.25, 9.4), WHITE, nil, FLAT)
 	k:block("NositkaRam", Vector3.new(2.4, 0.14, 5.2), CFrame.new(0, 1.76, 11.2), STEEL, METAL)

@@ -292,7 +292,8 @@ end
 
 local function testAmbulance()
 	load("House", "Standard")
-	local bed, house = active.Ambulance.Nositka, active.ScenarioHouse
+	srv:InvokeServer("service", "Ambulance")
+	local bed, house = active:WaitForChild("Ambulance"):WaitForChild("Nositka"), active.ScenarioHouse
 	local best = math.huge
 	for _, p in house:GetDescendants() do
 		if p:IsA("BasePart") and p.Name == "FloorGround" then

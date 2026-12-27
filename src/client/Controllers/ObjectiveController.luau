@@ -7,6 +7,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+local RadioCatalog = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("RadioCatalog"))
 local Theme = require(script.Parent.Parent:WaitForChild("UI"):WaitForChild("Theme"))
 
 local ObjectiveController = {}
@@ -31,6 +32,16 @@ local function casText(model: Instance, what: string): string
 	return "1. CAS zajistit: klíny, brzda, majáky"
 end
 
+-- Osoba je venku: záchrannou službu musí velitel nejdřív přivolat
+local function handOverText(): string
+	if RadioCatalog.IsHere("Ambulance") then
+		return "Záchrana: předat osobu záchrance"
+	elseif RadioCatalog.Called("Ambulance") then
+		return "Záchrana: sanitka je na cestě"
+	end
+	return "Záchrana: přivolat sanitku (1)"
+end
+
 local HOUSE_STEPS: { Step } = {
 	{ Attribute = "CasDone", Text = function(house)
 		return casText(house, "domu")
@@ -53,7 +64,7 @@ local HOUSE_STEPS: { Step } = {
 		return "6. Vstup do domu s maskou IDP"
 	end },
 	{ Attribute = "RescueDone", Text = function(house)
-		return if house:GetAttribute("VictimOut") == true then "7. Záchrana: předat osobu záchrance" else "7. Záchrana osoby z patra"
+		return if house:GetAttribute("VictimOut") == true then "7. " .. handOverText() else "7. Záchrana osoby z patra"
 	end },
 	{ Attribute = "FiresDone", Text = function(house)
 		return string.format("8. Hašení: zbývá ohnisek %d", num(house, "FiresLeft"))
@@ -102,7 +113,10 @@ local INCIDENT_STEPS: { Step } = {
 	{ Attribute = "RescueDone", Text = function()
 		return "9. Řidič vynesený mimo zónu"
 	end },
-	{ Attribute = "DriverDone", Text = function()
+	{ Attribute = "DriverDone", Text = function(site)
+		if site:GetAttribute("RescueDone") == true and site:GetAttribute("DriverDone") ~= true then
+			return "10. " .. handOverText()
+		end
 		return "10. Řidič předaný záchrance"
 	end },
 	{ Attribute = "AroundDone", Text = function(site)
@@ -115,7 +129,10 @@ local INCIDENT_STEPS: { Step } = {
 		return string.format("13. Oplach po odchodu ze zóny: zbývá %d", num(site, "DeconLeft"))
 	end },
 	{ Attribute = "AllDone", Text = function(site)
-		return if site:GetAttribute("UnitHere") == true then "14. Předat místo předurčené jednotce" else "14. Předání: jednotka je na cestě"
+		if site:GetAttribute("UnitHere") == true then
+			return "14. Předat místo předurčené jednotce"
+		end
+		return if site:GetAttribute("UnitComing") == true then "14. Předání: jednotka je na cestě" else "14. Předání: přivolat jednotku (1)"
 	end },
 }
 
@@ -224,7 +241,7 @@ local GARAGE_STEPS: { Step } = {
 		return "6. Vstup do garáže s maskou IDP"
 	end },
 	{ Attribute = "RescueDone", Text = function(garage)
-		return if garage:GetAttribute("VictimOut") == true then "7. Záchrana: předat osobu záchrance" else "7. Záchrana osoby z garáže"
+		return if garage:GetAttribute("VictimOut") == true then "7. " .. handOverText() else "7. Záchrana osoby z garáže"
 	end },
 	{ Attribute = "FiresDone", Text = function(garage)
 		return string.format("8. Hašení: zbývá ohnisek %d", num(garage, "FiresLeft"))

@@ -72,7 +72,8 @@ xpcall(function()
 	rel = hrp.CFrame:PointToObjectSpace(v.Position)
 	check("osoba se tahne za hasicem", v.Postava:GetAttribute("Pose") == "Dragged" and rel.Z > 1, tostring(rel))
 	around("tazeni", hrp.Position + Vector3.new(0, -1, 0))
-	local bed = workspace.ActiveScenario.Ambulance.Nositka
+	srv:InvokeServer("service", "Ambulance")
+	local bed = workspace.ActiveScenario:WaitForChild("Ambulance"):WaitForChild("Nositka")
 	goto(Vector3.new(bed.Position.X + 3, 0, bed.Position.Z)) hold(bed:FindFirstChildOfClass("ProximityPrompt"))
 	check("tazena osoba predana", v:GetAttribute("Rescued") == true and char:GetAttribute("CarryMode") == nil)
 

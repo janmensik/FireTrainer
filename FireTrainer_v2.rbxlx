@@ -304,10 +304,18 @@ Config.Incident = {
 	WIND_TURN_SEC = 20.0, -- jak dlouho se vítr stáčí
 	WIND_TURN_DEG = 75.0,
 	WIND_CHECK_SEC = 45.0, -- do kdy si má družstvo změny větru všimnout bez upozornění
-	UNIT_SEC = 360.0, -- příjezd předurčené jednotky (zkrácený čas)
+	UNIT_SEC = 120.0, -- od přivolání do příjezdu předurčené jednotky (zkrácený čas)
 	UNIT_GAP = 30.0, -- studs mezi středem první CAS a středem vozu, který zastaví za ní
 	UNIT_RUN = 150.0, -- studs, z jaké dálky vůz předurčené jednotky přijíždí
 	UNIT_SPEED = 22.0, -- studs/s, průměr při příjezdu
+}
+
+-- Vysílačka velitele (RadioService)
+Config.Radio = {
+	TALK_SEC = 1.6, -- s mezi replikami hovoru s KOPIS
+	ARRIVAL_REMIND_SEC = 60.0, -- od zaparkování CAS do upozornění, že chybí hlášení o příjezdu
+	AMBULANCE_REMIND_SEC = 15.0, -- od vynesení osoby do upozornění, že nikdo nevolal záchrannou službu
+	LOCALIZED_SHARE = 0.5, -- lokalizace: hoří nejvýš tento podíl původních ohnisek
 }
 
 -- Dýchací technika (IDP / SCBA) a nebezpečí
@@ -964,6 +972,41 @@ InstructorRules.Rules = {
 		Severity = "Warning",
 		CooldownSec = 30,
 	},
+	RADIO_ARRIVAL_MISSING = {
+		Id = "RADIO_ARRIVAL_MISSING",
+		MlCode = "Řád rádiových komunikací HZS",
+		Message = "Velitel ještě neohlásil příjezd na místo zásahu. Vysílačka (klávesa 1), kód 02.",
+		Severity = "Warning",
+		CooldownSec = 60,
+	},
+	RADIO_SURVEY_WRONG = {
+		Id = "RADIO_SURVEY_WRONG",
+		MlCode = "Vyhláška 247/2001 Sb., § 24",
+		Message = "Hlášení po průzkumu neodpovídá situaci na místě. Ověřte, co se stalo a zda jsou ohrožené osoby.",
+		Severity = "Warning",
+		CooldownSec = 3,
+	},
+	RADIO_LOCALIZED_EARLY = {
+		Id = "RADIO_LOCALIZED_EARLY",
+		MlCode = "Vyhláška 247/2001 Sb., § 15",
+		Message = "Na lokalizaci je brzy. Požár se nesmí dál šířit a síly na místě musí stačit na jeho likvidaci.",
+		Severity = "Warning",
+		CooldownSec = 3,
+	},
+	RADIO_LIQUIDATED_EARLY = {
+		Id = "RADIO_LIQUIDATED_EARLY",
+		MlCode = "Vyhláška 247/2001 Sb., § 15",
+		Message = "Na likvidaci je brzy. Hlásí se, až nežádoucí hoření skončilo.",
+		Severity = "Warning",
+		CooldownSec = 3,
+	},
+	RADIO_NO_AMBULANCE = {
+		Id = "RADIO_NO_AMBULANCE",
+		MlCode = "Vyhláška 247/2001 Sb., § 24",
+		Message = "Zraněná osoba je venku a záchranná služba ještě není přivolaná. Přivolejte ji vysílačkou (klávesa 1).",
+		Severity = "Warning",
+		CooldownSec = 40,
+	},
 } :: { [string]: Types.InstructorRuleDef }
 
 return InstructorRules
@@ -1006,6 +1049,7 @@ local REMOTE_NAMES = {
 	"LayVictim",
 	"StretcherMove",
 	"InteractHazardPoint",
+	"RadioAction",
 	"InstructorToast",
 	"HoseSync",
 	"WaterBeamFeedback",
@@ -1043,6 +1087,232 @@ return Remotes
       </Item>
       <Item class="ModuleScript" referent="12">
         <Properties>
+          <string name="Name">RadioCatalog</string>
+          <string name="Source"><![CDATA[--!strict
+-- Vysílačka velitele: hlášení na KOPIS, složky, které jde přivolat, a co který scénář vyžaduje.
+-- Čísla kódů typických činností (statusů) jsou z Řádu rádiových komunikací HZS ČR (2020), příloha č. 3,
+-- obsah hlášení z vyhlášky č. 247/2001 Sb., § 24 a § 15 (lokalizace a likvidace).
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
+
+export type Status = { Code: string, Text: string, Button: string }
+export type Service = {
+	Id: string,
+	Title: string,
+	Request: string, -- co velitel řekne na KOPIS
+	Code: string, -- status příjezdu na místo
+	Here: string, -- zpráva po příjezdu
+	DelaySec: number, -- od konce hovoru do příjezdu na silnici (zkrácený čas)
+	Vehicle: string, -- vzhled vozu ve VanBuilder.Styles, "Truck" = vůz jednotky PO
+}
+export type Situation = { Id: string, Text: string }
+export type Profile = {
+	Id: string,
+	Variant: string?,
+	Model: string, -- model scénáře ve Workspace.ActiveScenario
+	Situation: string, -- správný výsledek průzkumu
+	Survey: string?, -- atribut modelu, bez kterého průzkum není hotový
+	HandedToUnit: boolean?, -- místo přebírá předurčená jednotka, lokalizace a likvidace požáru se nehlásí
+}
+export type Step = { Key: string, Text: string }
+
+local RadioCatalog = {}
+
+RadioCatalog.REQUEST = { Code = "09", Text = "Žádost o spojení s KOPIS", Button = "" } :: Status
+
+RadioCatalog.Statuses = {
+	{ Code = "02", Text = "Příjezd na místo zásahu", Button = "Příjezd na místo" },
+	{ Code = "03", Text = "Lokalizace", Button = "Lokalizace" },
+	{ Code = "04", Text = "Likvidace", Button = "Likvidace" },
+	{ Code = "57", Text = "Místo události předáno majiteli", Button = "Předáno majiteli" },
+	{ Code = "58", Text = "Místo události předáno uživateli", Button = "Předáno uživateli" },
+	{ Code = "59", Text = "Místo události předáno PČR", Button = "Předáno Policii ČR" },
+	{ Code = "05", Text = "Odjezd z místa zásahu", Button = "Odjezd z místa" },
+} :: { Status }
+
+-- Další složku stačí přidat sem, vzhled vozu do VanBuilder.Styles
+RadioCatalog.Services = {
+	{
+		Id = "Ambulance",
+		Title = "Záchranná služba",
+		Request = "Na místo potřebuji zdravotnickou záchrannou službu.",
+		Code = "22",
+		Here = "Sanitka je na místě. Nosítka jsou připravená za vozem.",
+		DelaySec = 25,
+		Vehicle = "Ambulance",
+	},
+	{
+		Id = "Police",
+		Title = "Policie ČR",
+		Request = "Na místo potřebuji hlídku Policie ČR.",
+		Code = "21",
+		Here = "Hlídka Policie ČR je na místě. Po zásahu jí můžete místo předat.",
+		DelaySec = 25,
+		Vehicle = "Police",
+	},
+	{
+		Id = "Hazmat",
+		Title = "Hasiči: nebezpečné látky",
+		Request = "Na místo potřebuji jednotku předurčenou na nebezpečné látky.",
+		Code = "20",
+		Here = "Předurčená jednotka na nebezpečné látky je na místě.",
+		DelaySec = 45,
+		Vehicle = "Truck",
+	},
+	{
+		Id = "Electric",
+		Title = "Technik elektřiny",
+		Request = "Na místo potřebuji technika distributora elektrické energie.",
+		Code = "25",
+		Here = "Technik distributora elektřiny je na místě.",
+		DelaySec = 30,
+		Vehicle = "Electric",
+	},
+	{
+		Id = "Gas",
+		Title = "Technik plynu",
+		Request = "Na místo potřebuji technika distributora plynu.",
+		Code = "24",
+		Here = "Technik distributora plynu je na místě.",
+		DelaySec = 30,
+		Vehicle = "Gas",
+	},
+} :: { Service }
+
+RadioCatalog.Situations = {
+	{ Id = "House", Text = "Požár rodinného domu" },
+	{ Id = "Garage", Text = "Požár garáže" },
+	{ Id = "CarPetrol", Text = "Požár auta: benzin nebo nafta" },
+	{ Id = "CarGas", Text = "Požár auta: LPG nebo CNG" },
+	{ Id = "CarElectric", Text = "Požár auta: elektromobil" },
+	{ Id = "Spill", Text = "Únik neznámé látky z nákladu" },
+	{ Id = "Trafo", Text = "Požár trafostanice, spadlé vedení" },
+	{ Id = "Crash", Text = "Dopravní nehoda bez požáru a úniku" },
+} :: { Situation }
+
+RadioCatalog.Profiles = {
+	{ Id = "House", Model = "ScenarioHouse", Situation = "House", Survey = "SurveyDone" },
+	{ Id = "Garage", Model = "ScenarioGarage", Situation = "Garage", Survey = "SurveyDone" },
+	{ Id = "Car", Variant = "ICE", Model = "ScenarioCar", Situation = "CarPetrol", Survey = "SurveyDone" },
+	{ Id = "Car", Variant = "LPG", Model = "ScenarioCar", Situation = "CarGas", Survey = "SurveyDone" },
+	{ Id = "Car", Variant = "EV", Model = "ScenarioCar", Situation = "CarElectric", Survey = "SurveyDone" },
+	{ Id = "Incident", Model = "ScenarioIncident", Situation = "Spill", HandedToUnit = true },
+	{ Id = "Trafo", Model = "ScenarioTrafo", Situation = "Trafo", Survey = "SurveyDone" },
+} :: { Profile }
+
+local FIRE_STEPS: { Step } = {
+	{ Key = "02", Text = "Příjezd na místo" },
+	{ Key = "Survey", Text = "Výsledek průzkumu" },
+	{ Key = "03", Text = "Lokalizace" },
+	{ Key = "04", Text = "Likvidace" },
+	{ Key = "Handover", Text = "Předání místa" },
+	{ Key = "05", Text = "Odjezd z místa" },
+}
+local UNIT_STEPS: { Step } = {
+	{ Key = "02", Text = "Příjezd na místo" },
+	{ Key = "Survey", Text = "Výsledek průzkumu" },
+	{ Key = "Handover", Text = "Předání předurčené jednotce" },
+	{ Key = "05", Text = "Odjezd z místa" },
+}
+
+function RadioCatalog.FindStatus(code: any): Status?
+	for _, status in ipairs(RadioCatalog.Statuses) do
+		if status.Code == code then
+			return status
+		end
+	end
+	return nil
+end
+
+function RadioCatalog.FindService(id: any): Service?
+	for _, service in ipairs(RadioCatalog.Services) do
+		if service.Id == id then
+			return service
+		end
+	end
+	return nil
+end
+
+function RadioCatalog.FindSituation(id: any): Situation?
+	for _, situation in ipairs(RadioCatalog.Situations) do
+		if situation.Id == id then
+			return situation
+		end
+	end
+	return nil
+end
+
+-- Běžící scénář a jeho model
+function RadioCatalog.Current(): (Profile?, Model?)
+	local simState = ReplicatedStorage:FindFirstChild("SimulationState")
+	local active = Workspace:FindFirstChild("ActiveScenario")
+	if not simState or not active then
+		return nil, nil
+	end
+	local id, variant = simState:GetAttribute("ScenarioId"), simState:GetAttribute("Variant")
+	for _, profile in ipairs(RadioCatalog.Profiles) do
+		local model = active:FindFirstChild(profile.Model)
+		if profile.Id == id and (profile.Variant == nil or profile.Variant == variant) and model and model:IsA("Model") then
+			return profile, model
+		end
+	end
+	return nil, nil
+end
+
+-- Hlášení v pořadí, v jakém po sobě následují
+function RadioCatalog.Steps(profile: Profile?): { Step }
+	return if profile and profile.HandedToUnit then UNIT_STEPS else FIRE_STEPS
+end
+
+local function flag(name: string): boolean
+	local folder = ReplicatedStorage:FindFirstChild("Radio")
+	return folder ~= nil and folder:GetAttribute(name) == true
+end
+
+function RadioCatalog.Reported(key: string): boolean
+	return flag("Reported_" .. key)
+end
+
+function RadioCatalog.Called(serviceId: string): boolean
+	return flag("Called_" .. serviceId)
+end
+
+function RadioCatalog.IsHere(serviceId: string): boolean
+	return flag("Here_" .. serviceId)
+end
+
+-- Další hlášení, které má velitel podat
+function RadioCatalog.NextStep(profile: Profile?): Step?
+	for _, step in ipairs(RadioCatalog.Steps(profile)) do
+		if not RadioCatalog.Reported(step.Key) then
+			return step
+		end
+	end
+	return nil
+end
+
+-- Vysílačku má velitel zásahu. Když funkce není obsazená nebo velitel padl, může ji použít kdokoli z družstva.
+function RadioCatalog.CanUse(player: Player): boolean
+	if player:GetAttribute("Down") == true then
+		return false
+	end
+	local roles = ReplicatedStorage:FindFirstChild("RoleAssignments")
+	local name = roles and roles:GetAttribute("VZ")
+	if typeof(name) ~= "string" or name == "" or name == player.Name then
+		return true
+	end
+	local commander = Players:FindFirstChild(name)
+	return commander == nil or commander:GetAttribute("Down") == true
+end
+
+return RadioCatalog
+]]></string>
+        </Properties>
+      </Item>
+      <Item class="ModuleScript" referent="13">
+        <Properties>
           <string name="Name">RoleCatalog</string>
           <string name="Source"><![CDATA[--!strict
 -- Katalog rolí družstva 1+5 pro dynamické přiřazování a přebírání povinností
@@ -1064,7 +1334,7 @@ RoleCatalog.Roles = {
 	VZ = {
 		Id = "VZ",
 		Title = "Velitel zásahu (VZ)",
-		ShortDesc = "Průzkum, řízení taktiky, kontrola termokamerou (TIC) a bezpečnosti.",
+		ShortDesc = "Průzkum, řízení taktiky, vysílačka na KOPIS, termokamera (TIC) a bezpečnost.",
 		Color = Color3.fromRGB(220, 60, 60),
 	},
 	S = {
@@ -1112,7 +1382,7 @@ return RoleCatalog
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="13">
+      <Item class="ModuleScript" referent="14">
         <Properties>
           <string name="Name">ScenarioCatalog</string>
           <string name="Source"><![CDATA[--!strict
@@ -1195,7 +1465,7 @@ return ScenarioCatalog
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="14">
+      <Item class="ModuleScript" referent="15">
         <Properties>
           <string name="Name">StretcherMotion</string>
           <string name="Source"><![CDATA[--!strict
@@ -1262,7 +1532,7 @@ return StretcherMotion
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="15">
+      <Item class="ModuleScript" referent="16">
         <Properties>
           <string name="Name">Types</string>
           <string name="Source"><![CDATA[--!strict
@@ -1323,7 +1593,7 @@ return {}
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="16">
+      <Item class="ModuleScript" referent="17">
         <Properties>
           <string name="Name">WaterJet</string>
           <string name="Source"><![CDATA[--!strict
@@ -1452,7 +1722,7 @@ return WaterJet
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="17">
+      <Item class="ModuleScript" referent="18">
         <Properties>
           <string name="Name">WaterNetworkGraph</string>
           <string name="Source"><![CDATA[--!strict
@@ -1781,7 +2051,7 @@ return WaterNetworkGraph
 ]]></string>
         </Properties>
       </Item>
-      <Item class="ModuleScript" referent="18">
+      <Item class="ModuleScript" referent="19">
         <Properties>
           <string name="Name">Zones</string>
           <string name="Source"><![CDATA[--!strict
@@ -1817,11 +2087,11 @@ return Zones
       </Item>
     </Item>
   </Item>
-  <Item class="ServerScriptService" referent="19">
+  <Item class="ServerScriptService" referent="20">
     <Properties>
       <string name="Name">ServerScriptService</string>
     </Properties>
-    <Item class="Script" referent="20">
+    <Item class="Script" referent="21">
       <Properties>
         <string name="Name">Server</string>
         <token name="RunContext">0</token>
@@ -1856,6 +2126,7 @@ local VentilationService = require(Simulation:WaitForChild("VentilationService")
 local PerimeterService = require(Simulation:WaitForChild("PerimeterService"))
 local TrafficService = require(Simulation:WaitForChild("TrafficService"))
 local LadderService = require(Simulation:WaitForChild("LadderService"))
+local RadioService = require(Simulation:WaitForChild("RadioService"))
 local HouseService = require(Simulation:WaitForChild("HouseService"))
 local IncidentService = require(Simulation:WaitForChild("IncidentService"))
 local ChecklistService = require(Simulation:WaitForChild("ChecklistService"))
@@ -1885,6 +2156,7 @@ VentilationService.Init()
 PerimeterService.Init()
 TrafficService.Init()
 LadderService.Init()
+RadioService.Init()
 HouseService.Init()
 IncidentService.Init()
 ChecklistService.Init()
@@ -1896,11 +2168,11 @@ LobbyService.Init()
 print("[Server] FireTrainer v2 úspěšně inicializován (100% Rojo-first).")
 ]]></string>
       </Properties>
-      <Item class="Folder" referent="21">
+      <Item class="Folder" referent="22">
         <Properties>
           <string name="Name">Core</string>
         </Properties>
-        <Item class="ModuleScript" referent="22">
+        <Item class="ModuleScript" referent="23">
           <Properties>
             <string name="Name">CarBuilder</string>
             <string name="Source"><![CDATA[--!strict
@@ -2110,7 +2382,7 @@ return CarBuilder
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="23">
+        <Item class="ModuleScript" referent="24">
           <Properties>
             <string name="Name">CasBuilder</string>
             <string name="Source"><![CDATA[--!strict
@@ -2615,7 +2887,7 @@ return CasBuilder
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="24">
+        <Item class="ModuleScript" referent="25">
           <Properties>
             <string name="Name">DeconBuilder</string>
             <string name="Source"><![CDATA[--!strict
@@ -2729,7 +3001,7 @@ return DeconBuilder
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="25">
+        <Item class="ModuleScript" referent="26">
           <Properties>
             <string name="Name">DistributorBuilder</string>
             <string name="Source"><![CDATA[--!strict
@@ -2868,7 +3140,7 @@ return DistributorBuilder
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="26">
+        <Item class="ModuleScript" referent="27">
           <Properties>
             <string name="Name">EquipmentService</string>
             <string name="Source"><![CDATA[--!strict
@@ -3531,7 +3803,7 @@ return EquipmentService
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="27">
+        <Item class="ModuleScript" referent="28">
           <Properties>
             <string name="Name">FirefighterOutfit</string>
             <string name="Source"><![CDATA[--!strict
@@ -3988,7 +4260,7 @@ return FirefighterOutfit
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="28">
+        <Item class="ModuleScript" referent="29">
           <Properties>
             <string name="Name">HandToolBuilder</string>
             <string name="Source"><![CDATA[--!strict
@@ -4281,7 +4553,7 @@ return HandToolBuilder
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="29">
+        <Item class="ModuleScript" referent="30">
           <Properties>
             <string name="Name">HouseBuilder</string>
             <string name="Source"><![CDATA[--!strict
@@ -4662,7 +4934,7 @@ return HouseBuilder
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="30">
+        <Item class="ModuleScript" referent="31">
           <Properties>
             <string name="Name">IncidentBuilder</string>
             <string name="Source"><![CDATA[--!strict
@@ -4873,7 +5145,7 @@ return IncidentBuilder
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="31">
+        <Item class="ModuleScript" referent="32">
           <Properties>
             <string name="Name">InstructorService</string>
             <string name="Source"><![CDATA[--!strict
@@ -4972,7 +5244,7 @@ return InstructorService
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="32">
+        <Item class="ModuleScript" referent="33">
           <Properties>
             <string name="Name">ModelKit</string>
             <string name="Source"><![CDATA[--!strict
@@ -5245,7 +5517,7 @@ return ModelKit
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="33">
+        <Item class="ModuleScript" referent="34">
           <Properties>
             <string name="Name">ProceduralBuilder</string>
             <string name="Source"><![CDATA[--!strict
@@ -5264,7 +5536,6 @@ local CarBuilder = require(script.Parent:WaitForChild("CarBuilder"))
 local CasBuilder = require(script.Parent:WaitForChild("CasBuilder"))
 local HouseBuilder = require(script.Parent:WaitForChild("HouseBuilder"))
 local IncidentBuilder = require(script.Parent:WaitForChild("IncidentBuilder"))
-local VanBuilder = require(script.Parent:WaitForChild("VanBuilder"))
 local VictimBuilder = require(script.Parent:WaitForChild("VictimBuilder"))
 
 local ProceduralBuilder = {}
@@ -5871,22 +6142,22 @@ function ProceduralBuilder.BuildGarageScenario(container: Instance)
 	addVictim(origin * CFrame.new(-5.2, 0.9, -5.5), garage)
 
 	garage.Parent = container
-	-- Mimo osu vrat i odvod kouře zadním oknem, zádí k zásahu
-	VanBuilder.Ambulance(container, CFrame.new(21, 0, 26) * CFrame.Angles(0, math.pi, 0))
+	-- Kam zaparkuje přivolaná sanitka: mimo osu vrat i odvod kouře zadním oknem, zádí k zásahu
+	container:SetAttribute("Spot_Ambulance", CFrame.new(21, 0, 26) * CFrame.Angles(0, math.pi, 0))
 end
 
 -- Scénář C: Požár rodinného domu vpravo od silnice, průčelím k ní
 function ProceduralBuilder.BuildHouseScenario(container: Instance): Model
 	ProceduralBuilder.BuildEnvironment(container)
-	-- Na návětrné straně, zádí k zásahu; nosítka jsou asi 20 m od domu, mimo práci družstva
-	VanBuilder.Ambulance(container, CFrame.new(21, 0, -110))
+	-- Přivolaná sanitka zaparkuje na návětrné straně, zádí k zásahu; nosítka jsou asi 20 m od domu, mimo práci družstva
+	container:SetAttribute("Spot_Ambulance", CFrame.new(21, 0, -110))
 	return HouseBuilder.Build(container, CFrame.new(40, 0, -28) * CFrame.Angles(0, math.rad(-90), 0), addFireNode, addVictim)
 end
 
 -- Scénář D: nehoda nákladního auta na vzdáleném konci silnice
 function ProceduralBuilder.BuildIncidentScenario(container: Instance): Model
 	ProceduralBuilder.BuildEnvironment(container)
-	VanBuilder.Ambulance(container, CFrame.new(-23, 0, -6) * CFrame.Angles(0, math.pi, 0))
+	container:SetAttribute("Spot_Ambulance", CFrame.new(-23, 0, -6) * CFrame.Angles(0, math.pi, 0))
 	return IncidentBuilder.Build(container, CFrame.new(5.5, 0, Config.Incident.SITE_Z) * CFrame.Angles(0, math.rad(14), 0), addVictim)
 end
 
@@ -5894,7 +6165,7 @@ return ProceduralBuilder
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="34">
+        <Item class="ModuleScript" referent="35">
           <Properties>
             <string name="Name">RoleService</string>
             <string name="Source"><![CDATA[--!strict
@@ -6092,7 +6363,701 @@ return RoleService
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="35">
+        <Item class="ModuleScript" referent="36">
+          <Properties>
+            <string name="Name">RoutePlanner</string>
+            <string name="Source"><![CDATA[--!strict
+-- Trasa vozu po silnici: vyhne se kuželům, pásce, CAS a zaparkovaným vozům a najde průjezd i po krajnici.
+-- Čistý výpočet bez zásahu do světa, překážky a zkoušku krajnice dodá ServiceVehicle.
+
+local RoutePlanner = {}
+
+export type Goal = CFrame
+export type Options = {
+	Side: number, -- 1 = vůz přijíždí od +Z, -1 = od -Z
+	StartZ: number,
+	Lane: number, -- pruh, kterého se vůz drží, když nemusí uhýbat
+	FixedStart: boolean?, -- vůz už jede, začátek trasy se nesmí posunout do strany
+	HalfLength: number, -- polovina délky vozu
+	Goals: { Goal }, -- místa k zastavení v pořadí, jak jsou výhodná
+	Obstacles: { Vector3 }, -- body, přes které vůz nesmí
+	VergeFree: (CFrame) -> boolean, -- je na krajnici volno
+}
+export type Route = {
+	Poses: { CFrame },
+	Turn: number, -- index, od kterého vůz zajíždí na místo a trasa už se nedá přeplánovat
+	Goal: Goal?, -- nil = k žádnému místu nešlo dojet, trasa končí před překážkou
+}
+
+local HALF_WIDTH = 4.7 -- studs, polovina šířky vozu, patky kužele a rezerva
+local ROAD = 10 -- studs od středu, kde vůz ještě jede celý po vozovce
+local VERGE = 18
+local DZ = 2 -- studs, krok trasy podél silnice; do strany se za krok posune nejvýš o 1 stud
+local SMOOTH = 4 -- kroků na každou stranu, vyhlazení trasy
+local RESERVES = { 8, 4, 1 } -- studs před a za překážkou, zkouší se od největší
+local S_CURVE = 24.0
+
+-- Projede vůz touto polohou, aniž by něco přejel?
+function RoutePlanner.IsClear(pose: CFrame, halfLength: number, obstacles: { Vector3 }): boolean
+	for _, point in ipairs(obstacles) do
+		local p = pose:PointToObjectSpace(Vector3.new(point.X, pose.Position.Y, point.Z))
+		if math.abs(p.X) < HALF_WIDTH and math.abs(p.Z) < halfLength + 0.7 then
+			return false
+		end
+	end
+	return true
+end
+
+local function allClear(poses: { CFrame }, options: Options): boolean
+	for _, pose in ipairs(poses) do
+		if not RoutePlanner.IsClear(pose, options.HalfLength, options.Obstacles) then
+			return false
+		end
+	end
+	return true
+end
+
+local function yawOf(side: number): number
+	return if side > 0 then 0 else math.pi
+end
+
+-- Úhel, o který se vůz musí na místě otočit proti směru příjezdu (-pi až pi)
+local function turnOf(goal: Goal, side: number): number
+	local look = goal.LookVector
+	return (math.atan2(-look.X, -look.Z) - yawOf(side) + math.pi) % (2 * math.pi) - math.pi
+end
+
+-- Kde (z) vůz z pruhu x opustí přímou jízdu
+local function turnZ(goal: Goal, side: number): number
+	return if math.abs(turnOf(goal, side)) > math.pi * 0.98 then goal.Position.Z else goal.Position.Z + side * S_CURVE
+end
+
+-- Zajetí z pruhu x na místo: ve směru jízdy esíčkem, do protisměru půlkruhem, jinak obloukem
+local function finish(goal: Goal, x: number, side: number): { CFrame }?
+	local spot = goal.Position
+	local across = spot.X - x
+	local delta = turnOf(goal, side)
+	local yaw = yawOf(side)
+	local poses = {}
+	if math.abs(delta) > math.pi * 0.98 then
+		if math.abs(across) < 16 then
+			return nil -- tak malý kruh vůz neopíše
+		end
+		local toward = -side * math.sign(across)
+		for i = 1, 24 do
+			local angle = i / 24 * math.pi
+			local at = Vector3.new(x + across / 2 * (1 - math.cos(angle)), 0, spot.Z - side * math.abs(across) / 2 * math.sin(angle))
+			table.insert(poses, CFrame.new(at) * CFrame.Angles(0, yaw + toward * angle, 0))
+		end
+	elseif math.abs(delta) < 0.05 then
+		if math.abs(across) > 14 then
+			return nil -- příliš prudké vybočení
+		end
+		for i = 1, 16 do
+			local t = i / 16
+			local slope = across * 6 * t * (1 - t) / S_CURVE
+			local at = Vector3.new(x + across * t * t * (3 - 2 * t), 0, spot.Z + side * S_CURVE * (1 - t))
+			table.insert(poses, CFrame.new(at) * CFrame.Angles(0, yaw - side * math.atan(slope), 0))
+		end
+	else
+		local a, b, c = Vector3.new(x, 0, turnZ(goal, side)), Vector3.new(x, 0, spot.Z), Vector3.new(spot.X, 0, spot.Z)
+		for i = 1, 16 do
+			local t = i / 16
+			table.insert(poses, CFrame.new(a:Lerp(b, t):Lerp(b:Lerp(c, t), t)) * CFrame.Angles(0, yaw + delta * t, 0))
+		end
+	end
+	-- Přesně na místo, bez zaokrouhlení
+	poses[#poses] = CFrame.new(spot.X, 0, spot.Z) * goal.Rotation
+	return poses
+end
+
+type Cell = { Cost: number, From: number } -- From = předchozí směr posunu
+type Grid = {
+	Count: number, -- počet kroků podél silnice
+	First: number,
+	Last: number,
+	Cells: { { [number]: Cell } }, -- [krok][klíč polohy a směru]
+}
+
+local function key(column: number, dir: number): number
+	return column * 3 + dir
+end
+
+-- Nejlevnější průjezd každým krokem silnice (dynamické programování přes polohu v šířce a směr posunu)
+local function search(options: Options, count: number, reserve: number, verge: boolean): Grid
+	local limit = if verge then VERGE else ROAD
+	-- Sloupec 0 je pruh vozu, při přeplánování musí být v rozsahu vždy
+	local first: number = math.min(0, math.ceil(-limit - options.Lane))
+	local last: number = math.max(0, math.floor(limit - options.Lane))
+	local reach = options.HalfLength + 0.7 + reserve
+	local blocked: { [number]: boolean } = {}
+	local width = last - first + 1
+	for _, point in ipairs(options.Obstacles) do
+		local along = (options.StartZ - point.Z) * options.Side
+		for i = math.max(1, math.ceil((along - reach) / DZ) + 1), math.min(count, math.floor((along + reach) / DZ) + 1) do
+			for column = math.max(first, math.ceil(point.X - HALF_WIDTH - options.Lane)), math.min(last, math.floor(point.X + HALF_WIDTH - options.Lane)) do
+				blocked[i * width + column - first] = true
+			end
+		end
+	end
+	local function isBlocked(i: number, column: number): boolean
+		local id = i * width + column - first
+		if blocked[id] == nil then
+			local x = options.Lane + column
+			local z = options.StartZ - options.Side * (i - 1) * DZ
+			blocked[id] = math.abs(x) > ROAD and not options.VergeFree(CFrame.new(x, 0, z))
+		end
+		return blocked[id]
+	end
+
+	local cells: { { [number]: Cell } } = { {} }
+	for column = first, last do
+		if (column == 0 or not options.FixedStart) and not isBlocked(1, column) then
+			cells[1][key(column, 0)] = { Cost = math.abs(column) * 3, From = 0 }
+		end
+	end
+	for i = 2, count do
+		local row: { [number]: Cell } = {}
+		local before = cells[i - 1]
+		for column = first, last do
+			for dir = -1, 1 do
+				local from = column - dir
+				local best, bestFrom = math.huge, 0
+				for old = -1, 1 do
+					local cell = before[key(from, old)]
+					if cell and cell.Cost + math.abs(dir - old) * 4 < best then
+						best, bestFrom = cell.Cost + math.abs(dir - old) * 4, old
+					end
+				end
+				if best < math.huge and not isBlocked(i, column) then
+					local x = math.abs(options.Lane + column)
+					local cost = best + math.abs(column) * 0.05 + math.abs(dir) * 0.5 + (if x > ROAD then 1 else 0)
+					row[key(column, dir)] = { Cost = cost, From = bestFrom }
+				end
+			end
+		end
+		cells[i] = row
+	end
+	return { Count = count, First = first, Last = last, Cells = cells }
+end
+
+-- Vyhlazené polohy vozu od začátku do kroku, ve kterém má být v daném pruhu a jet rovně
+local function trace(grid: Grid, options: Options, i: number, column: number): { CFrame }
+	local xs = table.create(i, 0)
+	local dir = 0
+	for step = i, 1, -1 do
+		xs[step] = options.Lane + column
+		local cell = grid.Cells[step][key(column, dir)]
+		column -= dir
+		dir = cell.From
+	end
+	for _ = 1, 2 do
+		local smooth = table.create(i, 0)
+		for step = 1, i do
+			local window = math.min(SMOOTH, step - 1, i - step)
+			local sum = 0
+			for other = step - window, step + window do
+				sum += xs[other]
+			end
+			smooth[step] = sum / (2 * window + 1)
+		end
+		xs = smooth
+	end
+	local poses = {}
+	for step = 1, i do
+		local slope = if step == 1 or step == i then 0 else (xs[step + 1] - xs[step - 1]) / (2 * DZ)
+		local z = options.StartZ - options.Side * (step - 1) * DZ
+		table.insert(poses, CFrame.new(xs[step], 0, z) * CFrame.Angles(0, yawOf(options.Side) - options.Side * math.atan(slope), 0))
+	end
+	return poses
+end
+
+-- Trasa k prvnímu dosažitelnému místu. Když se k žádnému nedá dojet, trasa končí co nejblíž před překážkou;
+-- nil = vůz se nemůže ani rozjet.
+function RoutePlanner.Plan(options: Options): Route?
+	local side = options.Side
+	local count = 1
+	for _, goal in ipairs(options.Goals) do
+		count = math.max(count, math.floor((options.StartZ - turnZ(goal, side)) * side / DZ) + 1)
+	end
+	local grids: { Grid } = {}
+	local function grid(index: number): Grid
+		if not grids[index] then
+			local reserve = RESERVES[(index - 1) % #RESERVES + 1]
+			grids[index] = search(options, count, reserve, index > #RESERVES)
+		end
+		return grids[index]
+	end
+
+	for _, goal in ipairs(options.Goals) do
+		local z = turnZ(goal, side)
+		local i = math.floor((options.StartZ - z) * side / DZ) + 1
+		if i >= 1 then
+			local ends: { [number]: { CFrame } | false } = {}
+			for index = 1, 2 * #RESERVES do
+				local found = grid(index)
+				local best, bestCost = 0, math.huge
+				for column = found.First, found.Last do
+					local cell = found.Cells[i][key(column, 0)]
+					if cell and cell.Cost < bestCost then
+						if ends[column] == nil then
+							local poses = finish(goal, options.Lane + column, side)
+							ends[column] = if poses and allClear(poses, options) then poses else false
+						end
+						if ends[column] then
+							best, bestCost = column, cell.Cost
+						end
+					end
+				end
+				if bestCost < math.huge then
+					local poses = trace(found, options, i, best)
+					if allClear(poses, options) then
+						local turn = #poses
+						for _, pose in ipairs(ends[best] :: { CFrame }) do
+							table.insert(poses, pose)
+						end
+						return { Poses = poses, Turn = turn, Goal = goal }
+					end
+				end
+			end
+		end
+	end
+
+	local furthest: Route? = nil
+	for index = 1, 2 * #RESERVES do
+		local found = grid(index)
+		for i = found.Count, 1, -1 do
+			if furthest and i <= #furthest.Poses then
+				break
+			end
+			local best, bestCost = 0, math.huge
+			for column = found.First, found.Last do
+				local cell = found.Cells[i][key(column, 0)]
+				if cell and cell.Cost < bestCost then
+					best, bestCost = column, cell.Cost
+				end
+			end
+			if bestCost < math.huge then
+				local poses = trace(found, options, i, best)
+				if allClear(poses, options) then
+					furthest = { Poses = poses, Turn = #poses, Goal = nil }
+					break
+				end
+			end
+		end
+	end
+	return furthest
+end
+
+return RoutePlanner
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="37">
+          <Properties>
+            <string name="Name">ServiceVehicle</string>
+            <string name="Source"><![CDATA[--!strict
+-- Vozy přivolaných složek: najde volné místo k zaparkování a přijede k němu po silnici.
+-- Kužely a pásku objede (i po krajnici). Když uzavírají celou silnici, zastaví před nimi a tam také zaparkuje.
+-- Díly jsou přivařené k ukotvené karoserii, za jízdy se tak posouvá jediný díl.
+
+local Workspace = game:GetService("Workspace")
+local RunService = game:GetService("RunService")
+local CollectionService = game:GetService("CollectionService")
+
+local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local Arrival = require(Shared:WaitForChild("Arrival"))
+local Config = require(Shared:WaitForChild("Config"))
+
+local RoutePlanner = require(script.Parent:WaitForChild("RoutePlanner"))
+local UnitTruckBuilder = require(script.Parent:WaitForChild("UnitTruckBuilder"))
+local VanBuilder = require(script.Parent:WaitForChild("VanBuilder"))
+
+local ServiceVehicle = {}
+
+local SPEED = 30.0 -- studs/s
+local RUN = 200.0 -- studs, z jaké dálky vůz přijíždí
+local BRAKE = 12.0 -- studs/s^2, plynulé zastavení na konci trasy
+local VAN_HALF = 8.3 -- studs, polovina délky dodávky
+local BLEND = 5.0 -- studs, na kterých se vůz po přeplánování natočí do nové trasy
+local BEHIND_CAS = 120.0 -- studs, jak daleko za CAS vůz nejblíž vyjede
+local BEHIND_CONES = 80.0 -- studs, jak daleko za kužely a páskou vůz nejblíž vyjede
+local VERGE = 21.0 -- studs od středu silnice, kde se parkuje
+local STEP = 9.0
+
+local reserved: { [string]: CFrame } = {} -- místa vozů, které jsou na místě nebo k němu jedou
+
+-- Nový scénář: parkovací místa jsou zase volná
+function ServiceVehicle.Reset()
+	table.clear(reserved)
+end
+
+local function roadEnd(side: number): number
+	return if side > 0 then Config.Road.FAR_END else Config.Road.NEAR_END
+end
+
+local function casPosition(): Vector3?
+	local cas = Workspace:FindFirstChild("CAS")
+	return if cas and cas:IsA("Model") then cas:GetPivot().Position else nil
+end
+
+-- Body na obrysu obdélníku, aby se s nimi počítalo jako s kužely
+local function outline(points: { Vector3 }, at: CFrame, halfWidth: number, halfLength: number)
+	for x = -halfWidth, halfWidth, halfWidth do
+		for z = -halfLength, halfLength, halfLength / 6 do
+			table.insert(points, at * Vector3.new(x, 0, z))
+		end
+	end
+end
+
+-- Kužely a páska s jejími sloupky
+local function perimeter(): { Vector3 }
+	local points = {}
+	for _, marker in ipairs(CollectionService:GetTagged("SafetyPerimeter")) do
+		if marker:IsA("Model") and marker:IsDescendantOf(Workspace) then
+			table.insert(points, marker:GetPivot().Position)
+		end
+	end
+	local active = Workspace:FindFirstChild("ActiveScenario")
+	for _, tape in ipairs(if active then active:GetChildren() else {}) do
+		local from, to = tape:GetAttribute("From"), tape:GetAttribute("To")
+		if tape.Name == "DeployedTape" and typeof(from) == "Vector3" and typeof(to) == "Vector3" then
+			local count = math.max(1, math.ceil((to - from).Magnitude))
+			for i = 0, count do
+				table.insert(points, from:Lerp(to, i / count))
+			end
+		end
+	end
+	return points
+end
+
+-- Přes co vůz nesmí: uzávěra, CAS a vozy ostatních složek
+local function obstacles(name: string): { Vector3 }
+	local points = perimeter()
+	local cas = Workspace:FindFirstChild("CAS")
+	if cas and cas:IsA("Model") then
+		outline(points, cas:GetPivot(), 3.5, 12)
+	end
+	for other, place in pairs(reserved) do
+		if other ~= name then
+			outline(points, place, 2.9, 8)
+		end
+	end
+	return points
+end
+
+local function isFree(place: CFrame, name: string, blocks: { Vector3 }): boolean
+	if not RoutePlanner.IsClear(place, VAN_HALF, blocks) then
+		return false
+	end
+	for key, other in pairs(reserved) do
+		if key == name then
+			continue
+		end
+		local gap = other.Position - place.Position
+		if math.abs(gap.X) < 9 and math.abs(gap.Z) < 27 then
+			return false
+		end
+	end
+	local params = OverlapParams.new()
+	params.RespectCanCollide = true
+	params.MaxParts = 1
+	-- Vůz i s nosítky za zádí; silnice, obrubník a terén jsou pod kontrolovaným prostorem
+	return #Workspace:GetPartBoundsInBox(place * CFrame.new(0, 4.6, 3), Vector3.new(8, 7, 26), params) == 0
+end
+
+-- Místa k zaparkování od nejlepšího: to, které určil scénář, a jeho okolí, jinak krajnice u CAS, zádí k zásahu
+local function findSpots(name: string, wanted: CFrame?): { CFrame }
+	local blocks = obstacles(name)
+	local places = {}
+	local function try(place: CFrame)
+		if isFree(place, name, blocks) then
+			table.insert(places, place)
+		end
+	end
+	if wanted then
+		try(wanted)
+		for i = 1, 8 do
+			try(wanted + Vector3.new(0, 0, i * STEP))
+			try(wanted - Vector3.new(0, 0, i * STEP))
+		end
+		return places
+	end
+	local target = Arrival.Target()
+	local cas = casPosition() or target + Vector3.new(0, 0, 60)
+	local away = if cas.Z >= target.Z then 1 else -1
+	local turn = CFrame.Angles(0, if away > 0 then math.pi else 0, 0)
+	local near = if cas.X >= 0 then 1 else -1
+	for i = 4, 18 do
+		local z = cas.Z + away * i * STEP
+		if math.abs(z) > roadEnd(away) then
+			break
+		end
+		try(CFrame.new(near * VERGE, 0, z) * turn)
+		try(CFrame.new(-near * VERGE, 0, z) * turn)
+	end
+	return places
+end
+
+-- Když není volné žádné místo, zůstane to, které určil scénář, nebo krajnice u CAS
+local function anySpot(wanted: CFrame?): CFrame
+	local cas = casPosition() or Arrival.Target() + Vector3.new(0, 0, 60)
+	return wanted or CFrame.new(if cas.X >= 0 then VERGE else -VERGE, 0, cas.Z)
+end
+
+-- Z kterého konce silnice přijet, aby vůz neprojížděl místem zásahu ani kolem CAS
+local function pickSide(place: CFrame): number
+	local best, bestScore = 1, math.huge
+	for _, side in ipairs({ 1, -1 }) do
+		local function between(z: number): boolean
+			return (z - place.Position.Z) * side > 0
+		end
+		local score = if between(Arrival.Target().Z) then 2 else 0
+		local cas = casPosition()
+		if cas and between(cas.Z) then
+			score += 1
+		end
+		if score < bestScore then
+			best, bestScore = side, score
+		end
+	end
+	return best
+end
+
+local function weldTo(body: BasePart, model: Model)
+	for _, d in ipairs(model:GetDescendants()) do
+		if d:IsA("BasePart") and d ~= body then
+			local weld = Instance.new("Weld")
+			weld.Part0 = body
+			weld.Part1 = d
+			weld.C0 = body.CFrame:ToObjectSpace(d.CFrame)
+			weld.Parent = d
+			d.Massless = true
+			d.Anchored = false
+		end
+	end
+end
+
+local function build(parent: Instance, name: string, kind: string, base: CFrame): (Model, BasePart)
+	if kind == "Truck" then
+		return UnitTruckBuilder.Build(parent, base)
+	end
+	local body = VanBuilder.Van(parent, name, base, VanBuilder.Styles[kind])
+	local model = body.Parent :: Model
+	weldTo(body, model)
+	return model, body
+end
+
+-- Zaparkovaná sanitka má otevřenou záď a vystavená nosítka, ostatní vozy zůstanou, jak přijely
+local function park(parent: Instance, name: string, kind: string, place: CFrame)
+	reserved[name] = place
+	if kind == "Ambulance" then
+		VanBuilder.Ambulance(parent, place)
+	else
+		build(parent, name, kind, place)
+	end
+end
+
+-- Postaví vůz rovnou na místo, bez jízdy (automatické testy)
+function ServiceVehicle.Place(parent: Instance, name: string, kind: string, wanted: CFrame?)
+	park(parent, name, kind, findSpots(name, wanted)[1] or anySpot(wanted))
+end
+
+export type Trip = {
+	Side: number, -- 1 = přijíždí od +Z, -1 = od -Z
+	StartZ: number,
+	Lane: number,
+	HalfLength: number,
+	Speed: number,
+	Goals: { CFrame }, -- místa k zastavení od nejlepšího
+	Obstacles: () -> { Vector3 },
+	Heading: ((CFrame) -> ())?, -- kde vůz zastaví; volá se po naplánování i po každé změně trasy
+}
+
+local function vergeFree(halfLength: number): (CFrame) -> boolean
+	local params = OverlapParams.new()
+	params.RespectCanCollide = true
+	params.MaxParts = 1
+	local size = Vector3.new(8, 6, 2 * halfLength + 1)
+	return function(pose: CFrame): boolean
+		return #Workspace:GetPartBoundsInBox(pose * CFrame.new(0, 4, 0), size, params) == 0
+	end
+end
+
+-- Projede trasu a zastaví na jejím konci. Kužel nebo pásku položené během jízdy objede, nebo před nimi zastaví.
+-- make postaví vůz v dané poloze. Vrací vůz, jeho nosný díl a jestli dojel až na místo;
+-- nil = mezitím se načetl jiný scénář.
+function ServiceVehicle.Travel(trip: Trip, make: (CFrame) -> (Model, BasePart)): (Model?, BasePart?, CFrame, boolean)
+	local options: RoutePlanner.Options = {
+		Side = trip.Side,
+		StartZ = trip.StartZ,
+		Lane = trip.Lane,
+		HalfLength = trip.HalfLength,
+		Goals = trip.Goals,
+		Obstacles = trip.Obstacles(),
+		VergeFree = vergeFree(trip.HalfLength),
+	}
+	local start = CFrame.new(trip.Lane, 0, trip.StartZ) * CFrame.Angles(0, if trip.Side > 0 then 0 else math.pi, 0)
+	local route: RoutePlanner.Route = RoutePlanner.Plan(options) or { Poses = { start }, Turn = 1 }
+	local at = route.Poses[1]
+	local model, body = make(at)
+	UnitTruckBuilder.SetSolid(model, false)
+	local offset = at:ToObjectSpace(body.CFrame)
+
+	local changed = false
+	local connection = CollectionService:GetInstanceAddedSignal("SafetyPerimeter"):Connect(function()
+		changed = true
+	end)
+	local index, along = 1, 0.0 -- mezi kterými polohami trasy vůz je a kolik za první z nich
+	local travelled, turnedFrom = BLEND, at.Rotation
+	local left = 0.0
+	local function measure()
+		left = 0
+		for i = 1, #route.Poses - 1 do
+			left += (route.Poses[i + 1].Position - route.Poses[i].Position).Magnitude
+		end
+		if trip.Heading then
+			trip.Heading(route.Poses[#route.Poses])
+		end
+	end
+	measure()
+
+	-- Nová překážka na trase: jiná cesta, a když už vůz zajíždí na místo nebo cesta není, zastavit před ní
+	local function replan()
+		options.Obstacles = trip.Obstacles()
+		local clearTo = #route.Poses
+		for i = index + 1, #route.Poses do
+			if not RoutePlanner.IsClear(route.Poses[i], trip.HalfLength, options.Obstacles) then
+				clearTo = i - 1
+				break
+			end
+		end
+		if clearTo == #route.Poses then
+			return
+		end
+		local other: RoutePlanner.Route? = nil
+		if index < route.Turn then
+			options.StartZ, options.Lane, options.FixedStart = at.Position.Z, at.Position.X, true
+			other = RoutePlanner.Plan(options)
+		end
+		if other then
+			route = other
+			index, along, travelled, turnedFrom = 1, 0, 0, at.Rotation
+		else
+			local poses = { at }
+			for i = index + 1, clearTo do
+				table.insert(poses, route.Poses[i])
+			end
+			route = { Poses = poses, Turn = 1 }
+			index, along = 1, 0
+		end
+		measure()
+	end
+
+	while index < #route.Poses do
+		local dt = RunService.Heartbeat:Wait()
+		if not model:IsDescendantOf(Workspace) then
+			connection:Disconnect()
+			return nil, nil, at, false
+		end
+		if changed then
+			changed = false
+			replan()
+		end
+		local step = math.min(left, math.min(trip.Speed, math.sqrt(2 * BRAKE * left) + 0.5) * dt)
+		left -= step
+		travelled += step
+		along += step
+		while index < #route.Poses do
+			local length = (route.Poses[index + 1].Position - route.Poses[index].Position).Magnitude
+			if along < length and left > 0.01 then
+				at = route.Poses[index]:Lerp(route.Poses[index + 1], along / length)
+				break
+			end
+			along -= length
+			index += 1
+			at = route.Poses[index]
+		end
+		if travelled < BLEND then
+			at = CFrame.new(at.Position) * turnedFrom:Lerp(at.Rotation, travelled / BLEND)
+		end
+		body.CFrame = at * offset
+	end
+	connection:Disconnect()
+	UnitTruckBuilder.SetSolid(model, true)
+	return model, body, at, route.Goal ~= nil
+end
+
+-- Přivolaný vůz přijede a zaparkuje. Vrací, jestli je na místě (false = mezitím se načetl jiný scénář)
+-- a jestli dojel až na parkovací místo (false = zůstal před uzávěrou).
+function ServiceVehicle.Drive(parent: Instance, name: string, kind: string, wanted: CFrame?): (boolean, boolean)
+	local goals = findSpots(name, wanted)
+	if #goals == 0 then
+		goals = { anySpot(wanted) }
+	end
+	local place = goals[1]
+	local side = pickSide(place)
+	-- Za místo zásahu vůz nejezdí
+	local targetZ = Arrival.Target().Z
+	if (place.Position.Z - targetZ) * side > 0 then
+		for i = #goals, 1, -1 do
+			if (goals[i].Position.Z - targetZ) * side <= 0 then
+				table.remove(goals, i)
+			end
+		end
+	end
+
+	local run = side * place.Position.Z + RUN
+	local lane = side * 7 -- jezdí se vpravo
+	local cas = casPosition()
+	if cas and (cas.Z - place.Position.Z) * side > 0 then
+		run = math.max(run, side * cas.Z + BEHIND_CAS)
+		if math.abs(cas.X) < 14 then
+			lane = if cas.X >= 0 then -9 else 9 -- objede CAS volným pruhem
+		end
+	end
+	-- Vyjede až za uzávěrou, aby měl místo se jí vyhnout
+	for _, point in ipairs(perimeter()) do
+		if (point.Z - place.Position.Z) * side > 0 and math.abs(point.X) < VERGE then
+			run = math.max(run, side * point.Z + BEHIND_CONES)
+		end
+	end
+	local model, _, at, reached = ServiceVehicle.Travel({
+		Side = side,
+		StartZ = side * math.min(run, roadEnd(side)),
+		Lane = lane,
+		HalfLength = VAN_HALF,
+		Speed = SPEED,
+		Goals = goals,
+		Obstacles = function()
+			return obstacles(name)
+		end,
+		Heading = function(stop)
+			reserved[name] = stop
+		end,
+	}, function(from)
+		return build(parent, name, kind, from)
+	end)
+	if not model then
+		return false, false
+	end
+	if kind == "Ambulance" then
+		model:Destroy()
+		park(parent, name, kind, at)
+	end
+	return true, reached
+end
+
+-- Uzávěra a CAS pro vozy, které si místo k zastavení určuje scénář sám
+function ServiceVehicle.Obstacles(): { Vector3 }
+	return obstacles("")
+end
+
+return ServiceVehicle
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="38">
           <Properties>
             <string name="Name">StretcherBuilder</string>
             <string name="Source"><![CDATA[--!strict
@@ -6177,7 +7142,7 @@ return StretcherBuilder
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="36">
+        <Item class="ModuleScript" referent="39">
           <Properties>
             <string name="Name">UnitTruckBuilder</string>
             <string name="Source"><![CDATA[--!strict
@@ -6250,11 +7215,11 @@ return UnitTruckBuilder
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="37">
+        <Item class="ModuleScript" referent="40">
           <Properties>
             <string name="Name">VanBuilder</string>
             <string name="Source"><![CDATA[--!strict
--- Sanitní dodávka záchranné služby s vysokou střechou, otevřenou zádí a vystavenými nosítky.
+-- Dodávky složek, které přivolá velitel: sanitka (zaparkovaná má otevřenou záď a vystavená nosítka), policie a technici.
 -- Místní souřadnice: vpředu -Z, y = 0 na zemi.
 
 local ModelKit = require(script.Parent:WaitForChild("ModelKit"))
@@ -6270,6 +7235,7 @@ export type Style = {
 	SignColor: Color3,
 	Number: string,
 	Plate: string,
+	Beacon: Color3?, -- barva majáků, výchozí modrá
 }
 
 local DARK = Color3.fromRGB(26, 27, 30)
@@ -6359,7 +7325,7 @@ local function side(k: ModelKit.Kit, s: number, style: Style)
 	k:block("Zrcatko", Vector3.new(0.5, 1.05, 0.35), CFrame.new(s * (HALF + 0.6), 4.95, -4.9), DARK, nil, FLAT)
 	k:block("ZrcatkoSklo", Vector3.new(0.4, 0.9, 0.04), CFrame.new(s * (HALF + 0.6), 4.95, -4.71), Color3.fromRGB(170, 185, 195), Enum.Material.Glass, GLOSS)
 	k:block("Odrazka", Vector3.new(0.03, 0.12, 0.3), CFrame.new(x, 1.45, 1.9), AMBER, nil, FLAT)
-	k:block("BocniMajak", Vector3.new(0.12, 0.22, 0.9), CFrame.new(x, 6.95, 5.9), BLUE, NEON, FLAT)
+	k:block("BocniMajak", Vector3.new(0.12, 0.22, 0.9), CFrame.new(x, 6.95, 5.9), style.Beacon or BLUE, NEON, FLAT)
 end
 
 local function nose(k: ModelKit.Kit, style: Style)
@@ -6376,7 +7342,7 @@ local function nose(k: ModelKit.Kit, style: Style)
 		k:block("Svetlomet", Vector3.new(1.05, 0.85, 0.12), CFrame.new(s * 2.05, 2.85, -7.98), Color3.fromRGB(60, 66, 74), Enum.Material.Glass, GLOSS)
 		k:cyl("SvetlometCocka", 0.08, 0.5, CFrame.new(s * 1.95, 2.9, -8.05) * CFrame.Angles(0, math.rad(90), 0), LAMP, NEON, FLAT)
 		k:block("Blinkr", Vector3.new(0.95, 0.12, 0.06), CFrame.new(s * 2.05, 2.5, -8.05), AMBER, nil, FLAT)
-		k:block("PredniMajak", Vector3.new(0.5, 0.18, 0.08), CFrame.new(s * 1.0, 2.05, -8.04), BLUE, NEON, FLAT)
+		k:block("PredniMajak", Vector3.new(0.5, 0.18, 0.08), CFrame.new(s * 1.0, 2.05, -8.04), style.Beacon or BLUE, NEON, FLAT)
 		k:cyl("Mlhovka", 0.06, 0.34, CFrame.new(s * 2.0, 1.35, -8.22) * CFrame.Angles(0, math.rad(90), 0), LAMP, Enum.Material.Glass, GLOSS)
 	end
 	VehicleParts.Plate(k, CFrame.new(0, 1.4, -8.24), style.Plate, false)
@@ -6400,11 +7366,12 @@ local function nose(k: ModelKit.Kit, style: Style)
 	local bar = k:block("RampaStred", Vector3.new(2.4, 0.5, 0.8), CFrame.new(0, ROOF + 0.4, -1.5), style.Paint, nil, FLAT)
 	ModelKit.label(bar, Enum.NormalId.Front, style.Number, style.SignColor)
 	for _, s in ipairs({ -1, 1 }) do
-		k:plan("Majak", 1.25, 0.5, 0.9, 0.3, CFrame.new(s * 1.8, ROOF + 0.4, -1.5), BLUE, NEON, FLAT)
+		k:plan("Majak", 1.25, 0.5, 0.9, 0.3, CFrame.new(s * 1.8, ROOF + 0.4, -1.5), style.Beacon or BLUE, NEON, FLAT)
 	end
 end
 
-local function back(k: ModelKit.Kit, style: Style)
+-- open: otevřené zadní dveře a vybavený ošetřovací prostor sanitky
+local function back(k: ModelKit.Kit, style: Style, open: boolean?)
 	local w = HALF * 2 - 0.3
 	k:block("Strecha", Vector3.new(w, 0.16, BACK + 1.42), CFrame.new(0, ROOF - 0.06, (BACK - 1.42) / 2), style.Paint, nil, PAINT)
 	k:block("Podlaha", Vector3.new(w, 0.3, BACK + 6), CFrame.new(0, 1.45, (BACK - 6) / 2), DARK, nil, FLAT)
@@ -6413,7 +7380,7 @@ local function back(k: ModelKit.Kit, style: Style)
 	k:block("Klimatizace", Vector3.new(2.6, 0.35, 2.2), CFrame.new(0, ROOF + 0.17, 2.4), WHITE, nil)
 	k:plan("NaraznikZadni", HALF * 2, 0.6, 0.9, 0.3, CFrame.new(0, 1.15, BACK + 0.1), DARK, nil, FLAT)
 	VehicleParts.Plate(k, CFrame.new(0, 1.18, BACK + 0.57), style.Plate, true)
-	k:block("ZadniMajak", Vector3.new(3.6, 0.28, 0.2), CFrame.new(0, ROOF + 0.12, BACK - 0.1), BLUE, NEON, FLAT)
+	k:block("ZadniMajak", Vector3.new(3.6, 0.28, 0.2), CFrame.new(0, ROOF + 0.12, BACK - 0.1), style.Beacon or BLUE, NEON, FLAT)
 	k:block("ZadniPreklad", Vector3.new(w, 0.5, 0.16), CFrame.new(0, ROOF - 0.35, BACK - 0.06), style.Paint, nil, PAINT)
 	for _, s in ipairs({ -1, 1 }) do
 		k:block("ZadniSloupek", Vector3.new(0.35, 5.6, 0.16), CFrame.new(s * (HALF - 0.17), 4.4, BACK - 0.04), style.Paint, nil, PAINT)
@@ -6421,12 +7388,15 @@ local function back(k: ModelKit.Kit, style: Style)
 		k:block("ZadniBlinkr", Vector3.new(0.3, 0.35, 0.1), CFrame.new(s * (HALF - 0.17), 3.6, BACK + 0.08), AMBER, nil, FLAT)
 		-- Dveřní křídlo: počátek v závěsu, otevřené se odklopí ven podél boku
 		local width = HALF - 0.36
-		local hinge = CFrame.new(s * (HALF - 0.34), 4.3, BACK + 0.02) * CFrame.Angles(0, s * math.rad(100), 0)
+		local hinge = CFrame.new(s * (HALF - 0.34), 4.3, BACK + 0.02) * CFrame.Angles(0, if open then s * math.rad(100) else 0, 0)
 		local door = hinge * CFrame.new(-s * width / 2, 0, 0)
 		k:block("ZadniDvere", Vector3.new(width - 0.03, 5.3, 0.16), door, style.Paint, nil, PAINT)
 		k:block("ZadniOkno", Vector3.new(width - 0.7, 1.7, 0.2), door * CFrame.new(0, 1.25, 0), GLASS, Enum.Material.Glass, GLOSS)
 		k:block("ZadniPruh", Vector3.new(width - 0.05, 0.75, 0.2), door * CFrame.new(0, -1.85, 0), style.Band, nil, FLAT)
 		k:block("ZadniKlika", Vector3.new(0.14, 0.7, 0.26), door * CFrame.new(-s * (width / 2 - 0.25), -0.6, 0), DARK, nil, FLAT)
+	end
+	if not open then
+		return
 	end
 	-- Ošetřovací prostor: skříňky, police, sedačka, kyslík a stropní světlo
 	k:block("Interier", Vector3.new(0.08, 5.3, BACK + 1.7), CFrame.new(-(HALF - 0.26), 4.4, 2.6), WHITE, nil, FLAT)
@@ -6447,7 +7417,7 @@ local function back(k: ModelKit.Kit, style: Style)
 	light.Parent = lamp
 end
 
-local function build(parent: Instance, name: string, base: CFrame, style: Style): BasePart
+local function build(parent: Instance, name: string, base: CFrame, style: Style, open: boolean?): BasePart
 	local van = Instance.new("Model")
 	van.Name = name
 	local k = ModelKit.new(van, base)
@@ -6459,14 +7429,13 @@ local function build(parent: Instance, name: string, base: CFrame, style: Style)
 		side(k, s, style)
 	end
 	nose(k, style)
-	back(k, style)
+	back(k, style, open)
 	van.Parent = parent
 	return body
 end
 
--- Přistavený vůz zdravotnické záchranné služby s nosítky za zádí. Prompt na díle "Nositka" ovládá GarageService.
-function VanBuilder.Ambulance(parent: Instance, base: CFrame): BasePart
-	local body = build(parent, "Ambulance", base, {
+VanBuilder.Styles = {
+	Ambulance = {
 		Paint = Color3.fromRGB(246, 206, 20),
 		Band = Color3.fromRGB(200, 24, 28),
 		Line = WHITE,
@@ -6474,11 +7443,61 @@ function VanBuilder.Ambulance(parent: Instance, base: CFrame): BasePart
 		SignColor = Color3.fromRGB(190, 20, 24),
 		Number = "155",
 		Plate = "4K5 1550",
-	})
-	local k = ModelKit.new(body.Parent :: Instance, base)
+		Beacon = BLUE,
+	},
+	Police = {
+		Paint = Color3.fromRGB(198, 202, 207),
+		Band = Color3.fromRGB(20, 72, 160),
+		Line = Color3.fromRGB(214, 226, 50),
+		Sign = "POLICIE",
+		SignColor = Color3.fromRGB(20, 60, 140),
+		Number = "158",
+		Plate = "4K5 1580",
+		Beacon = BLUE,
+	},
+	Electric = {
+		Paint = WHITE,
+		Band = Color3.fromRGB(236, 120, 24),
+		Line = DARK,
+		Sign = "ELEKTŘINA - PORUCHOVÁ SLUŽBA",
+		SignColor = Color3.fromRGB(196, 84, 10),
+		Number = "PORUCHY",
+		Plate = "4K5 2300",
+		Beacon = AMBER,
+	},
+	Gas = {
+		Paint = WHITE,
+		Band = Color3.fromRGB(240, 190, 20),
+		Line = Color3.fromRGB(30, 80, 160),
+		Sign = "PLYN - POHOTOVOSTNÍ SLUŽBA",
+		SignColor = Color3.fromRGB(30, 80, 160),
+		Number = "1239",
+		Plate = "4K5 1239",
+		Beacon = AMBER,
+	},
+} :: { [string]: Style }
+
+local function stars(model: Instance, base: CFrame)
+	local k = ModelKit.new(model, base)
 	for _, s in ipairs({ -1, 1 }) do
 		star(k, s * (HALF + 0.03), 3.65, 2.95, 1.25)
 	end
+end
+
+-- Dodávka se zavřenou zádí; takto složky přijíždějí. Vrací karoserii (PrimaryPart modelu).
+function VanBuilder.Van(parent: Instance, name: string, base: CFrame, style: Style): BasePart
+	local body = build(parent, name, base, style, false)
+	if style == VanBuilder.Styles.Ambulance then
+		stars(body.Parent :: Instance, base)
+	end
+	return body
+end
+
+-- Zaparkovaný vůz zdravotnické záchranné služby s nosítky za zádí. Prompt na díle "Nositka" ovládá GarageService.
+function VanBuilder.Ambulance(parent: Instance, base: CFrame): BasePart
+	local body = build(parent, "Ambulance", base, VanBuilder.Styles.Ambulance, true)
+	stars(body.Parent :: Instance, base)
+	local k = ModelKit.new(body.Parent :: Instance, base)
 	local bed = k:block("Nositka", Vector3.new(2.2, 0.35, 5), CFrame.new(0, 2, 11.2), Color3.fromRGB(196, 92, 30), nil, { Collide = true })
 	k:block("NositkaPolstar", Vector3.new(1.8, 0.16, 1), CFrame.new(0, 2.25, 9.4), WHITE, nil, FLAT)
 	k:block("NositkaRam", Vector3.new(2.4, 0.14, 5.2), CFrame.new(0, 1.76, 11.2), STEEL, METAL)
@@ -6506,7 +7525,7 @@ return VanBuilder
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="38">
+        <Item class="ModuleScript" referent="41">
           <Properties>
             <string name="Name">VehicleParts</string>
             <string name="Source"><![CDATA[--!strict
@@ -6579,7 +7598,7 @@ return VehicleParts
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="39">
+        <Item class="ModuleScript" referent="42">
           <Properties>
             <string name="Name">VictimBuilder</string>
             <string name="Source"><![CDATA[--!strict
@@ -6799,11 +7818,11 @@ return VictimBuilder
           </Properties>
         </Item>
       </Item>
-      <Item class="Folder" referent="40">
+      <Item class="Folder" referent="43">
         <Properties>
           <string name="Name">Simulation</string>
         </Properties>
-        <Item class="ModuleScript" referent="41">
+        <Item class="ModuleScript" referent="44">
           <Properties>
             <string name="Name">CasualtyService</string>
             <string name="Source"><![CDATA[--!strict
@@ -7124,7 +8143,7 @@ return CasualtyService
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="42">
+        <Item class="ModuleScript" referent="45">
           <Properties>
             <string name="Name">ChecklistService</string>
             <string name="Source"><![CDATA[--!strict
@@ -7489,7 +8508,7 @@ return ChecklistService
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="43">
+        <Item class="ModuleScript" referent="46">
           <Properties>
             <string name="Name">DriveService</string>
             <string name="Source"><![CDATA[--!strict
@@ -7978,7 +8997,7 @@ return DriveService
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="44">
+        <Item class="ModuleScript" referent="47">
           <Properties>
             <string name="Name">ExtinguisherService</string>
             <string name="Source"><![CDATA[--!strict
@@ -8147,7 +9166,7 @@ return ExtinguisherService
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="45">
+        <Item class="ModuleScript" referent="48">
           <Properties>
             <string name="Name">FireService</string>
             <string name="Source"><![CDATA[--!strict
@@ -8559,7 +9578,7 @@ return FireService
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="46">
+        <Item class="ModuleScript" referent="49">
           <Properties>
             <string name="Name">GarageService</string>
             <string name="Source"><![CDATA[--!strict
@@ -8574,6 +9593,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
+local RadioCatalog = require(Shared:WaitForChild("RadioCatalog"))
 local Ground = require(Shared:WaitForChild("Ground"))
 local Remotes = require(Shared:WaitForChild("Net"):WaitForChild("Remotes"))
 
@@ -8797,7 +9817,9 @@ local function reachedSafety(victim: BasePart, player: Player)
 	if victim:GetAttribute("OutOfDanger") ~= true then
 		victim:SetAttribute("OutOfDanger", true)
 		InstructorService.LogEvent(string.format("%s vynesl osobu z nebezpečí.", player.Name))
-		InstructorService.Notify(player, "Záchrana osoby", "Osoba je z nejhoršího venku. Odneste ji na nosítka k vozu záchranné služby.")
+		InstructorService.Notify(player, "Záchrana osoby", if RadioCatalog.Called("Ambulance")
+			then "Osoba je z nejhoršího venku. Odneste ji na nosítka k vozu záchranné služby."
+			else "Osoba je z nejhoršího venku. Velitel ať přivolá záchrannou službu vysílačkou (klávesa 1).")
 	end
 end
 
@@ -8919,7 +9941,7 @@ return GarageService
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="47">
+        <Item class="ModuleScript" referent="50">
           <Properties>
             <string name="Name">GasTankService</string>
             <string name="Source"><![CDATA[--!strict
@@ -9169,7 +10191,7 @@ return GasTankService
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="48">
+        <Item class="ModuleScript" referent="51">
           <Properties>
             <string name="Name">HazardService</string>
             <string name="Source"><![CDATA[--!strict
@@ -9584,7 +10606,7 @@ return HazardService
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="49">
+        <Item class="ModuleScript" referent="52">
           <Properties>
             <string name="Name">HoseService</string>
             <string name="Source"><![CDATA[--!strict
@@ -10957,7 +11979,7 @@ return HoseService
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="50">
+        <Item class="ModuleScript" referent="53">
           <Properties>
             <string name="Name">HouseService</string>
             <string name="Source"><![CDATA[--!strict
@@ -11304,7 +12326,7 @@ return HouseService
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="51">
+        <Item class="ModuleScript" referent="54">
           <Properties>
             <string name="Name">IncidentService</string>
             <string name="Source"><![CDATA[--!strict
@@ -11327,10 +12349,12 @@ local Cordon = require(Shared:WaitForChild("Cordon"))
 local Core = script.Parent.Parent:WaitForChild("Core")
 local InstructorService = require(Core:WaitForChild("InstructorService"))
 local DeconBuilder = require(Core:WaitForChild("DeconBuilder"))
+local ServiceVehicle = require(Core:WaitForChild("ServiceVehicle"))
 local UnitTruckBuilder = require(Core:WaitForChild("UnitTruckBuilder"))
 
 local ExtinguisherService = require(script.Parent:WaitForChild("ExtinguisherService"))
 local NozzleServerService = require(script.Parent:WaitForChild("NozzleServerService"))
+local RadioService = require(script.Parent:WaitForChild("RadioService"))
 
 local IncidentService = {}
 
@@ -11493,7 +12517,6 @@ end
 
 -- Vůz předurčené jednotky přijede po silnici od konce, na kterém stojí CAS, a zastaví za ní
 local function unitArrives(model: Model, center: Vector3)
-	model:SetAttribute("UnitComing", true)
 	local cfg = Config.Incident
 	local cas = Workspace:FindFirstChild("CAS")
 	local at = if cas and cas:IsA("Model") then cas:GetPivot().Position else center + Vector3.new(0, 0, 100)
@@ -11508,22 +12531,21 @@ local function unitArrives(model: Model, center: Vector3)
 	end
 	local startZ = away * math.min(roadEnd + 6, math.abs(stopZ) + cfg.UNIT_RUN)
 	local turn = CFrame.Angles(0, if away > 0 then 0 else math.pi, 0) -- čelem k místu zásahu
-	local truck, chassis = UnitTruckBuilder.Build(model, CFrame.new(x, 0, startZ) * turn)
-	UnitTruckBuilder.SetSolid(truck, false)
 	InstructorService.LogEvent("Přijíždí předurčená jednotka.")
-	local from = chassis.CFrame
-	local travel = Vector3.new(0, 0, stopZ - startZ)
-	local duration = math.max(2, travel.Magnitude / cfg.UNIT_SPEED)
-	local t = 0.0
-	while t < duration do
-		t += RunService.Heartbeat:Wait()
-		if not truck:IsDescendantOf(Workspace) then
-			return -- mezitím se načetl jiný scénář
-		end
-		local part = math.min(1, t / duration)
-		chassis.CFrame = from + travel * (1 - (1 - part) ^ 2)
+	local truck, chassis = ServiceVehicle.Travel({
+		Side = away,
+		StartZ = startZ,
+		Lane = x,
+		HalfLength = 11.5,
+		Speed = cfg.UNIT_SPEED,
+		Goals = { CFrame.new(x, 0, stopZ) * turn },
+		Obstacles = ServiceVehicle.Obstacles,
+	}, function(from)
+		return UnitTruckBuilder.Build(model, from)
+	end)
+	if not truck or not chassis then
+		return -- mezitím se načetl jiný scénář
 	end
-	UnitTruckBuilder.SetSolid(truck, true)
 	model:SetAttribute("UnitHere", true)
 	InstructorService.LogEvent("Předurčená jednotka je na místě, stojí za první CAS.")
 	for _, player in ipairs(Players:GetPlayers()) do
@@ -11647,9 +12669,21 @@ local function step(model: Model, center: Vector3)
 		local reach = (Config.Incident.ZONE_RADIUS + Config.Incident.DECON_BAND) * Config.STUDS_PER_METER
 		setStep(model, "CoverDone", ExtinguisherService.StepCover(model, center, reach, NozzleServerService.IsChargedLineNear(center, reach)))
 	end
-	if elapsed >= Config.Incident.UNIT_SEC and model:GetAttribute("UnitComing") ~= true then
-		task.spawn(unitArrives, model, center)
+end
+
+-- Předurčenou jednotku přivolá velitel vysílačkou, vyjede za Config.Incident.UNIT_SEC
+local function callUnit(): boolean
+	local model, center = site()
+	if not model or model:GetAttribute("UnitComing") == true then
+		return false
 	end
+	model:SetAttribute("UnitComing", true)
+	task.delay(Config.Incident.UNIT_SEC, function()
+		if model:IsDescendantOf(Workspace) then
+			unitArrives(model, center)
+		end
+	end)
+	return true
 end
 
 -- Upozornění hned po zaparkování CAS (volá DriveService)
@@ -11736,6 +12770,7 @@ function IncidentService.TurnWind(from: Vector3, deg: number): Vector3
 end
 
 function IncidentService.Init()
+	RadioService.SetHandler("Hazmat", { Model = "ScenarioIncident", Here = "UnitHere", Call = callUnit })
 	Remotes.Get("PlaceEquipment").OnServerEvent:Connect(function(player, kind, cf)
 		if kind == "Dekontaminace" and typeof(cf) == "CFrame" then
 			placeDecon(player, cf.Position)
@@ -11767,7 +12802,7 @@ return IncidentService
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="52">
+        <Item class="ModuleScript" referent="55">
           <Properties>
             <string name="Name">LadderService</string>
             <string name="Source"><![CDATA[--!strict
@@ -11943,7 +12978,7 @@ return LadderService
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="53">
+        <Item class="ModuleScript" referent="56">
           <Properties>
             <string name="Name">LobbyService</string>
             <string name="Source"><![CDATA[--!strict
@@ -12052,7 +13087,7 @@ return LobbyService
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="54">
+        <Item class="ModuleScript" referent="57">
           <Properties>
             <string name="Name">NozzleServerService</string>
             <string name="Source"><![CDATA[--!strict
@@ -12529,7 +13564,7 @@ return NozzleServerService
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="55">
+        <Item class="ModuleScript" referent="58">
           <Properties>
             <string name="Name">PerimeterService</string>
             <string name="Source"><![CDATA[--!strict
@@ -12702,7 +13737,7 @@ return PerimeterService
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="56">
+        <Item class="ModuleScript" referent="59">
           <Properties>
             <string name="Name">PumpService</string>
             <string name="Source"><![CDATA[--!strict
@@ -12974,7 +14009,381 @@ return PumpService
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="57">
+        <Item class="ModuleScript" referent="60">
+          <Properties>
+            <string name="Name">RadioService</string>
+            <string name="Source"><![CDATA[--!strict
+-- Vysílačka velitele: kódy typických činností, hlášení po průzkumu a přivolání dalších složek přes KOPIS.
+-- Stav je v atributech složky ReplicatedStorage.Radio (Reported_…, Called_…, Here_…, Busy), její děti jsou přepis provozu.
+-- Kdo smí vysílat a co hlášení znamenají, určuje RadioCatalog.
+
+local Workspace = game:GetService("Workspace")
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Arrival = require(Shared:WaitForChild("Arrival"))
+local Config = require(Shared:WaitForChild("Config"))
+local RadioCatalog = require(Shared:WaitForChild("RadioCatalog"))
+local Remotes = require(Shared:WaitForChild("Net"):WaitForChild("Remotes"))
+
+local Core = script.Parent.Parent:WaitForChild("Core")
+local InstructorService = require(Core:WaitForChild("InstructorService"))
+local ServiceVehicle = require(Core:WaitForChild("ServiceVehicle"))
+
+local RadioService = {}
+
+local STEP = 0.25
+local KEEP_LINES = 40
+local TITLE = "Vysílačka"
+
+export type Handler = {
+	Model: string, -- model scénáře, ve kterém si příjezd složky řídí scénář sám
+	Here: string, -- atribut modelu, který scénář nastaví, až je složka na místě
+	Call: (player: Player?) -> boolean, -- vyšle složku, false = nejde to
+}
+local handlers: { [string]: { Handler } } = {}
+
+local folder: Folder
+local run = 0 -- roste s každým scénářem, rozběhnuté hovory a příjezdy z minulého se zahodí
+local lineCount = 0
+local staged = 0.0 -- s od zaparkování CAS
+local waiting = 0.0 -- s, po které je zraněný venku a sanitka není přivolaná
+local firesAtStart = 0
+
+-- Scénář si příjezd složky řídí sám místo obecného vozu, který zaparkuje na krajnici
+function RadioService.SetHandler(serviceId: string, handler: Handler)
+	assert(RadioCatalog.FindService(serviceId), "Neznámá složka: " .. serviceId)
+	handlers[serviceId] = handlers[serviceId] or {}
+	table.insert(handlers[serviceId], handler)
+end
+
+local function handlerFor(serviceId: string): (Handler?, Instance?)
+	local active = Workspace:FindFirstChild("ActiveScenario")
+	for _, handler in ipairs(handlers[serviceId] or {}) do
+		local model = active and active:FindFirstChild(handler.Model)
+		if model then
+			return handler, model
+		end
+	end
+	return nil, nil
+end
+
+local function running(): boolean
+	local simState = ReplicatedStorage:FindFirstChild("SimulationState")
+	return simState ~= nil and simState:GetAttribute("Phase") == "Running"
+end
+
+local function say(speaker: string, text: string)
+	lineCount += 1
+	local line = Instance.new("StringValue")
+	line.Name = string.format("%04d", lineCount)
+	line.Value = text
+	line:SetAttribute("Speaker", speaker)
+	line.Parent = folder
+	local old = folder:FindFirstChild(string.format("%04d", lineCount - KEEP_LINES))
+	if old then
+		old:Destroy()
+	end
+end
+
+local function markReported(key: string)
+	folder:SetAttribute("Reported_" .. key, true)
+end
+
+local function setHere(service: RadioCatalog.Service)
+	if RadioCatalog.IsHere(service.Id) then
+		return
+	end
+	folder:SetAttribute("Here_" .. service.Id, true)
+	say(service.Title, service.Here)
+	InstructorService.LogEvent(service.Here)
+	for _, player in ipairs(Players:GetPlayers()) do
+		InstructorService.Notify(player, service.Title, service.Here)
+	end
+end
+
+-- Pošle vůz složky na místo; instant ho postaví rovnou, bez jízdy (automatické testy)
+function RadioService.Send(service: RadioCatalog.Service, instant: boolean?)
+	local active = Workspace:FindFirstChild("ActiveScenario")
+	if not active or RadioCatalog.IsHere(service.Id) then
+		return
+	end
+	folder:SetAttribute("Called_" .. service.Id, true)
+	local wanted = active:GetAttribute("Spot_" .. service.Id)
+	local place = if typeof(wanted) == "CFrame" then wanted else nil
+	if instant then
+		ServiceVehicle.Place(active, service.Id, service.Vehicle, place)
+		setHere(service)
+		return
+	end
+	local arrived, reached = ServiceVehicle.Drive(active, service.Id, service.Vehicle, place)
+	if not arrived then
+		return
+	end
+	setHere(service)
+	if not reached then
+		local text = service.Title .. ": vůz zastavil před uzávěrou, kužely nebo páska mu nedovolily dojet blíž."
+		InstructorService.LogEvent(text)
+		for _, player in ipairs(Players:GetPlayers()) do
+			InstructorService.Notify(player, "Uzavřený příjezd", text)
+		end
+	end
+end
+
+-- Hovor s KOPIS: žádost o spojení kódem 09, výzva, zpráva, potvrzení. Po dobu hovoru je vysílačka obsazená.
+local function talk(message: string, answer: string, after: () -> ())
+	local mine = run
+	folder:SetAttribute("Busy", true)
+	say("Velitel", RadioCatalog.REQUEST.Code .. " " .. RadioCatalog.REQUEST.Text)
+	task.spawn(function()
+		for _, line in ipairs({ { "KOPIS", "Velitel zásahu, zde KOPIS, příjem." }, { "Velitel", "KOPIS, zde velitel zásahu. " .. message .. " Příjem." }, { "KOPIS", answer } }) do
+			task.wait(Config.Radio.TALK_SEC)
+			if run ~= mine then
+				return
+			end
+			say(line[1], line[2])
+		end
+		folder:SetAttribute("Busy", false)
+		after()
+	end)
+end
+
+local function sendStatus(code: string, text: string)
+	say("Velitel", code .. " " .. text)
+	say("KOPIS", "Kód " .. code .. " přijat.")
+	InstructorService.LogEvent(string.format("Velitel hlásí KOPIS: %s %s.", code, text))
+end
+
+local function firesLeft(model: Model): number?
+	local left = model:GetAttribute("FiresLeft")
+	return if typeof(left) == "number" then left else nil
+end
+
+local function isLocalized(model: Model): boolean
+	local left = firesLeft(model)
+	if model:GetAttribute("FiresDone") == true then
+		return true
+	end
+	-- Hořící plyn s otevřeným přívodem se může znovu rozšířit
+	return left ~= nil and firesAtStart > 0 and left <= firesAtStart * Config.Radio.LOCALIZED_SHARE and model:GetAttribute("GasOn") ~= true
+end
+
+-- GasDone a BatteryDone mají jen některé scénáře, jinde atribut chybí
+local function isLiquidated(model: Model): boolean
+	return model:GetAttribute("FiresDone") == true and model:GetAttribute("GasDone") ~= false and model:GetAttribute("BatteryDone") ~= false
+end
+
+local function victimWaits(model: Model): boolean
+	local victim = model:FindFirstChild("Victim")
+	return victim ~= nil and victim:GetAttribute("Rescued") ~= true
+end
+
+-- Vrátí důvod, proč hlášení teď podat nejde; rule = chyba, kterou zapíše instruktor
+local function refuse(code: string, profile: RadioCatalog.Profile, model: Model): (string?, string?)
+	if RadioCatalog.Reported(code) then
+		return "Kód " .. code .. " už KOPIS přijalo.", nil
+	elseif code ~= "02" and not RadioCatalog.Reported("02") then
+		return "Nejdřív ohlaste příjezd na místo (02).", nil
+	elseif code == "02" then
+		return nil, nil
+	elseif not RadioCatalog.Reported("Survey") then
+		return "Nejdřív ohlaste výsledek průzkumu.", nil
+	elseif code == "05" then
+		return if RadioCatalog.Reported("Handover") then nil else "Před odjezdem předejte místo zásahu.", nil
+	elseif profile.HandedToUnit then
+		return "U úniku látky přebírá místo předurčená jednotka, likvidaci ohlásí ona.", nil
+	elseif code == "03" then
+		return nil, if isLocalized(model) then nil else "RADIO_LOCALIZED_EARLY"
+	elseif not RadioCatalog.Reported("03") then
+		return "Nejdřív ohlaste lokalizaci (03).", nil
+	elseif code == "04" then
+		return nil, if isLiquidated(model) then nil else "RADIO_LIQUIDATED_EARLY"
+	end
+	-- Kódy 57 až 59: předání místa
+	if RadioCatalog.Reported("Handover") then
+		return "Předání místa už je ohlášené.", nil
+	elseif not RadioCatalog.Reported("04") then
+		return "Místo se předává až po likvidaci (04).", nil
+	elseif victimWaits(model) then
+		return "Zraněná osoba ještě není předaná záchranné službě.", nil
+	elseif code == "59" and not RadioCatalog.IsHere("Police") then
+		return "Policie ČR na místě není, nejdřív ji přivolejte.", nil
+	end
+	return nil, nil
+end
+
+local function onStatus(player: Player, code: string, profile: RadioCatalog.Profile, model: Model)
+	local status = RadioCatalog.FindStatus(code)
+	if not status then
+		return
+	end
+	local reason, rule = refuse(code, profile, model)
+	if reason then
+		InstructorService.Notify(player, TITLE, reason)
+		return
+	elseif rule then
+		InstructorService.TriggerRule(rule)
+		return
+	end
+	sendStatus(status.Code, status.Text)
+	markReported(code)
+	if code == "57" or code == "58" or code == "59" then
+		markReported("Handover")
+	elseif code == "05" then
+		for _, member in ipairs(Players:GetPlayers()) do
+			InstructorService.Notify(member, "Konec zásahu", "Odjezd z místa je ohlášený. Průběh najdete v deníku (Tab), další scénář v Menu.")
+		end
+	end
+end
+
+local function onSurvey(player: Player, situationId: any, persons: any, profile: RadioCatalog.Profile, model: Model)
+	local situation = RadioCatalog.FindSituation(situationId)
+	if not situation or typeof(persons) ~= "boolean" then
+		return
+	end
+	if RadioCatalog.Reported("Survey") then
+		InstructorService.Notify(player, TITLE, "Výsledek průzkumu už KOPIS má.")
+	elseif not RadioCatalog.Reported("02") then
+		InstructorService.Notify(player, TITLE, "Nejdřív ohlaste příjezd na místo (02).")
+	elseif profile.Survey and model:GetAttribute(profile.Survey) ~= true then
+		InstructorService.Notify(player, TITLE, "Průzkum ještě není hotový, podívejte se do přehledu kroků.")
+	elseif situation.Id ~= profile.Situation or persons ~= (model:FindFirstChild("Victim") ~= nil) then
+		InstructorService.TriggerRule("RADIO_SURVEY_WRONG")
+	else
+		local text = situation.Text .. (if persons then ", na místě je ohrožená osoba." else ", bez ohrožených osob.")
+		talk(text, "Velitel zásahu, KOPIS rozumí. Další složky přivolejte podle potřeby. Konec.", function()
+			markReported("Survey")
+			InstructorService.LogEvent("Velitel hlásí KOPIS výsledek průzkumu: " .. text)
+		end)
+	end
+end
+
+local function onCall(player: Player, service: RadioCatalog.Service)
+	if RadioCatalog.Called(service.Id) then
+		InstructorService.Notify(player, TITLE, service.Title .. (if RadioCatalog.IsHere(service.Id) then " už je na místě." else " už je na cestě."))
+		return
+	end
+	folder:SetAttribute("Called_" .. service.Id, true)
+	talk(service.Request, "Velitel zásahu, KOPIS rozumí, posílám. Konec.", function()
+		InstructorService.LogEvent("Velitel přivolal: " .. service.Title .. ".")
+		local handler = handlerFor(service.Id)
+		if handler then
+			if not handler.Call(player) then
+				folder:SetAttribute("Called_" .. service.Id, nil)
+			end
+			return
+		end
+		local mine = run
+		task.wait(service.DelaySec)
+		if run == mine then
+			RadioService.Send(service)
+		end
+	end)
+end
+
+-- Příjezd složky na místo ohlásí velitel jejím kódem
+local function onArrived(player: Player, service: RadioCatalog.Service)
+	if RadioCatalog.Reported(service.Code) then
+		InstructorService.Notify(player, TITLE, "Kód " .. service.Code .. " už KOPIS přijalo.")
+	elseif RadioCatalog.IsHere(service.Id) then
+		sendStatus(service.Code, service.Title .. " na místě zásahu")
+		markReported(service.Code)
+	end
+end
+
+local function onAction(player: Player, action: any, a: any, b: any)
+	local profile, model = RadioCatalog.Current()
+	if not running() or not profile or not model then
+		return
+	end
+	if not RadioCatalog.CanUse(player) then
+		InstructorService.Notify(player, TITLE, "Vysílačku má velitel zásahu.")
+	elseif Arrival.EnRoute() then
+		InstructorService.Notify(player, TITLE, "Jednotka je ještě na cestě. Hlásit můžete, až CAS zastaví a řidič zařadí P.")
+	elseif folder:GetAttribute("Busy") == true then
+		InstructorService.Notify(player, TITLE, "Probíhá hovor s KOPIS, počkejte na jeho konec.")
+	elseif action == "Status" and typeof(a) == "string" then
+		onStatus(player, a, profile, model)
+	elseif action == "Survey" then
+		onSurvey(player, a, b, profile, model)
+	else
+		local service = RadioCatalog.FindService(a)
+		if service and action == "Call" then
+			onCall(player, service)
+		elseif service and action == "Arrived" then
+			onArrived(player, service)
+		end
+	end
+end
+
+local function step(dt: number)
+	local profile, model = RadioCatalog.Current()
+	if not profile or not model or Arrival.EnRoute() then
+		return
+	end
+	firesAtStart = math.max(firesAtStart, firesLeft(model) or 0)
+	-- Složky, jejichž příjezd řídí scénář
+	for _, service in ipairs(RadioCatalog.Services) do
+		local handler, site = handlerFor(service.Id)
+		if handler and site and site:GetAttribute(handler.Here) == true then
+			folder:SetAttribute("Called_" .. service.Id, true)
+			setHere(service)
+		end
+	end
+	if profile.HandedToUnit and model:GetAttribute("AllDone") == true and not RadioCatalog.Reported("Handover") then
+		markReported("Handover")
+		say("Velitel", "Místo zásahu předáno předurčené jednotce.")
+	end
+	staged += dt
+	if staged >= Config.Radio.ARRIVAL_REMIND_SEC and staged - dt < Config.Radio.ARRIVAL_REMIND_SEC and not RadioCatalog.Reported("02") then
+		InstructorService.TriggerRule("RADIO_ARRIVAL_MISSING")
+	end
+	local victim = model:FindFirstChild("Victim")
+	if victim and victim:GetAttribute("OutOfDanger") == true and victimWaits(model) and not RadioCatalog.Called("Ambulance") then
+		waiting += dt
+		if waiting >= Config.Radio.AMBULANCE_REMIND_SEC then
+			InstructorService.TriggerRule("RADIO_NO_AMBULANCE")
+		end
+	end
+end
+
+-- Nový scénář: prázdný přepis, žádná složka není přivolaná (volá ScenarioService)
+function RadioService.Reset()
+	run += 1
+	lineCount, staged, waiting, firesAtStart = 0, 0, 0, 0
+	ServiceVehicle.Reset()
+	folder:ClearAllChildren()
+	for name in pairs(folder:GetAttributes()) do
+		folder:SetAttribute(name, nil)
+	end
+end
+
+function RadioService.Init()
+	folder = Instance.new("Folder")
+	folder.Name = "Radio"
+	folder.Parent = ReplicatedStorage
+
+	Remotes.Get("RadioAction").OnServerEvent:Connect(onAction)
+
+	local accum = 0.0
+	RunService.Heartbeat:Connect(function(dt)
+		accum += dt
+		if accum >= STEP then
+			if running() then
+				step(accum)
+			end
+			accum = 0.0
+		end
+	end)
+end
+
+return RadioService
+]]></string>
+          </Properties>
+        </Item>
+        <Item class="ModuleScript" referent="61">
           <Properties>
             <string name="Name">ScenarioService</string>
             <string name="Source"><![CDATA[--!strict
@@ -12998,6 +14407,7 @@ local RoleService = require(Core:WaitForChild("RoleService"))
 local StagingService = require(script.Parent:WaitForChild("StagingService"))
 local HoseService = require(script.Parent:WaitForChild("HoseService"))
 local PumpService = require(script.Parent:WaitForChild("PumpService"))
+local RadioService = require(script.Parent:WaitForChild("RadioService"))
 local HouseService = require(script.Parent:WaitForChild("HouseService"))
 local IncidentService = require(script.Parent:WaitForChild("IncidentService"))
 local CasualtyService = require(script.Parent:WaitForChild("CasualtyService"))
@@ -13043,6 +14453,7 @@ function ScenarioService.LoadScenario(scenarioId: Types.ScenarioId, variant: str
 	HoseService.Reset()
 	PumpService.Reset()
 	InstructorService.ResetLog()
+	RadioService.Reset()
 
 	local simState = ReplicatedStorage:FindFirstChild("SimulationState")
 	if simState then
@@ -13113,7 +14524,7 @@ return ScenarioService
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="58">
+        <Item class="ModuleScript" referent="62">
           <Properties>
             <string name="Name">StagingService</string>
             <string name="Source"><![CDATA[--!strict
@@ -13285,7 +14696,7 @@ return StagingService
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="59">
+        <Item class="ModuleScript" referent="63">
           <Properties>
             <string name="Name">StretcherService</string>
             <string name="Source"><![CDATA[--!strict
@@ -14028,7 +15439,7 @@ return StretcherService
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="60">
+        <Item class="ModuleScript" referent="64">
           <Properties>
             <string name="Name">TrafficService</string>
             <string name="Source"><![CDATA[--!strict
@@ -14524,7 +15935,7 @@ return TrafficService
 ]]></string>
           </Properties>
         </Item>
-        <Item class="ModuleScript" referent="61">
+        <Item class="ModuleScript" referent="65">
           <Properties>
             <string name="Name">VentilationService</string>
             <string name="Source"><![CDATA[--!strict
@@ -14674,15 +16085,15 @@ return VentilationService
       </Item>
     </Item>
   </Item>
-  <Item class="StarterPlayer" referent="62">
+  <Item class="StarterPlayer" referent="66">
     <Properties>
       <string name="Name">StarterPlayer</string>
     </Properties>
-    <Item class="StarterPlayerScripts" referent="63">
+    <Item class="StarterPlayerScripts" referent="67">
       <Properties>
         <string name="Name">StarterPlayerScripts</string>
       </Properties>
-      <Item class="LocalScript" referent="64">
+      <Item class="LocalScript" referent="68">
         <Properties>
           <string name="Name">Client</string>
           <string name="Source"><![CDATA[--!strict
@@ -14695,6 +16106,7 @@ local StartMenuController = require(Controllers:WaitForChild("StartMenuControlle
 local DriveController = require(Controllers:WaitForChild("DriveController"))
 local ObjectiveController = require(Controllers:WaitForChild("ObjectiveController"))
 local RoleMenuController = require(Controllers:WaitForChild("RoleMenuController"))
+local RadioController = require(Controllers:WaitForChild("RadioController"))
 local HoseVisualController = require(Controllers:WaitForChild("HoseVisualController"))
 local HoseCarryController = require(Controllers:WaitForChild("HoseCarryController"))
 local CasPromptController = require(Controllers:WaitForChild("CasPromptController"))
@@ -14724,6 +16136,7 @@ StartMenuController.Init()
 DriveController.Init()
 ObjectiveController.Init()
 RoleMenuController.Init()
+RadioController.Init()
 HoseVisualController.Init()
 HoseCarryController.Init()
 CasPromptController.Init()
@@ -14751,11 +16164,11 @@ SoundController.Init()
 print("[Client] FireTrainer v2 úspěšně inicializován.")
 ]]></string>
         </Properties>
-        <Item class="Folder" referent="65">
+        <Item class="Folder" referent="69">
           <Properties>
             <string name="Name">Controllers</string>
           </Properties>
-          <Item class="ModuleScript" referent="66">
+          <Item class="ModuleScript" referent="70">
             <Properties>
               <string name="Name">AimCameraController</string>
               <string name="Source"><![CDATA[--!strict
@@ -14890,7 +16303,7 @@ return AimCameraController
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="67">
+          <Item class="ModuleScript" referent="71">
             <Properties>
               <string name="Name">CarryController</string>
               <string name="Source"><![CDATA[--!strict
@@ -14903,6 +16316,7 @@ local UserInputService = game:GetService("UserInputService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local RadioCatalog = require(Shared:WaitForChild("RadioCatalog"))
 local Remotes = require(Shared:WaitForChild("Net"):WaitForChild("Remotes"))
 local Theme = require(script.Parent.Parent:WaitForChild("UI"):WaitForChild("Theme"))
 
@@ -14989,8 +16403,10 @@ function CarryController.Init()
 		hint.Visible = mine ~= nil
 		if mine then
 			local own = player.Character and player.Character:GetAttribute("CarryHint")
-			hint.Size = UDim2.fromOffset(if own then 560 else 430, 30)
-			hint.Text = if typeof(own) == "string" then own else (if mine == "Drag" then "Táhnete osobu" else "Nesete osobu") .. " k vozu záchranné služby  |  G položit na zem"
+			hint.Size = UDim2.fromOffset(if own then 560 else 520, 30)
+			hint.Text = if typeof(own) == "string" then own else (if mine == "Drag" then "Táhnete osobu" else "Nesete osobu")
+				.. (if RadioCatalog.IsHere("Ambulance") then " k vozu záchranné služby" else " do bezpečí, sanitka tu ještě není")
+				.. "  |  G položit na zem"
 		end
 	end)
 end
@@ -14999,7 +16415,7 @@ return CarryController
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="68">
+          <Item class="ModuleScript" referent="72">
             <Properties>
               <string name="Name">CasPromptController</string>
               <string name="Source"><![CDATA[--!strict
@@ -15147,7 +16563,7 @@ return CasPromptController
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="69">
+          <Item class="ModuleScript" referent="73">
             <Properties>
               <string name="Name">CasualtyController</string>
               <string name="Source"><![CDATA[--!strict
@@ -15347,7 +16763,7 @@ return CasualtyController
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="70">
+          <Item class="ModuleScript" referent="74">
             <Properties>
               <string name="Name">ConnectController</string>
               <string name="Source"><![CDATA[--!strict
@@ -15617,7 +17033,7 @@ return ConnectController
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="71">
+          <Item class="ModuleScript" referent="75">
             <Properties>
               <string name="Name">DistributorPanelController</string>
               <string name="Source"><![CDATA[--!strict
@@ -15786,7 +17202,7 @@ return DistributorPanelController
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="72">
+          <Item class="ModuleScript" referent="76">
             <Properties>
               <string name="Name">DriveController</string>
               <string name="Source"><![CDATA[--!strict
@@ -16270,7 +17686,7 @@ return DriveController
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="73">
+          <Item class="ModuleScript" referent="77">
             <Properties>
               <string name="Name">EquipmentController</string>
               <string name="Source"><![CDATA[--!strict
@@ -16663,7 +18079,7 @@ return EquipmentController
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="74">
+          <Item class="ModuleScript" referent="78">
             <Properties>
               <string name="Name">ExtinguisherController</string>
               <string name="Source"><![CDATA[--!strict
@@ -16933,7 +18349,7 @@ return ExtinguisherController
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="75">
+          <Item class="ModuleScript" referent="79">
             <Properties>
               <string name="Name">FanController</string>
               <string name="Source"><![CDATA[--!strict
@@ -17007,7 +18423,7 @@ return FanController
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="76">
+          <Item class="ModuleScript" referent="80">
             <Properties>
               <string name="Name">FireEffectsController</string>
               <string name="Source"><![CDATA[--!strict
@@ -17254,7 +18670,7 @@ return FireEffectsController
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="77">
+          <Item class="ModuleScript" referent="81">
             <Properties>
               <string name="Name">HandToolController</string>
               <string name="Source"><![CDATA[--!strict
@@ -17310,7 +18726,7 @@ return HandToolController
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="78">
+          <Item class="ModuleScript" referent="82">
             <Properties>
               <string name="Name">HoseCarryController</string>
               <string name="Source"><![CDATA[--!strict
@@ -17882,7 +19298,7 @@ return HoseCarryController
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="79">
+          <Item class="ModuleScript" referent="83">
             <Properties>
               <string name="Name">HoseVisualController</string>
               <string name="Source"><![CDATA[--!strict
@@ -18190,7 +19606,7 @@ return HoseVisualController
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="80">
+          <Item class="ModuleScript" referent="84">
             <Properties>
               <string name="Name">NozzleController</string>
               <string name="Source"><![CDATA[--!strict
@@ -18765,7 +20181,7 @@ return NozzleController
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="81">
+          <Item class="ModuleScript" referent="85">
             <Properties>
               <string name="Name">ObjectiveController</string>
               <string name="Source"><![CDATA[--!strict
@@ -18777,6 +20193,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+local RadioCatalog = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("RadioCatalog"))
 local Theme = require(script.Parent.Parent:WaitForChild("UI"):WaitForChild("Theme"))
 
 local ObjectiveController = {}
@@ -18801,6 +20218,16 @@ local function casText(model: Instance, what: string): string
 	return "1. CAS zajistit: klíny, brzda, majáky"
 end
 
+-- Osoba je venku: záchrannou službu musí velitel nejdřív přivolat
+local function handOverText(): string
+	if RadioCatalog.IsHere("Ambulance") then
+		return "Záchrana: předat osobu záchrance"
+	elseif RadioCatalog.Called("Ambulance") then
+		return "Záchrana: sanitka je na cestě"
+	end
+	return "Záchrana: přivolat sanitku (1)"
+end
+
 local HOUSE_STEPS: { Step } = {
 	{ Attribute = "CasDone", Text = function(house)
 		return casText(house, "domu")
@@ -18823,7 +20250,7 @@ local HOUSE_STEPS: { Step } = {
 		return "6. Vstup do domu s maskou IDP"
 	end },
 	{ Attribute = "RescueDone", Text = function(house)
-		return if house:GetAttribute("VictimOut") == true then "7. Záchrana: předat osobu záchrance" else "7. Záchrana osoby z patra"
+		return if house:GetAttribute("VictimOut") == true then "7. " .. handOverText() else "7. Záchrana osoby z patra"
 	end },
 	{ Attribute = "FiresDone", Text = function(house)
 		return string.format("8. Hašení: zbývá ohnisek %d", num(house, "FiresLeft"))
@@ -18872,7 +20299,10 @@ local INCIDENT_STEPS: { Step } = {
 	{ Attribute = "RescueDone", Text = function()
 		return "9. Řidič vynesený mimo zónu"
 	end },
-	{ Attribute = "DriverDone", Text = function()
+	{ Attribute = "DriverDone", Text = function(site)
+		if site:GetAttribute("RescueDone") == true and site:GetAttribute("DriverDone") ~= true then
+			return "10. " .. handOverText()
+		end
 		return "10. Řidič předaný záchrance"
 	end },
 	{ Attribute = "AroundDone", Text = function(site)
@@ -18885,7 +20315,10 @@ local INCIDENT_STEPS: { Step } = {
 		return string.format("13. Oplach po odchodu ze zóny: zbývá %d", num(site, "DeconLeft"))
 	end },
 	{ Attribute = "AllDone", Text = function(site)
-		return if site:GetAttribute("UnitHere") == true then "14. Předat místo předurčené jednotce" else "14. Předání: jednotka je na cestě"
+		if site:GetAttribute("UnitHere") == true then
+			return "14. Předat místo předurčené jednotce"
+		end
+		return if site:GetAttribute("UnitComing") == true then "14. Předání: jednotka je na cestě" else "14. Předání: přivolat jednotku (1)"
 	end },
 }
 
@@ -18994,7 +20427,7 @@ local GARAGE_STEPS: { Step } = {
 		return "6. Vstup do garáže s maskou IDP"
 	end },
 	{ Attribute = "RescueDone", Text = function(garage)
-		return if garage:GetAttribute("VictimOut") == true then "7. Záchrana: předat osobu záchrance" else "7. Záchrana osoby z garáže"
+		return if garage:GetAttribute("VictimOut") == true then "7. " .. handOverText() else "7. Záchrana osoby z garáže"
 	end },
 	{ Attribute = "FiresDone", Text = function(garage)
 		return string.format("8. Hašení: zbývá ohnisek %d", num(garage, "FiresLeft"))
@@ -19095,7 +20528,7 @@ return ObjectiveController
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="82">
+          <Item class="ModuleScript" referent="86">
             <Properties>
               <string name="Name">PumpPanelController</string>
               <string name="Source"><![CDATA[--!strict
@@ -19676,7 +21109,374 @@ return PumpPanelController
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="83">
+          <Item class="ModuleScript" referent="87">
+            <Properties>
+              <string name="Name">RadioController</string>
+              <string name="Source"><![CDATA[--!strict
+-- Vysílačka velitele (klávesa 1 nebo tlačítko vedle horní lišty): displej s provozem, hlášení a přivolání složek.
+-- Okno jen posílá volbu na server, platnost hlášení posuzuje RadioService.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserInputService = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local RadioCatalog = require(Shared:WaitForChild("RadioCatalog"))
+local Remotes = require(Shared:WaitForChild("Net"):WaitForChild("Remotes"))
+local Theme = require(script.Parent.Parent:WaitForChild("UI"):WaitForChild("Theme"))
+
+local RadioController = {}
+
+local KEY = Enum.KeyCode.One
+local WIDTH, HEIGHT = 620, 500
+local LINES = 6 -- kolik posledních zpráv ukazuje displej
+local ROW = 32
+local LCD = Color3.fromRGB(176, 196, 150)
+local LCD_TEXT = Color3.fromRGB(24, 34, 20)
+local CASE = Color3.fromRGB(30, 32, 36)
+
+local player = Players.LocalPlayer
+
+type Row = { Button: TextButton, Update: () -> () }
+
+local function label(parent: Instance, text: string, size: number, x: number, y: number, w: number, h: number, color: Color3): TextLabel
+	local l = Instance.new("TextLabel")
+	l.BackgroundTransparency = 1
+	l.Font = Enum.Font.SourceSansBold
+	l.TextSize = size
+	l.TextColor3 = color
+	l.TextXAlignment = Enum.TextXAlignment.Left
+	l.Position = UDim2.fromOffset(x, y)
+	l.Size = UDim2.fromOffset(w, h)
+	l.Text = text
+	l.Parent = parent
+	return l
+end
+
+local function button(parent: Instance, name: string, x: number, y: number, w: number, onClick: () -> ()): TextButton
+	local b = Instance.new("TextButton")
+	b.Name = name
+	b.Font = Enum.Font.SourceSansBold
+	b.TextSize = 15
+	b.TextColor3 = Theme.Colors.TextMain
+	b.TextXAlignment = Enum.TextXAlignment.Left
+	b.BackgroundColor3 = Theme.Colors.BgButton
+	b.Position = UDim2.fromOffset(x, y)
+	b.Size = UDim2.fromOffset(w, ROW - 5)
+	b.Parent = parent
+	Theme.Corner(b, 5)
+	local pad = Instance.new("UIPadding")
+	pad.PaddingLeft = UDim.new(0, 9)
+	pad.Parent = b
+	b.MouseButton1Click:Connect(onClick)
+	return b
+end
+
+local function send(action: string, a: any, b: any)
+	Remotes.Get("RadioAction"):FireServer(action, a, b)
+end
+
+local function running(): boolean
+	local simState = ReplicatedStorage:FindFirstChild("SimulationState")
+	return simState ~= nil and simState:GetAttribute("Phase") == "Running" and simState:GetAttribute("GameOver") ~= true
+end
+
+function RadioController.Init()
+	local folder = ReplicatedStorage:WaitForChild("Radio")
+
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "RadioGui"
+	gui.ResetOnSpawn = false
+	gui.DisplayOrder = 6
+	gui.Parent = player:WaitForChild("PlayerGui")
+
+	-- Tlačítko vedle horní lišty připomíná další hlášení
+	local open = Instance.new("TextButton")
+	open.Name = "Otevrit"
+	open.Position = UDim2.fromOffset(390, 14)
+	open.Size = UDim2.fromOffset(250, 40)
+	open.BackgroundColor3 = Theme.Colors.BgDark
+	open.BackgroundTransparency = 0.12
+	open.Font = Enum.Font.SourceSansBold
+	open.TextSize = 14
+	open.TextColor3 = Theme.Colors.TextMain
+	open.Visible = false
+	open.Parent = gui
+	Theme.Corner(open, 8)
+	Theme.Stroke(open)
+
+	local case = Instance.new("Frame")
+	case.Name = "Vysilacka"
+	case.AnchorPoint = Vector2.new(0.5, 0.5)
+	case.Position = UDim2.fromScale(0.5, 0.53)
+	case.Size = UDim2.fromOffset(WIDTH, HEIGHT)
+	case.BackgroundColor3 = CASE
+	case.Visible = false
+	case.Parent = gui
+	Theme.Corner(case, 18)
+	Theme.Stroke(case, Color3.fromRGB(78, 82, 90), 2)
+	local scale = Instance.new("UIScale")
+	scale.Parent = case
+
+	-- Anténa a otočné knoflíky nad přístrojem
+	for _, part in ipairs({ { 44, 22, 46 }, { 110, 34, 14 }, { 160, 34, 14 } }) do
+		local f = Instance.new("Frame")
+		f.AnchorPoint = Vector2.new(0, 1)
+		f.Position = UDim2.fromOffset(part[1], 2)
+		f.Size = UDim2.fromOffset(part[2], part[3])
+		f.BackgroundColor3 = Color3.fromRGB(18, 19, 22)
+		f.ZIndex = 0
+		f.Parent = case
+		Theme.Corner(f, 5)
+	end
+
+	label(case, "VYSÍLAČKA VELITELE", 16, 22, 10, 300, 24, Theme.Colors.AccentAmber)
+	local close = button(case, "Zavrit", WIDTH - 104, 10, 84, function()
+		case.Visible = false
+	end)
+	close.Text = "Zavřít (1)"
+	close.Modal = true -- v pohledu z očí uvolní kurzor
+
+	local lcd = Instance.new("Frame")
+	lcd.Position = UDim2.fromOffset(20, 42)
+	lcd.Size = UDim2.fromOffset(WIDTH - 40, LINES * 21 + 12)
+	lcd.BackgroundColor3 = LCD
+	lcd.ClipsDescendants = true
+	lcd.Parent = case
+	Theme.Corner(lcd, 6)
+	local lines: { TextLabel } = {}
+	local list = Instance.new("UIListLayout")
+	list.VerticalAlignment = Enum.VerticalAlignment.Bottom
+	list.SortOrder = Enum.SortOrder.LayoutOrder
+	list.Parent = lcd
+	for i = 1, LINES do
+		local l = label(lcd, "", 15, 0, 0, WIDTH - 40, 0, LCD_TEXT)
+		l.LayoutOrder = i
+		l.TextWrapped = true
+		l.AutomaticSize = Enum.AutomaticSize.Y
+		local pad = Instance.new("UIPadding")
+		pad.PaddingLeft = UDim.new(0, 10)
+		pad.PaddingRight = UDim.new(0, 10)
+		pad.PaddingBottom = UDim.new(0, 4)
+		pad.Parent = l
+		lines[i] = l
+	end
+
+	local top = 42 + LINES * 21 + 12 + 10
+	local function page(name: string): Frame
+		local f = Instance.new("Frame")
+		f.Name = name
+		f.BackgroundTransparency = 1
+		f.Position = UDim2.fromOffset(20, top)
+		f.Size = UDim2.fromOffset(WIDTH - 40, HEIGHT - top - 10)
+		f.Parent = case
+		return f
+	end
+	local main, survey = page("Hlavni"), page("Pruzkum")
+	survey.Visible = false
+
+	local rows: { Row } = {}
+	local half = (WIDTH - 50) / 2
+	local usable = false -- vysílačku smí hráč právě použít a kanál je volný
+
+	local function paint(b: TextButton, done: boolean, nextUp: boolean)
+		b.AutoButtonColor = usable and not done
+		b.TextTransparency = if usable or done then 0 else 0.5
+		b.BackgroundColor3 = if done then Theme.Colors.AccentGreen elseif nextUp and usable then Theme.Colors.AccentBlue else Theme.Colors.BgButton
+	end
+
+	-- Levý sloupec: hlášení v pořadí, v jakém po sobě následují
+	label(main, "HLÁŠENÍ", 14, 0, 0, half, 22, Theme.Colors.TextMuted)
+	local order: { { Key: string, Code: string? } } = {
+		{ Key = "02", Code = "02" },
+		{ Key = "Survey" },
+		{ Key = "03", Code = "03" },
+		{ Key = "04", Code = "04" },
+		{ Key = "Handover", Code = "57" },
+		{ Key = "Handover", Code = "58" },
+		{ Key = "Handover", Code = "59" },
+		{ Key = "05", Code = "05" },
+	}
+	for i, item in ipairs(order) do
+		local status = RadioCatalog.FindStatus(item.Code)
+		local b = button(main, item.Code or item.Key, 0, 24 + (i - 1) * ROW, half, function()
+			if status then
+				send("Status", status.Code)
+			elseif not RadioCatalog.Reported("Survey") then
+				main.Visible = false
+				survey.Visible = true
+			end
+		end)
+		table.insert(rows, {
+			Button = b,
+			Update = function()
+				local profile = RadioCatalog.Current()
+				local done = RadioCatalog.Reported(item.Code or item.Key)
+				local step = RadioCatalog.NextStep(profile)
+				b.Text = (if done then "✓ " else "") .. (if status then status.Code .. "  " .. status.Button else "Výsledek průzkumu…")
+				-- U úniku látky přebírá místo předurčená jednotka
+				local unused = profile ~= nil and profile.HandedToUnit == true and item.Code ~= nil and item.Code ~= "02" and item.Code ~= "05"
+				paint(b, done, step ~= nil and step.Key == item.Key)
+				if unused then
+					b.TextTransparency = 0.7
+				end
+			end,
+		})
+	end
+
+	-- Pravý sloupec: složky; po příjezdu se stejným tlačítkem ohlásí jejich kód
+	local right = half + 10
+	label(main, "PŘIVOLAT NA MÍSTO", 14, right, 0, half, 22, Theme.Colors.TextMuted)
+	for i, service in ipairs(RadioCatalog.Services) do
+		local b = button(main, service.Id, right, 24 + (i - 1) * ROW, half, function()
+			send(if RadioCatalog.IsHere(service.Id) then "Arrived" else "Call", service.Id)
+		end)
+		table.insert(rows, {
+			Button = b,
+			Update = function()
+				local here, called = RadioCatalog.IsHere(service.Id), RadioCatalog.Called(service.Id)
+				local done = RadioCatalog.Reported(service.Code)
+				b.Text = service.Title
+					.. (if done then ": na místě ✓" elseif here then ": ohlásit příjezd " .. service.Code elseif called then ": na cestě" else "")
+				paint(b, done, here)
+			end,
+		})
+	end
+	local hint = label(main, "", 14, right, 30 + #RadioCatalog.Services * ROW, half, 78, Theme.Colors.TextMuted)
+	hint.TextWrapped = true
+	hint.TextYAlignment = Enum.TextYAlignment.Top
+	hint.Font = Enum.Font.SourceSans
+
+	-- Druhá stránka: co se stalo a zda jsou ohrožené osoby
+	local picked: string? = nil
+	local persons: boolean? = nil
+	label(survey, "CO SE STALO", 14, 0, 0, half, 22, Theme.Colors.TextMuted)
+	for i, situation in ipairs(RadioCatalog.Situations) do
+		local b = button(survey, situation.Id, 0, 24 + (i - 1) * ROW, half, function()
+			picked = situation.Id
+		end)
+		b.Text = situation.Text
+		table.insert(rows, {
+			Button = b,
+			Update = function()
+				paint(b, false, picked == situation.Id)
+			end,
+		})
+	end
+	label(survey, "OHROŽENÉ OSOBY", 14, right, 0, half, 22, Theme.Colors.TextMuted)
+	for i, choice in ipairs({ { Name = "OsobyAno", Text = "Ano, na místě je ohrožená osoba", Value = true }, { Name = "OsobyNe", Text = "Ne", Value = false } }) do
+		local b = button(survey, choice.Name, right, 24 + (i - 1) * ROW, half, function()
+			persons = choice.Value
+		end)
+		b.Text = choice.Text
+		table.insert(rows, {
+			Button = b,
+			Update = function()
+				paint(b, false, persons == choice.Value)
+			end,
+		})
+	end
+	local function toMain()
+		survey.Visible = false
+		main.Visible = true
+	end
+	local report = button(survey, "Odeslat", right, 24 + 6 * ROW, half, function()
+		if picked and persons ~= nil and usable then
+			send("Survey", picked, persons)
+			toMain()
+		end
+	end)
+	report.Text = "Odeslat hlášení na KOPIS"
+	table.insert(rows, {
+		Button = report,
+		Update = function()
+			paint(report, false, picked ~= nil and persons ~= nil)
+		end,
+	})
+	button(survey, "Zpet", right, 24 + 7 * ROW, half, toMain).Text = "Zpět"
+
+	local function refreshLines()
+		local items = folder:GetChildren()
+		table.sort(items, function(a: Instance, b: Instance)
+			return a.Name < b.Name
+		end)
+		for i, l in ipairs(lines) do
+			local item = items[math.max(0, #items - LINES) + i]
+			l.Text = if item and item:IsA("StringValue") then string.format("%s: %s", tostring(item:GetAttribute("Speaker")), item.Value) else ""
+			l.Visible = l.Text ~= ""
+		end
+		if #items == 0 then
+			lines[LINES].Text = "Kanál je volný."
+			lines[LINES].Visible = true
+		end
+	end
+
+	local function refresh()
+		local visible = running()
+		open.Visible = visible
+		if not visible then
+			case.Visible = false
+			return
+		end
+		local mine = RadioCatalog.CanUse(player)
+		local busy = folder:GetAttribute("Busy") == true
+		usable = mine and not busy
+		local step = RadioCatalog.NextStep(RadioCatalog.Current())
+		open.Text = "Vysílačka (1)" .. (if not mine then ": má ji velitel" elseif step then "\nOhlásit: " .. step.Text else "\nVše ohlášeno")
+		if not case.Visible then
+			return
+		end
+		local camera = Workspace.CurrentCamera
+		if camera then
+			scale.Scale = math.clamp((camera.ViewportSize.Y - 90) / (HEIGHT + 50), 0.6, 1)
+		end
+		hint.Text = if not mine
+			then "Vysílá velitel zásahu, provoz můžete sledovat na displeji."
+			elseif busy then "Probíhá hovor s KOPIS…"
+			else "Zelená je ohlášeno, modrá je další na řadě. Složky volejte, až víte, co na místě potřebujete."
+		for _, row in ipairs(rows) do
+			row.Update()
+		end
+		refreshLines()
+	end
+
+	local function toggle()
+		if running() then
+			case.Visible = not case.Visible
+			toMain()
+			refresh()
+		end
+	end
+	open.MouseButton1Click:Connect(toggle)
+	UserInputService.InputBegan:Connect(function(input, processed)
+		if not processed and input.KeyCode == KEY then
+			toggle()
+		end
+	end)
+
+	-- Volba z minulého zásahu neplatí
+	task.spawn(function()
+		local simState = ReplicatedStorage:WaitForChild("SimulationState")
+		simState:GetAttributeChangedSignal("RunId"):Connect(function()
+			picked, persons = nil, nil
+			case.Visible = false
+		end)
+	end)
+
+	task.spawn(function()
+		while true do
+			refresh()
+			task.wait(0.2)
+		end
+	end)
+end
+
+return RadioController
+]]></string>
+            </Properties>
+          </Item>
+          <Item class="ModuleScript" referent="88">
             <Properties>
               <string name="Name">RoleMenuController</string>
               <string name="Source"><![CDATA[--!strict
@@ -19803,7 +21603,7 @@ return RoleMenuController
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="84">
+          <Item class="ModuleScript" referent="89">
             <Properties>
               <string name="Name">ScbaController</string>
               <string name="Source"><![CDATA[--!strict
@@ -19989,7 +21789,7 @@ return ScbaController
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="85">
+          <Item class="ModuleScript" referent="90">
             <Properties>
               <string name="Name">SoundController</string>
               <string name="Source"><![CDATA[--!strict
@@ -20292,7 +22092,7 @@ return SoundController
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="86">
+          <Item class="ModuleScript" referent="91">
             <Properties>
               <string name="Name">StartMenuController</string>
               <string name="Source"><![CDATA[--!strict
@@ -20428,6 +22228,11 @@ function StartMenuController.Init()
 	end
 	fit()
 	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
+	-- Velikost okna kamera zjistí až po spuštění, někdy později než gui
+	local cam = Workspace.CurrentCamera
+	if cam then
+		cam:GetPropertyChangedSignal("ViewportSize"):Connect(fit)
+	end
 
 	text(panel, "FIRETRAINER", 30, Theme.Colors.TextMain, UDim2.fromOffset(24, 14), UDim2.fromOffset(400, 34), true)
 	text(panel, "Výcvik hasičského družstva 1+5", 16, Theme.Colors.TextMuted, UDim2.fromOffset(24, 46), UDim2.fromOffset(400, 20))
@@ -20589,7 +22394,7 @@ return StartMenuController
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="87">
+          <Item class="ModuleScript" referent="92">
             <Properties>
               <string name="Name">StretcherController</string>
               <string name="Source"><![CDATA[--!strict
@@ -20771,7 +22576,7 @@ return StretcherController
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="88">
+          <Item class="ModuleScript" referent="93">
             <Properties>
               <string name="Name">ThermalCameraController</string>
               <string name="Source"><![CDATA[--!strict
@@ -21083,7 +22888,7 @@ return ThermalCameraController
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="89">
+          <Item class="ModuleScript" referent="94">
             <Properties>
               <string name="Name">ToastController</string>
               <string name="Source"><![CDATA[--!strict
@@ -21265,7 +23070,7 @@ return ToastController
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="90">
+          <Item class="ModuleScript" referent="95">
             <Properties>
               <string name="Name">TrafficController</string>
               <string name="Source"><![CDATA[--!strict
@@ -21350,7 +23155,7 @@ return TrafficController
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="91">
+          <Item class="ModuleScript" referent="96">
             <Properties>
               <string name="Name">VehicleLightsController</string>
               <string name="Source"><![CDATA[--!strict
@@ -21424,7 +23229,7 @@ return VehicleLightsController
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="92">
+          <Item class="ModuleScript" referent="97">
             <Properties>
               <string name="Name">WaterAimController</string>
               <string name="Source"><![CDATA[--!strict
@@ -21702,7 +23507,7 @@ return WaterAimController
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="93">
+          <Item class="ModuleScript" referent="98">
             <Properties>
               <string name="Name">WaterSpillController</string>
               <string name="Source"><![CDATA[--!strict
@@ -21915,11 +23720,11 @@ return WaterSpillController
             </Properties>
           </Item>
         </Item>
-        <Item class="Folder" referent="94">
+        <Item class="Folder" referent="99">
           <Properties>
             <string name="Name">UI</string>
           </Properties>
-          <Item class="ModuleScript" referent="95">
+          <Item class="ModuleScript" referent="100">
             <Properties>
               <string name="Name">PanelParts</string>
               <string name="Source"><![CDATA[--!strict
@@ -22127,7 +23932,7 @@ return PanelParts
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="96">
+          <Item class="ModuleScript" referent="101">
             <Properties>
               <string name="Name">Theme</string>
               <string name="Source"><![CDATA[--!strict
@@ -22165,7 +23970,7 @@ return Theme
 ]]></string>
             </Properties>
           </Item>
-          <Item class="ModuleScript" referent="97">
+          <Item class="ModuleScript" referent="102">
             <Properties>
               <string name="Name">ThermalScene</string>
               <string name="Source"><![CDATA[--!strict
@@ -22531,12 +24336,12 @@ return ThermalScene
       </Item>
     </Item>
   </Item>
-  <Item class="Workspace" referent="98">
+  <Item class="Workspace" referent="103">
     <Properties>
       <string name="Name">Workspace</string>
       <bool name="NeedsPivotMigration">false</bool>
     </Properties>
-    <Item class="Part" referent="99">
+    <Item class="Part" referent="104">
       <Properties>
         <string name="Name">Baseplate</string>
         <bool name="Anchored">true</bool>
@@ -22564,7 +24369,7 @@ return ThermalScene
         </Vector3>
       </Properties>
     </Item>
-    <Item class="SpawnLocation" referent="100">
+    <Item class="SpawnLocation" referent="105">
       <Properties>
         <string name="Name">SpawnLocation</string>
         <bool name="Anchored">true</bool>

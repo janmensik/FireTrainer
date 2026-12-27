@@ -131,6 +131,11 @@ function StartMenuController.Init()
 	end
 	fit()
 	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
+	-- Velikost okna kamera zjistí až po spuštění, někdy později než gui
+	local cam = Workspace.CurrentCamera
+	if cam then
+		cam:GetPropertyChangedSignal("ViewportSize"):Connect(fit)
+	end
 
 	text(panel, "FIRETRAINER", 30, Theme.Colors.TextMain, UDim2.fromOffset(24, 14), UDim2.fromOffset(400, 34), true)
 	text(panel, "Výcvik hasičského družstva 1+5", 16, Theme.Colors.TextMuted, UDim2.fromOffset(24, 46), UDim2.fromOffset(400, 20))

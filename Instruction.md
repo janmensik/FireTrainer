@@ -12,7 +12,7 @@ Tento dokument definuje kompletní zadání pro **verzi 2** výcvikového 3D sim
 
 * **Platforma:** Roblox Studio (Luau, 100% spravováno přes Rojo ze složky `src/`).
 * **Počet hráčů:** Flexibilně **1 až 6 hráčů** (od sólového výcviku/testování až po plné **Družstvo 1+5**).
-* **Herní filozofie:** **Volný taktický sandbox (Free Sandbox)** bez umělých kolejnic, bez zamykání postupu a bez nucených tabletových/KOPIS dialogů.
+* **Herní filozofie:** **Volný taktický sandbox (Free Sandbox)** bez umělých kolejnic, bez zamykání postupu a bez nucených dialogů. Hlášení na KOPIS vybírá velitel z menu vysílačky (4.9) a hašení na ně nečeká.
   * Hra automaticky rozpoznává stav zásahu čistě z **fyzických akcí hráčů v prostoru**.
   * Taktické a bezpečnostní chyby nejsou samy o sobě trestány koncem hry, ale **reálnými fyzikálními následky** v prostředí (popálení, výšleh plamene, zpětný ráz, udušení v kouři, prasknutí hadice, poškození CAS teplem, opětovné vzplanutí) doplněnými o **instruktorské upozornění (Toast)** s odkazem na konkrétní metodický list Bojového řádu.
 * **Jazyk:** 100% čeština v dokumentaci, komentářích i herním rozhraní.
@@ -104,7 +104,7 @@ Dvoupodlažní dům u silnice. V přízemí hoří kuchyň s unikajícím plynem
   4. **Žebřík:** vzít ho ze střechy CAS a ustavit k oknu v patře mimo plameny z okna pod ním, kolega jistí patku. Žebřík s hasičem nelze odnést.
   5. **Proud pod tlakem** připravený u vchodu ještě před otevřením dveří (`ML P.8`).
   6. **Vstup:** vypáčit dveře Halliganem, vstupovat s maskou IDP a nejméně ve dvou. Dveře jdou otevřít i bez zavodněného proudu, hra to ale zapíše jako chybu (`ML P.8`).
-  7. **Záchrana osoby** z ložnice v patře: odnést ji až na nosítka k přistavenému vozu záchranné služby.
+  7. **Záchrana osoby** z ložnice v patře: odnést ji až na nosítka k vozu záchranné služby, který velitel přivolá vysílačkou.
   8. **Hašení:** všechna čtyři ohniska v obou podlažích.
   9. **Odvětrání:** prorazit okno a vyfoukat kouř z obou podlaží ventilátorem PPV od vchodu (`ML P.10`, `ML P.12`).
 
@@ -118,11 +118,11 @@ Nehoda valníku na vzdáleném konci silnice, ze kterého vypadl IBC kontejner a
   4. **Dekontaminace:** z technické rolety vzít soupravu a postavit improvizované stanoviště na hranici zóny (15 až 23 m od úniku) na návětrné straně. Musí stát dřív, než někdo vstoupí do zóny.
   5. **Trojitá ochrana:** proud pod tlakem, práškový a CO2 přístroj připravené u hranice zóny, nejdál 23 m od úniku (`ML L.4`).
   6. **Maska IDP:** do zóny se vstupuje jen s ní.
-  7. **Řidič:** vynést mimo zónu a odnést až na nosítka k přistavenému vozu záchranné služby.
+  7. **Řidič:** vynést mimo zónu a odnést až na nosítka k vozu záchranné služby, který velitel přivolá vysílačkou.
   8. **Okolí:** varovat obyvatele domu, odpojit akumulátor vozidla, utěsnit kanálovou vpusť rychloucpávkou.
   9. **Vítr:** po 4 minutách se stočí, směr ukazuje větrný rukáv u silnice.
   10. **Oplach:** každý, kdo byl v zóně, se na dekontaminačním stanovišti opláchne.
-  11. **Předání:** po 6 minutách přijede předurčená jednotka a zastaví za první CAS. Místo převezme, až je vše ostatní splněné.
+  11. **Předání:** velitel vysílačkou přivolá předurčenou jednotku, ta za 2 minuty přijede a zastaví za první CAS. Místo převezme, až je vše ostatní splněné.
 * **Zatím chybí:** účinky látky a měření, její rozpoznání a hlášení, následky chyb v zóně, jištění a hlídání vzduchu.
 
 ### Záchrana osob, padlí hasiči a Game Over
@@ -257,6 +257,17 @@ Ovládání u zadní rolety CAS klávesou `F`. Okno má podobu skutečného pane
   * `od 430 °C`: červená (aktivní hoření).
   * Kouř obraz neruší, přes sklo ale termokamera nevidí.
 * Uprostřed displeje termokamery je **křížový bodový teploměr** ukazující přesnou teplotu zaměřeného povrchu v `°C` (funguje i přes kouř, takže VZ najde ohniska i hledané osoby v zakouřené garáži!).
+
+### 4.9 Vysílačka velitele
+Otevírá se klávesou `1` nebo tlačítkem vedle horní lišty. Má ji velitel zásahu. Když funkce není obsazená nebo velitel padl, může ji použít kdokoli z družstva, ostatní vidí jen displej s provozem. Vše se vybírá z menu, nic se nepíše ani neříká.
+
+* **Hlášení v pořadí:** příjezd na místo `02`, výsledek průzkumu, lokalizace `03`, likvidace `04`, předání místa `57` majiteli, `58` uživateli nebo `59` Policii ČR, odjezd `05`. Čísla jsou z Řádu rádiových komunikací HZS ČR (2020), příloha č. 3.
+* **Výsledek průzkumu a přivolání složky** začínají kódem `09` (žádost o spojení), KOPIS vyzve velitele a ten předá zprávu.
+* **Průzkum:** velitel vybere, co se stalo a zda jsou ohrožené osoby. Jde to až po splnění kroku průzkumu a nesprávná volba neprojde.
+* **Lokalizace a likvidace** podle vyhlášky č. 247/2001 Sb., § 15. Ve hře: lokalizace, když hoří nejvýš polovina původních ohnisek (v domě i se zavřeným plynem), likvidace po uhašení všech ohnisek, u LPG až po zastavení úniku a u elektromobilu po ochlazení baterie.
+* **Únik látky:** lokalizace a likvidace požáru se nehlásí, místo přebírá předurčená jednotka. Ta přijede 2 minuty po přivolání.
+* **Složky:** záchranná služba `22`, Policie ČR `21`, hasiči na nebezpečné látky `20`, technik elektřiny `25`, technik plynu `24`. Na místě nejsou od začátku, přijedou po přivolání (zkrácený čas) a velitel může jejich příjezd ohlásit kódem.
+* **Uzavřená silnice:** přivolané vozy objedou kužely i pásku, když je třeba i po krajnici. Pokud uzávěra průjezd nenechá, vůz zastaví před ní a zraněného jde předat tam.
 
 ---
 

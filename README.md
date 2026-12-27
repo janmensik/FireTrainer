@@ -90,8 +90,26 @@ Vlevo klikněte na svou funkci v družstvu, vpravo se volí scénář. Zásah sp
 | `H` | smotat hadici bez tlaku |
 | `T` | táhnout osobu po zemi |
 | `Tab` | deník zásahu |
+| `1` | vysílačka velitele |
 
 Hasič nese vždy jen jednu věc. Když hra hlásí plné ruce, odložte věc klávesou `G` nebo ji vraťte do rolety.
+
+### Vysílačka
+
+Vysílačku má velitel. Když jeho funkce není obsazená, může ji použít kdokoli. Otevřete ji klávesou `1` nebo tlačítkem nahoře vedle lišty a hlášení vyberte myší, nic se nepíše. Vlevo jsou hlášení v pořadí, v jakém po sobě následují: modré je na řadě, zelené už je ohlášené. Vpravo přivoláte další složky. **Sanitka na místě není od začátku**, přijede asi 40 sekund po zavolání. Totéž platí pro policii, hasiče na nebezpečné látky a techniky elektřiny a plynu: bez přivolání nepřijede nikdo.
+
+Pořadí hlášení:
+
+1. příjezd na místo (`02`)
+2. výsledek průzkumu: co se stalo a jestli je někdo ohrožený
+3. lokalizace požáru (`03`)
+4. likvidace požáru (`04`)
+5. předání místa majiteli (`57`), uživateli (`58`) nebo policii (`59`)
+6. odjezd (`05`)
+
+Když hlášení vyberete předčasně nebo nesprávně, neprojde a hra napíše proč. Při úniku nebezpečné látky se lokalizace a likvidace nehlásí, místo převezme předurčená jednotka asi 2 minuty po přivolání.
+
+Přivolané vozy kužely a pásku objedou. Když je silnice uzavřená celá, zastaví před uzávěrou a zraněného předáte tam.
 
 ### Nosítka
 

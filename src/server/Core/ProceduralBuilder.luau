@@ -14,7 +14,6 @@ local CarBuilder = require(script.Parent:WaitForChild("CarBuilder"))
 local CasBuilder = require(script.Parent:WaitForChild("CasBuilder"))
 local HouseBuilder = require(script.Parent:WaitForChild("HouseBuilder"))
 local IncidentBuilder = require(script.Parent:WaitForChild("IncidentBuilder"))
-local VanBuilder = require(script.Parent:WaitForChild("VanBuilder"))
 local VictimBuilder = require(script.Parent:WaitForChild("VictimBuilder"))
 
 local ProceduralBuilder = {}
@@ -621,22 +620,22 @@ function ProceduralBuilder.BuildGarageScenario(container: Instance)
 	addVictim(origin * CFrame.new(-5.2, 0.9, -5.5), garage)
 
 	garage.Parent = container
-	-- Mimo osu vrat i odvod kouře zadním oknem, zádí k zásahu
-	VanBuilder.Ambulance(container, CFrame.new(21, 0, 26) * CFrame.Angles(0, math.pi, 0))
+	-- Kam zaparkuje přivolaná sanitka: mimo osu vrat i odvod kouře zadním oknem, zádí k zásahu
+	container:SetAttribute("Spot_Ambulance", CFrame.new(21, 0, 26) * CFrame.Angles(0, math.pi, 0))
 end
 
 -- Scénář C: Požár rodinného domu vpravo od silnice, průčelím k ní
 function ProceduralBuilder.BuildHouseScenario(container: Instance): Model
 	ProceduralBuilder.BuildEnvironment(container)
-	-- Na návětrné straně, zádí k zásahu; nosítka jsou asi 20 m od domu, mimo práci družstva
-	VanBuilder.Ambulance(container, CFrame.new(21, 0, -110))
+	-- Přivolaná sanitka zaparkuje na návětrné straně, zádí k zásahu; nosítka jsou asi 20 m od domu, mimo práci družstva
+	container:SetAttribute("Spot_Ambulance", CFrame.new(21, 0, -110))
 	return HouseBuilder.Build(container, CFrame.new(40, 0, -28) * CFrame.Angles(0, math.rad(-90), 0), addFireNode, addVictim)
 end
 
 -- Scénář D: nehoda nákladního auta na vzdáleném konci silnice
 function ProceduralBuilder.BuildIncidentScenario(container: Instance): Model
 	ProceduralBuilder.BuildEnvironment(container)
-	VanBuilder.Ambulance(container, CFrame.new(-23, 0, -6) * CFrame.Angles(0, math.pi, 0))
+	container:SetAttribute("Spot_Ambulance", CFrame.new(-23, 0, -6) * CFrame.Angles(0, math.pi, 0))
 	return IncidentBuilder.Build(container, CFrame.new(5.5, 0, Config.Incident.SITE_Z) * CFrame.Angles(0, math.rad(14), 0), addVictim)
 end
 

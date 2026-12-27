@@ -220,10 +220,18 @@ Config.Incident = {
 	WIND_TURN_SEC = 20.0, -- jak dlouho se vítr stáčí
 	WIND_TURN_DEG = 75.0,
 	WIND_CHECK_SEC = 45.0, -- do kdy si má družstvo změny větru všimnout bez upozornění
-	UNIT_SEC = 360.0, -- příjezd předurčené jednotky (zkrácený čas)
+	UNIT_SEC = 120.0, -- od přivolání do příjezdu předurčené jednotky (zkrácený čas)
 	UNIT_GAP = 30.0, -- studs mezi středem první CAS a středem vozu, který zastaví za ní
 	UNIT_RUN = 150.0, -- studs, z jaké dálky vůz předurčené jednotky přijíždí
 	UNIT_SPEED = 22.0, -- studs/s, průměr při příjezdu
+}
+
+-- Vysílačka velitele (RadioService)
+Config.Radio = {
+	TALK_SEC = 1.6, -- s mezi replikami hovoru s KOPIS
+	ARRIVAL_REMIND_SEC = 60.0, -- od zaparkování CAS do upozornění, že chybí hlášení o příjezdu
+	AMBULANCE_REMIND_SEC = 15.0, -- od vynesení osoby do upozornění, že nikdo nevolal záchrannou službu
+	LOCALIZED_SHARE = 0.5, -- lokalizace: hoří nejvýš tento podíl původních ohnisek
 }
 
 -- Dýchací technika (IDP / SCBA) a nebezpečí

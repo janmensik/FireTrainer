@@ -23,6 +23,7 @@ FireTrainer/
     │   ├── Types.luau            # Sdílené Luau typy (RoleId, BranchState, FireZone, ScenarioDef...)
     │   ├── WaterNetworkGraph.luau# Čistě funkční řešič tlaků, průtoků, ztrát a zásobování
     │   ├── RoleCatalog.luau      # Definice rolí 1+5 (VZ, S, H1..H4) a oprávnění
+    │   ├── RadioCatalog.luau     # Vysílačka: kódy hlášení, složky k přivolání, výsledky průzkumu, kdo smí vysílat
     │   ├── ScenarioCatalog.luau  # Seznam scénářů pro úvodní menu i server
     │   ├── Arrival.luau          # Zda je družstvo ještě na cestě
     │   ├── Cordon.luau           # Jak velkou část obvodu kolem místa uzavírá páska
@@ -46,7 +47,9 @@ FireTrainer/
     │   │   ├── HouseBuilder.luau         # Dvoupodlažní rodinný dům pro scénář požáru domu
     │   │   ├── IncidentBuilder.luau      # Nehoda valníku pro scénář úniku látky
     │   │   ├── StretcherBuilder.luau     # Rozložená zdravotnická nosítka
-    │   │   ├── VanBuilder.luau           # Vůz záchranné služby s nosítky
+    │   │   ├── VanBuilder.luau           # Dodávky složek: záchranná služba s nosítky, policie, technici
+    │   │   ├── RoutePlanner.luau         # Trasa vozu po silnici kolem kuželů, pásky a CAS (čistý výpočet)
+    │   │   ├── ServiceVehicle.luau       # Příjezd přivolané složky po silnici a volné místo k zaparkování
     │   │   ├── UnitTruckBuilder.luau     # Vůz předurčené jednotky odvozený z CAS
     │   │   ├── DeconBuilder.luau         # Improvizované dekontaminační stanoviště
     │   │   └── FirefighterOutfit.luau    # Výstroj hasiče a tři stavy IDP
@@ -58,6 +61,7 @@ FireTrainer/
     │   │   ├── HouseService.luau         # Požár domu: obhlídka, elektřina, plyn, vstup, plnění kroků
     │   │   ├── IncidentService.luau      # Únik látky: CAS, zóna, řidič, okolí, vítr, předání
     │   │   ├── ChecklistService.luau     # Kroky zásahu u hořícího auta (benzin, LPG, elektromobil), garáže a část kroků domu
+    │   │   ├── RadioService.luau         # Vysílačka velitele: platnost hlášení, hovor s KOPIS, přivolání složek
     │   │   ├── LadderService.luau        # Ustavení a odnesení nastavovacího žebříku
     │   │   ├── DriveService.luau         # Posádka v kabině CAS, jízda na místo zásahu, zařazení P
     │   │   ├── StagingService.luau       # Postavení CAS na scénu, hodnocení místa po dojezdu, klíny, majáky
@@ -74,6 +78,7 @@ FireTrainer/
         │   ├── StartMenuController.luau  # Úvodní menu (tlačítko Menu ho otevře i během zásahu)
         │   ├── ObjectiveController.luau  # Přehled kroků zásahu vlevo, pro každý scénář a pohon auta
         │   ├── RoleMenuController.luau   # Horní lišta: role 1+5, tlačítko menu
+        │   ├── RadioController.luau      # Okno vysílačky (1): displej, hlášení, složky, výsledek průzkumu
         │   ├── DriveController.luau      # Řízení CAS, deska řidiče, VRZ, sváděcí rampa, kamera
         │   ├── HoseVisualController.luau # Klientem renderované lomené Beam segmenty hadic podle terénu
         │   ├── HoseCarryController.luau  # Náhled délky a napnutí při tažení hadice (Walk-and-Lay)
@@ -121,6 +126,7 @@ FireTrainer/
   * Globální stav zásahu (režim, vítr, scénář) -> `ReplicatedStorage.SimulationState` (atributy). Úvodní menu používá `Phase` (`"Lobby"` \| `"Running"`), `RunId` (roste s každým zahájením), `GameOver` (padlo celé družstvo; `Continue` a `ToLobby` přijme server jen tehdy a od velitele), `PickedId` a `PickedVariant`.
   * Vybavení v CAS -> `ReplicatedStorage.CasStock`, atribut na každý druh (počet kusů, `-1` = neomezeně). Počty a strany vozu určuje `EquipmentCatalog.luau`, náhledy modelů jsou v `ReplicatedStorage.EquipmentModels`.
   * Postavy se neobnovují samy (`Players.CharacterAutoLoads = false`), vytváří je `CasualtyService` a `LobbyService`. Padlý hráč má atribut `Down`, postava s osobou v rukou atribut `CarryMode` (`"Arms"` \| `"Drag"`).
+  * Vysílačka -> `ReplicatedStorage.Radio`, atributy `Reported_<kód>`, `Reported_Survey`, `Reported_Handover`, `Called_<složka>`, `Here_<složka>` a `Busy` (probíhá hovor); děti `StringValue` jsou přepis provozu.
   * Obsazení rolí -> `ReplicatedStorage.RoleAssignments`. Role se po připojení nepřidělují samy: hráč si ji vybere v menu, nebo dostane první volnou při zahájení.
   * Síťová vodní topologie (jednotlivé uzly a větve) -> `ReplicatedStorage.WaterBranches` (podsložky pro `Pump`, `LineB`, `Distributor`, `LineC1`, `LineC2`, `SupplyB`, každá se svými atributy `Pressure`, `Flow`, `Open`, `Connected`, `Length`, `Burst`).
   * Stav jednotlivých proudnic -> přímo atributy na konkrétní instanci `Tool` (`Proudnice`), viz [MODEL_CONTRACT.md](../docs/MODEL_CONTRACT.md), aby mohly současně fungovat 2 nezávislé proudy C1 a C2.
@@ -150,6 +156,7 @@ Všechny události jsou vytvářeny v `ReplicatedStorage.Remotes`:
 | `LayVictim` | Client → Server | – | Položení osoby, kterou hráč nese nebo táhne, nebo jeho konce nosítek (klávesa G). |
 | `StretcherMove` | Client → Server | `move: Vector3` | Kam chce nosič nosítek jít (vodorovný směr ve světě, délka nejvýš 1). Polohu počítá server ve `StretcherMotion.luau`. |
 | `InteractHazardPoint`| Client → Server | `targetPart: BasePart` | Použití Halliganu (kapota/okno/vrata), uzavření LPG ventilu, odpojení EV. |
+| `RadioAction` | Client → Server | `action: "Status" \| "Survey" \| "Call" \| "Arrived", id: string, persons: boolean?` | Vysílačka: kód hlášení, výsledek průzkumu, přivolání složky a ohlášení jejího příjezdu. Přijme se jen od velitele, nebo od kohokoli, když velitel není nebo padl. |
 | `InstructorToast` | Server → Client | `ruleId: string, mlCode: string, message: string, severity: string` | Zobrazení instruktorského upozornění BŘ a zápis do Deníku zásahu. |
 
 ---

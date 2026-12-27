@@ -343,7 +343,8 @@ local function testModels()
 	check("osoba ma postavu", v:FindFirstChild("Postava") ~= nil and v.Transparency == 1)
 	empty() goto(ground(v.Position) + Vector3.new(2.5, 0, 0)) task.wait(0.4) press(v)
 	check("nesena osoba zmeni polohu", v:FindFirstChild("CarryWeld") ~= nil and v.Postava:GetAttribute("Pose") == "Carried")
-	local bed = workspace.ActiveScenario.Ambulance.Nositka
+	srv:InvokeServer("service", "Ambulance")
+	local bed = workspace.ActiveScenario:WaitForChild("Ambulance"):WaitForChild("Nositka")
 	goto(ground(bed.Position) + bed.CFrame.RightVector * 3) press(bed) task.wait(0.4)
 	check("predana osoba lezi", v:GetAttribute("Rescued") == true and v.Postava:GetAttribute("Pose") == "Lying")
 	local c = v.Position

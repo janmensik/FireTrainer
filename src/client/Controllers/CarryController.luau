@@ -8,6 +8,7 @@ local UserInputService = game:GetService("UserInputService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local RadioCatalog = require(Shared:WaitForChild("RadioCatalog"))
 local Remotes = require(Shared:WaitForChild("Net"):WaitForChild("Remotes"))
 local Theme = require(script.Parent.Parent:WaitForChild("UI"):WaitForChild("Theme"))
 
@@ -94,8 +95,10 @@ function CarryController.Init()
 		hint.Visible = mine ~= nil
 		if mine then
 			local own = player.Character and player.Character:GetAttribute("CarryHint")
-			hint.Size = UDim2.fromOffset(if own then 560 else 430, 30)
-			hint.Text = if typeof(own) == "string" then own else (if mine == "Drag" then "Táhnete osobu" else "Nesete osobu") .. " k vozu záchranné služby  |  G položit na zem"
+			hint.Size = UDim2.fromOffset(if own then 560 else 520, 30)
+			hint.Text = if typeof(own) == "string" then own else (if mine == "Drag" then "Táhnete osobu" else "Nesete osobu")
+				.. (if RadioCatalog.IsHere("Ambulance") then " k vozu záchranné služby" else " do bezpečí, sanitka tu ještě není")
+				.. "  |  G položit na zem"
 		end
 	end)
 end

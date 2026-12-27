@@ -356,6 +356,41 @@ InstructorRules.Rules = {
 		Severity = "Warning",
 		CooldownSec = 30,
 	},
+	RADIO_ARRIVAL_MISSING = {
+		Id = "RADIO_ARRIVAL_MISSING",
+		MlCode = "Řád rádiových komunikací HZS",
+		Message = "Velitel ještě neohlásil příjezd na místo zásahu. Vysílačka (klávesa 1), kód 02.",
+		Severity = "Warning",
+		CooldownSec = 60,
+	},
+	RADIO_SURVEY_WRONG = {
+		Id = "RADIO_SURVEY_WRONG",
+		MlCode = "Vyhláška 247/2001 Sb., § 24",
+		Message = "Hlášení po průzkumu neodpovídá situaci na místě. Ověřte, co se stalo a zda jsou ohrožené osoby.",
+		Severity = "Warning",
+		CooldownSec = 3,
+	},
+	RADIO_LOCALIZED_EARLY = {
+		Id = "RADIO_LOCALIZED_EARLY",
+		MlCode = "Vyhláška 247/2001 Sb., § 15",
+		Message = "Na lokalizaci je brzy. Požár se nesmí dál šířit a síly na místě musí stačit na jeho likvidaci.",
+		Severity = "Warning",
+		CooldownSec = 3,
+	},
+	RADIO_LIQUIDATED_EARLY = {
+		Id = "RADIO_LIQUIDATED_EARLY",
+		MlCode = "Vyhláška 247/2001 Sb., § 15",
+		Message = "Na likvidaci je brzy. Hlásí se, až nežádoucí hoření skončilo.",
+		Severity = "Warning",
+		CooldownSec = 3,
+	},
+	RADIO_NO_AMBULANCE = {
+		Id = "RADIO_NO_AMBULANCE",
+		MlCode = "Vyhláška 247/2001 Sb., § 24",
+		Message = "Zraněná osoba je venku a záchranná služba ještě není přivolaná. Přivolejte ji vysílačkou (klávesa 1).",
+		Severity = "Warning",
+		CooldownSec = 40,
+	},
 } :: { [string]: Types.InstructorRuleDef }
 
 return InstructorRules

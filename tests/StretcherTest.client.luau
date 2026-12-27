@@ -81,7 +81,8 @@ xpcall(function()
 	check("s nositky nejde vzit naradi", char:FindFirstChildOfClass("Tool") == nil and #player.Backpack:GetChildren() == 0)
 
 	-- Chůze a položení na volném místě
-	local bed = workspace.ActiveScenario.Ambulance.Nositka
+	srv:InvokeServer("service", "Ambulance")
+	local bed = workspace.ActiveScenario:WaitForChild("Ambulance"):WaitForChild("Nositka")
 	local out = flat(bed.CFrame.LookVector).Unit * -1
 	local yard = flat(bed.Position) + out * 11
 	goto(yard)
@@ -139,7 +140,8 @@ xpcall(function()
 
 	-- Dům: krok přehledu se musí splnit i předáním z nosítek
 	local house = workspace.ActiveScenario:WaitForChild("ScenarioHouse")
-	bed, v = workspace.ActiveScenario.Ambulance.Nositka, house.Victim
+	srv:InvokeServer("service", "Ambulance")
+	bed, v = workspace.ActiveScenario:WaitForChild("Ambulance"):WaitForChild("Nositka"), house.Victim
 	out = flat(bed.CFrame.LookVector).Unit * -1
 	onRoof() hold(workspace.CAS.NositkaStrecha:FindFirstChildOfClass("ProximityPrompt")) s = stretcher()
 	goto(flat(bed.Position) + out * 8) remotes.LayVictim:FireServer() task.wait(1.2)

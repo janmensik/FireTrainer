@@ -10,6 +10,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
+local RadioCatalog = require(Shared:WaitForChild("RadioCatalog"))
 local Ground = require(Shared:WaitForChild("Ground"))
 local Remotes = require(Shared:WaitForChild("Net"):WaitForChild("Remotes"))
 
@@ -233,7 +234,9 @@ local function reachedSafety(victim: BasePart, player: Player)
 	if victim:GetAttribute("OutOfDanger") ~= true then
 		victim:SetAttribute("OutOfDanger", true)
 		InstructorService.LogEvent(string.format("%s vynesl osobu z nebezpečí.", player.Name))
-		InstructorService.Notify(player, "Záchrana osoby", "Osoba je z nejhoršího venku. Odneste ji na nosítka k vozu záchranné služby.")
+		InstructorService.Notify(player, "Záchrana osoby", if RadioCatalog.Called("Ambulance")
+			then "Osoba je z nejhoršího venku. Odneste ji na nosítka k vozu záchranné služby."
+			else "Osoba je z nejhoršího venku. Velitel ať přivolá záchrannou službu vysílačkou (klávesa 1).")
 	end
 end
 

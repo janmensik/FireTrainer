@@ -19,6 +19,7 @@ local RoleService = require(Core:WaitForChild("RoleService"))
 local StagingService = require(script.Parent:WaitForChild("StagingService"))
 local HoseService = require(script.Parent:WaitForChild("HoseService"))
 local PumpService = require(script.Parent:WaitForChild("PumpService"))
+local RadioService = require(script.Parent:WaitForChild("RadioService"))
 local HouseService = require(script.Parent:WaitForChild("HouseService"))
 local IncidentService = require(script.Parent:WaitForChild("IncidentService"))
 local CasualtyService = require(script.Parent:WaitForChild("CasualtyService"))
@@ -64,6 +65,7 @@ function ScenarioService.LoadScenario(scenarioId: Types.ScenarioId, variant: str
 	HoseService.Reset()
 	PumpService.Reset()
 	InstructorService.ResetLog()
+	RadioService.Reset()
 
 	local simState = ReplicatedStorage:FindFirstChild("SimulationState")
 	if simState then

@@ -18,10 +18,12 @@ local Cordon = require(Shared:WaitForChild("Cordon"))
 local Core = script.Parent.Parent:WaitForChild("Core")
 local InstructorService = require(Core:WaitForChild("InstructorService"))
 local DeconBuilder = require(Core:WaitForChild("DeconBuilder"))
+local ServiceVehicle = require(Core:WaitForChild("ServiceVehicle"))
 local UnitTruckBuilder = require(Core:WaitForChild("UnitTruckBuilder"))
 
 local ExtinguisherService = require(script.Parent:WaitForChild("ExtinguisherService"))
 local NozzleServerService = require(script.Parent:WaitForChild("NozzleServerService"))
+local RadioService = require(script.Parent:WaitForChild("RadioService"))
 
 local IncidentService = {}
 
@@ -184,7 +186,6 @@ end
 
 -- Vůz předurčené jednotky přijede po silnici od konce, na kterém stojí CAS, a zastaví za ní
 local function unitArrives(model: Model, center: Vector3)
-	model:SetAttribute("UnitComing", true)
 	local cfg = Config.Incident
 	local cas = Workspace:FindFirstChild("CAS")
 	local at = if cas and cas:IsA("Model") then cas:GetPivot().Position else center + Vector3.new(0, 0, 100)
@@ -199,22 +200,21 @@ local function unitArrives(model: Model, center: Vector3)
 	end
 	local startZ = away * math.min(roadEnd + 6, math.abs(stopZ) + cfg.UNIT_RUN)
 	local turn = CFrame.Angles(0, if away > 0 then 0 else math.pi, 0) -- čelem k místu zásahu
-	local truck, chassis = UnitTruckBuilder.Build(model, CFrame.new(x, 0, startZ) * turn)
-	UnitTruckBuilder.SetSolid(truck, false)
 	InstructorService.LogEvent("Přijíždí předurčená jednotka.")
-	local from = chassis.CFrame
-	local travel = Vector3.new(0, 0, stopZ - startZ)
-	local duration = math.max(2, travel.Magnitude / cfg.UNIT_SPEED)
-	local t = 0.0
-	while t < duration do
-		t += RunService.Heartbeat:Wait()
-		if not truck:IsDescendantOf(Workspace) then
-			return -- mezitím se načetl jiný scénář
-		end
-		local part = math.min(1, t / duration)
-		chassis.CFrame = from + travel * (1 - (1 - part) ^ 2)
+	local truck, chassis = ServiceVehicle.Travel({
+		Side = away,
+		StartZ = startZ,
+		Lane = x,
+		HalfLength = 11.5,
+		Speed = cfg.UNIT_SPEED,
+		Goals = { CFrame.new(x, 0, stopZ) * turn },
+		Obstacles = ServiceVehicle.Obstacles,
+	}, function(from)
+		return UnitTruckBuilder.Build(model, from)
+	end)
+	if not truck or not chassis then
+		return -- mezitím se načetl jiný scénář
 	end
-	UnitTruckBuilder.SetSolid(truck, true)
 	model:SetAttribute("UnitHere", true)
 	InstructorService.LogEvent("Předurčená jednotka je na místě, stojí za první CAS.")
 	for _, player in ipairs(Players:GetPlayers()) do
@@ -338,9 +338,21 @@ local function step(model: Model, center: Vector3)
 		local reach = (Config.Incident.ZONE_RADIUS + Config.Incident.DECON_BAND) * Config.STUDS_PER_METER
 		setStep(model, "CoverDone", ExtinguisherService.StepCover(model, center, reach, NozzleServerService.IsChargedLineNear(center, reach)))
 	end
-	if elapsed >= Config.Incident.UNIT_SEC and model:GetAttribute("UnitComing") ~= true then
-		task.spawn(unitArrives, model, center)
+end
+
+-- Předurčenou jednotku přivolá velitel vysílačkou, vyjede za Config.Incident.UNIT_SEC
+local function callUnit(): boolean
+	local model, center = site()
+	if not model or model:GetAttribute("UnitComing") == true then
+		return false
 	end
+	model:SetAttribute("UnitComing", true)
+	task.delay(Config.Incident.UNIT_SEC, function()
+		if model:IsDescendantOf(Workspace) then
+			unitArrives(model, center)
+		end
+	end)
+	return true
 end
 
 -- Upozornění hned po zaparkování CAS (volá DriveService)
@@ -427,6 +439,7 @@ function IncidentService.TurnWind(from: Vector3, deg: number): Vector3
 end
 
 function IncidentService.Init()
+	RadioService.SetHandler("Hazmat", { Model = "ScenarioIncident", Here = "UnitHere", Call = callUnit })
 	Remotes.Get("PlaceEquipment").OnServerEvent:Connect(function(player, kind, cf)
 		if kind == "Dekontaminace" and typeof(cf) == "CFrame" then
 			placeDecon(player, cf.Position)

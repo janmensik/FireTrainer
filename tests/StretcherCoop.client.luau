@@ -67,7 +67,8 @@ xpcall(function()
 	srv:InvokeServer("heal")
 	sync(2)
 	local site = workspace.ActiveScenario
-	local bed, v = site.Ambulance.Nositka, site.ScenarioGarage.Victim
+	if A then srv:InvokeServer("service", "Ambulance") end
+	local bed, v = site:WaitForChild("Ambulance"):WaitForChild("Nositka"), site.ScenarioGarage.Victim
 	local out = flat(bed.CFrame.LookVector).Unit * -1
 	local yard = flat(bed.Position) + out * 14 -- volná plocha mezi garáží a sanitkou
 	-- A přinese nosítka, B osobu
