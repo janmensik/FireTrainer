@@ -29,11 +29,23 @@ local function goto(pos)
 	srv:InvokeServer("tp", pos + Vector3.new(0, 3.2, 0))
 	task.wait(0.5)
 end
+-- Hasič nese jen jednu věc: konec hadice (i s proudnicí) položí na zem, ostatní vrátí do CAS
+local hoseCarry = require(player:WaitForChild("PlayerScripts"):FindFirstChild("HoseCarryController", true))
+local function empty()
+	local noz = char:FindFirstChild("Proudnice")
+	if hoseCarry.IsCarrying() or (noz and noz:GetAttribute("AttachedSocketId") ~= "") then
+		remotes.DropHoseEnd:FireServer(hrp.Position) task.wait(0.5)
+	end
+	srv:InvokeServer("hold", nil) task.wait(0.2)
+end
+-- Vezme věc do ruky místo té, kterou nese; bez chůze k CAS
 local function equip(name)
-	hum:UnequipTools() task.wait(0.2)
-	local t = player.Backpack:FindFirstChild(name)
-	if t then hum:EquipTool(t) task.wait(0.3) end
-	return t
+	local cur = char:FindFirstChild(name)
+	if cur then return cur end
+	empty()
+	if not srv:InvokeServer("hold", name) then log("INFO nejde vzit", name) end
+	task.wait(0.5)
+	return char:FindFirstChild(name)
 end
 local function find(pattern)
 	for _, s in CS:GetTagged("WaterSocket") do
@@ -41,11 +53,12 @@ local function find(pattern)
 	end
 end
 local function press(part)
-	local p = part:FindFirstChildOfClass("ProximityPrompt")
 	cam.CameraType = Enum.CameraType.Scriptable
 	local away = (hrp.Position - part.Position) * Vector3.new(1, 0, 1)
 	cam.CFrame = CFrame.lookAt(hrp.Position + away.Unit * 6 + Vector3.new(0, 4, 0), part.Position)
 	task.wait(0.6)
+	-- Nabídka připojení má přednost před výzvou spojky
+	local p = part:FindFirstChild("Pripojit") or part:FindFirstChildOfClass("ProximityPrompt")
 	p:InputHoldBegin() task.wait(p.HoldDuration + 0.25) p:InputHoldEnd() task.wait(0.4)
 	cam.CameraType = Enum.CameraType.Custom
 end
@@ -58,7 +71,7 @@ local function waitFor(limit, fn)
 	return false
 end
 local function load(id, var)
-	hum:UnequipTools()
+	refresh() empty()
 	remotes.SelectScenario:FireServer(id, var)
 	task.wait(2)
 	active = workspace:WaitForChild("ActiveScenario")
@@ -101,7 +114,7 @@ local function testPump()
 	send("DischargeB1Open", true) task.wait(0.4)
 	check("otevreny vytlak bez hadice tece", get("TotalOutflowLpm") > 300, get("TotalOutflowLpm"))
 	send("DischargeB1Open", false)
-	hum:UnequipTools()
+	empty()
 	local p = cas.PumpPanelPart
 	goto(ground(p.Position) + (ground(p.Position) - ground(cas:GetPivot().Position)).Unit * 3.5) press(p)
 	check("okno cerpadla se otevre", player.PlayerGui:FindFirstChild("PumpPanelGui") ~= nil)
@@ -139,7 +152,6 @@ local function noLeak(name)
 end
 local function testDistributor()
 	load("Car", "ICE")
-	for _, t in { "HadiceB", "HadiceC", "Rozdelovac", "Proudnice" } do remotes.EquipGear:FireServer(t) end
 	remotes.ToggleCasFeature:FireServer("Handbrake") task.wait(0.5)
 	local b1 = cas.Outlet_B1
 	goto(ground(b1.Position) + (ground(b1.Position) - ground(cas:GetPivot().Position)).Unit * 3)
@@ -150,13 +162,13 @@ local function testDistributor()
 	local o = {}
 	for _, k in { "L", "M", "R" } do o[k] = find("Distributor_%d+_" .. k .. "$") end
 	check("rozdelovac ma tri vystupy", o.L and o.M and o.R)
-	act(find("_IN$"), "AttachHose")
+	check("konec hadice u nohou se spoji se vstupem", find("_IN$"):GetAttribute("ConnectedHoseId") ~= "")
 	goto(ground(o.L.Position) + Vector3.new(-2, 0, -2)) equip("HadiceC") act(o.L, "AttachHose")
 	goto(Vector3.new(-9, 0, -16)) remotes.DropHoseEnd:FireServer(hrp.Position) task.wait(0.5)
 	local noz = equip("Proudnice") act(find("HOSE_END"), "AttachNozzle")
 	for _, c in { { "MainPower", true }, { "PtoActive", true }, { "VacuumAuto", true }, { "TankValveOpen", true }, { "DischargeB1Open", true }, { "Rpm", 1700 } } do send(c[1], c[2]) end
 	waitFor(5, function() return get("PumpPressureBar") > 1 end)
-	hum:UnequipTools()
+	empty()
 	local gui = player.PlayerGui.DistributorGui
 	goto(Vector3.new(-23, 0, 26)) task.wait(0.3)
 	check("okno rozdelovace daleko skryte", not gui.Enabled)
@@ -189,7 +201,6 @@ end
 -- Voda z neseného konce hadice, proudnice položená i s hadicí (G) a její zvednutí
 local function testLay()
 	load("Car", "ICE")
-	for _, t in { "HadiceB", "HadiceC", "Rozdelovac", "Proudnice" } do remotes.EquipGear:FireServer(t) end
 	remotes.ToggleCasFeature:FireServer("Handbrake") task.wait(0.5)
 	local b1 = cas.Outlet_B1
 	local out = (ground(b1.Position) - ground(cas:GetPivot().Position)).Unit
@@ -239,12 +250,12 @@ local function testLay()
 	check("zavrena zustala zavrena", m ~= nil and m:GetAttribute("NozzleOpen") == false and m:GetAttribute("EffectiveFlow") == 0 and (finish:GetAttribute("SpillLpm") or 0) == 0)
 	shot("lezici zavrena proudnice", m:GetPivot().Position + Vector3.new(-2, 2, 1.5), m:GetPivot().Position)
 	cam.CameraType = Enum.CameraType.Custom
-	remotes.EquipGear:FireServer("HadiceC") task.wait(0.3) equip("HadiceC") act(finish, "AttachHose")
+	equip("HadiceC") act(finish, "AttachHose")
 	check("prodlouzeni proudnici odlozi vedle", not laid() and workspace.ActiveScenario:FindFirstChild("DroppedEquipment") ~= nil)
 	-- Proudnice nasazená přímo na výstup rozdělovače nevytéká bokem
 	remotes.DropHoseEnd:FireServer(hrp.Position) task.wait(0.4)
 	local r = find("Distributor_%d+_R$")
-	remotes.EquipGear:FireServer("Proudnice") goto(ground(r.Position) + Vector3.new(2, 0, -2)) equip("Proudnice")
+	goto(ground(r.Position) + Vector3.new(2, 0, -2)) equip("Proudnice")
 	act(r, "AttachNozzle") act(r, "ToggleValve")
 	act(l, "ToggleValve") noLeak("zavrena proudnice primo na vystupu")
 	check("proudnice primo na vystupu drzi vodu", (r:GetAttribute("SpillLpm") or 0) == 0 and r:GetAttribute("HasNozzle") == true, r:GetAttribute("SpillLpm"))
@@ -253,7 +264,6 @@ end
 -- Vedení bez rozdělovače: B + B + přechod B-C + proudnice nebo hadice C
 local function testAdapter()
 	load("Car", "ICE")
-	for _, t in { "HadiceB", "HadiceB", "HadiceC", "Proudnice", "Prechod" } do remotes.EquipGear:FireServer(t) end
 	remotes.ToggleCasFeature:FireServer("Handbrake") task.wait(0.5)
 	local function has(n) return char:FindFirstChild(n) or player.Backpack:FindFirstChild(n) end
 	local b1 = cas.Outlet_B1
@@ -267,7 +277,7 @@ local function testAdapter()
 	check("proudnice na spojku B nejde", e:GetAttribute("HasNozzle") ~= true)
 	equip("Prechod") act(e, "AttachAdapter")
 	check("prechod nasazen", e:GetAttribute("Adapter") == true and e:GetAttribute("SocketKind") == "C_Out" and not has("Prechod"))
-	hum:UnequipTools() shot("prechod na konci hadice B", e.Position + Vector3.new(-3, 2.5, 2), e.Position)
+	empty() shot("prechod na konci hadice B", e.Position + Vector3.new(-3, 2.5, 2), e.Position)
 	cam.CameraType = Enum.CameraType.Custom
 	equip("Proudnice") act(e, "AttachNozzle")
 	for _, c in { { "MainPower", true }, { "PtoActive", true }, { "VacuumAuto", true }, { "TankValveOpen", true }, { "DischargeB1Open", true }, { "TargetBar", 6 } } do send(c[1], c[2]) end
@@ -291,7 +301,7 @@ local function testAdapter()
 	check("z konce C tece, z prechodu ne", waitFor(3, function() return c and (c:GetAttribute("SpillLpm") or 0) > 50 and (e:GetAttribute("SpillLpm") or 0) == 0 end), c and c:GetAttribute("SpillLpm"))
 	shot("B, prechod, C", e.Position + Vector3.new(-6, 7, 8), e.Position + Vector3.new(-4, 0, 0))
 	cam.CameraType = Enum.CameraType.Custom
-	remotes.EquipGear:FireServer("Proudnice") task.wait(0.3) equip("Proudnice") act(c, "AttachNozzle")
+	equip("Proudnice") act(c, "AttachNozzle")
 	remotes.UpdateNozzleControl:FireServer("Open", true)
 	n = char.Proudnice
 	check("proudnice za hadici C strika", waitFor(5, function() return n:GetAttribute("EffectiveFlow") > 80 end), n:GetAttribute("EffectiveFlow"))
@@ -304,6 +314,7 @@ local function testAdapter()
 	check("prechod pod hadici C sundat nejde", e:GetAttribute("Adapter") == true)
 	act(e, "RollUp")
 	check("smota se nejdriv C", (e:GetAttribute("NextHoseId") or "") == "" and e:GetAttribute("ConnectedHoseId") ~= "" and has("HadiceC") ~= nil)
+	empty()
 	press(e) -- výzva E zvedne konec B i s přechodem
 	remotes.DropHoseEnd:FireServer(hrp.Position) task.wait(0.5)
 	e = find("HOSE_END")
@@ -312,11 +323,11 @@ local function testAdapter()
 	check("smotani B vrati prechod", has("Prechod") ~= nil and find("HOSE_END") == nil and b1:GetAttribute("ConnectedHoseId") == "")
 	-- Přechod přímo na výtlaku CAS
 	goto(ground(b1.Position) + out * 3) equip("Prechod") act(b1, "AttachAdapter")
-	hum:UnequipTools() shot("prechod na vytlaku CAS", b1.Position + out * 4 + Vector3.new(0, 1.5, 3), b1.Position)
+	empty() shot("prechod na vytlaku CAS", b1.Position + out * 4 + Vector3.new(0, 1.5, 3), b1.Position)
 	cam.CameraType = Enum.CameraType.Custom
 	equip("HadiceC") act(b1, "AttachHose")
 	check("hadice C z vytlaku pres prechod", b1:GetAttribute("ConnectedHoseId") ~= "")
-	remotes.DropHoseEnd:FireServer(hrp.Position) task.wait(0.5) act(b1, "RollUp") act(b1, "DetachAdapter")
+	remotes.DropHoseEnd:FireServer(hrp.Position) task.wait(0.5) act(b1, "RollUp") empty() act(b1, "DetachAdapter")
 	check("prechod z vytlaku sundan", b1:GetAttribute("SocketKind") == "B_Out" and b1:FindFirstChild("NasazenyPrechod") == nil)
 end
 
@@ -325,7 +336,7 @@ local function testModels()
 	load("Garage", "Standard")
 	local v = active.ScenarioGarage.Victim
 	check("osoba ma postavu", v:FindFirstChild("Postava") ~= nil and v.Transparency == 1)
-	hum:UnequipTools() goto(ground(v.Position) + Vector3.new(2.5, 0, 0)) task.wait(0.4) press(v)
+	empty() goto(ground(v.Position) + Vector3.new(2.5, 0, 0)) task.wait(0.4) press(v)
 	check("nesena osoba zmeni polohu", v:FindFirstChild("CarryWeld") ~= nil and v.Postava:GetAttribute("Pose") == "Carried")
 	press(workspace.ActiveScenario.Ambulance.Nositka) task.wait(0.4)
 	check("predana osoba lezi", v:GetAttribute("Rescued") == true and v.Postava:GetAttribute("Pose") == "Lying")
@@ -333,7 +344,6 @@ local function testModels()
 	shot("osoba shora", c + Vector3.new(4.5, 5, 1), c)
 	shot("osoba oblicej", c + v.CFrame:VectorToWorldSpace(Vector3.new(1.6, 2, -3.4)), c + v.CFrame:VectorToWorldSpace(Vector3.new(0, 0, -1.6)))
 	for _, t in { "Halligan", "Proudnice" } do
-		remotes.EquipGear:FireServer(t) task.wait(0.4)
 		equip(t) task.wait(0.6)
 		local h = char[t].Handle.CFrame
 		local side = hrp.CFrame.RightVector
@@ -384,14 +394,14 @@ local function testCas()
 	local back = cas:GetPivot()
 	local l, r = back:PointToObjectSpace(cas.Outlet_B1.Position), back:PointToObjectSpace(cas.Outlet_B2.Position)
 	check("vytlaky na bocich zadi", l.X < -3.5 and r.X > 3.5 and l.Z > 6 and r.Z > 6, `{l} / {r}`)
-	hum:UnequipTools()
+	empty()
 	for _, o in { cas.Outlet_B1, cas.Outlet_B2 } do
 		goto(ground(o.Position) + (back.RightVector * math.sign(back:PointToObjectSpace(o.Position).X)) * 2.5)
 		check("vyzva u " .. o.Name, (hrp.Position - o.Position).Magnitude < 8)
-		remotes.EquipGear:FireServer("HadiceB") task.wait(0.4) equip("HadiceB") press(o)
+		equip("HadiceB") press(o)
 		check("hadice drzi na " .. o.Name, o:GetAttribute("ConnectedHoseId") ~= "")
 		remotes.DropHoseEnd:FireServer(hrp.Position) task.wait(0.3)
-		hum:UnequipTools()
+		empty()
 		local side = back.RightVector * math.sign(back:PointToObjectSpace(o.Position).X)
 		goto(ground(o.Position) + side * 12)
 		shot(o.Name, o.Position + side * 7 - back.LookVector * 5 + Vector3.new(0, 2.5, 0), o.Position + Vector3.new(0, 0.8, 0))
@@ -405,7 +415,6 @@ local function testReach()
 	local visible = {}
 	pps.PromptShown:Connect(function(q) visible[q] = true end)
 	pps.PromptHidden:Connect(function(q) visible[q] = nil end)
-	remotes.EquipGear:FireServer("HadiceB") task.wait(0.4)
 	local back = cas:GetPivot()
 	for _, o in { cas.Outlet_B1, cas.Outlet_B2 } do
 		local s = math.sign(back:PointToObjectSpace(o.Position).X)
@@ -417,7 +426,7 @@ local function testReach()
 			task.wait(0.7)
 			local names = {}
 			for q in visible do table.insert(names, q.Parent.Name .. "/" .. q.KeyboardKeyCode.Name) end
-			check("vyzva z mista " .. tostring(d) .. " " .. o.Name, visible[o:FindFirstChildOfClass("ProximityPrompt")] == true, table.concat(names, ", "))
+			check("vyzva z mista " .. tostring(d) .. " " .. o.Name, o:FindFirstChild("Pripojit") ~= nil and visible[o.Pripojit] == true, table.concat(names, ", "))
 		end
 	end
 	cam.CameraType = Enum.CameraType.Custom
@@ -451,7 +460,7 @@ end
 -- Připraví hráče k panelu; dál se ovládá myší
 local function manual()
 	load("Car", "ICE")
-	hum:UnequipTools()
+	empty()
 	local p = cas.PumpPanelPart
 	local out = (ground(p.Position) - ground(cas:GetPivot().Position)).Unit
 	goto(ground(p.Position) + out * 3.5)
@@ -499,12 +508,10 @@ local function testConnect()
 	for i, side in sides do
 		load("Car", "ICE")
 		remotes.ToggleCasFeature:FireServer("Handbrake")
-		for _, t in { "HadiceB", "Rozdelovac" } do remotes.EquipGear:FireServer(t) end
 		task.wait(0.5)
 		local b1 = cas.Outlet_B1
-		goto(ground(b1.Position) + b1Side() * 3) equip("HadiceB") act(b1, "AttachHose")
 		local inlet = placeDistributor(DP)
-		hum:UnequipTools()
+		goto(ground(b1.Position) + b1Side() * 3) equip("HadiceB") act(b1, "AttachHose")
 		goto(DP + side)
 		local text = pressE(DP)
 		check("neseny konec B na vstup, strana " .. i, inlet:GetAttribute("ConnectedHoseId") ~= "" and inlet:GetAttribute("ConnectedHoseId") == b1:GetAttribute("ConnectedHoseId"), text)
@@ -512,14 +519,13 @@ local function testConnect()
 	-- Konec ležící 8 studů od vstupu
 	load("Car", "ICE")
 	remotes.ToggleCasFeature:FireServer("Handbrake")
-	for _, t in { "HadiceB", "HadiceB", "HadiceC", "Rozdelovac" } do remotes.EquipGear:FireServer(t) end
 	task.wait(0.5)
 	local b1 = cas.Outlet_B1
 	goto(ground(b1.Position) + b1Side() * 3) equip("HadiceB") act(b1, "AttachHose")
 	goto(DP + Vector3.new(0, 0, 9.3)) remotes.DropHoseEnd:FireServer(hrp.Position) task.wait(0.5)
 	local inlet = placeDistributor(DP)
 	check("vzdaleny konec se sam nespoji", inlet:GetAttribute("ConnectedHoseId") == "" and find("HOSE_END") ~= nil)
-	hum:UnequipTools() goto(DP + Vector3.new(-1, 0, 3.5))
+	empty() goto(DP + Vector3.new(-1, 0, 3.5))
 	local text = pressE(DP + Vector3.new(0, 0, 1.3))
 	check("lezici konec B na vstup", inlet:GetAttribute("ConnectedHoseId") ~= "" and find("HOSE_END") == nil, text)
 	-- Hadice C v ruce najde volný výstup C i od středu
@@ -529,14 +535,13 @@ local function testConnect()
 	-- Rozvinutí od rozdělovače k CAS
 	load("Car", "ICE")
 	remotes.ToggleCasFeature:FireServer("Handbrake")
-	for _, t in { "HadiceB", "HadiceB", "Rozdelovac" } do remotes.EquipGear:FireServer(t) end
 	task.wait(0.5)
 	b1 = cas.Outlet_B1
 	inlet = placeDistributor(DP)
 	goto(DP + Vector3.new(0, 0, 3.5)) equip("HadiceB")
 	text = pressE(DP + Vector3.new(0, 0, 1.3))
 	check("hadice zacina na vstupu", inlet:GetAttribute("ConnectedHoseId") ~= "", text)
-	hum:UnequipTools() goto(ground(b1.Position) + b1Side() * 3)
+	goto(ground(b1.Position) + b1Side() * 3)
 	text = pressE(b1.Position)
 	check("druhy konec na vytlaku", b1:GetAttribute("ConnectedHoseId") ~= "" and b1:GetAttribute("ConnectedHoseId") == inlet:GetAttribute("ConnectedHoseId"), text)
 	for _, c in { { "MainPower", true }, { "PtoActive", true }, { "VacuumAuto", true }, { "TankValveOpen", true }, { "DischargeB1Open", true }, { "Rpm", 1700 } } do send(c[1], c[2]) end
@@ -547,13 +552,12 @@ local function testConnect()
 	-- Spojení dvou hadic B uprostřed
 	load("Car", "ICE")
 	remotes.ToggleCasFeature:FireServer("Handbrake")
-	for _, t in { "HadiceB", "HadiceB", "Rozdelovac" } do remotes.EquipGear:FireServer(t) end
 	task.wait(0.5)
 	b1 = cas.Outlet_B1
 	goto(ground(b1.Position) + b1Side() * 3) equip("HadiceB") act(b1, "AttachHose")
 	goto(ground(b1.Position) + b1Side() * 7) remotes.DropHoseEnd:FireServer(hrp.Position) task.wait(0.5)
 	inlet = placeDistributor(Vector3.new(-22, 0, -6))
-	equip("HadiceB") act(inlet, "AttachHose") hum:UnequipTools()
+	equip("HadiceB") act(inlet, "AttachHose")
 	local e = find("HOSE_END")
 	goto(ground(e.Position) + Vector3.new(0, 0, 2))
 	text = pressE(e.Position)
@@ -563,11 +567,10 @@ end
 -- Voda jde v ose proudnice a proudnice jde od hadice odpojit
 local function testStream()
 	load("Car", "ICE")
-	for _, t in { "HadiceB", "HadiceC", "Rozdelovac", "Proudnice" } do remotes.EquipGear:FireServer(t) end
 	remotes.ToggleCasFeature:FireServer("Handbrake") task.wait(0.5)
 	local b1 = cas.Outlet_B1
 	goto(ground(b1.Position) + b1Side() * 3) equip("HadiceB") act(b1, "AttachHose")
-	act(placeDistributor(DP), "AttachHose")
+	check("konec hadice u nohou se spoji se vstupem", placeDistributor(DP):GetAttribute("ConnectedHoseId") ~= "")
 	local l = find("Distributor_%d+_L$")
 	goto(ground(l.Position) + Vector3.new(-2, 0, -2)) equip("HadiceC") act(l, "AttachHose") act(l, "ToggleValve")
 	goto(Vector3.new(-12, 0, -16)) remotes.DropHoseEnd:FireServer(hrp.Position) task.wait(0.5)

@@ -45,6 +45,7 @@ FireTrainer/
     │   │   ├── CarBuilder.luau           # Vzhled osobního auta
     │   │   ├── HouseBuilder.luau         # Dvoupodlažní rodinný dům pro scénář požáru domu
     │   │   ├── IncidentBuilder.luau      # Nehoda valníku pro scénář úniku látky
+    │   │   ├── StretcherBuilder.luau     # Rozložená zdravotnická nosítka
     │   │   ├── VanBuilder.luau           # Vůz záchranné služby s nosítky
     │   │   ├── UnitTruckBuilder.luau     # Vůz předurčené jednotky odvozený z CAS
     │   │   ├── DeconBuilder.luau         # Improvizované dekontaminační stanoviště
@@ -53,8 +54,10 @@ FireTrainer/
     │   │   ├── ScenarioService.luau      # Načítání/reset scénářů (Auto ICE/LPG/EV, Garáž, Dům, Únik látky), vítr, provoz
     │   │   ├── LobbyService.luau         # Úvodní menu: družstvo, volba scénáře, společné zahájení
     │   │   ├── CasualtyService.luau      # Padlí hasiči: tělo na místě, Game Over, nový nástup u CAS
+    │   │   ├── StretcherService.luau     # Nosítka: střecha CAS, naložení osoby, nesení ve dvou, předání
     │   │   ├── HouseService.luau         # Požár domu: obhlídka, elektřina, plyn, vstup, plnění kroků
     │   │   ├── IncidentService.luau      # Únik látky: CAS, zóna, řidič, okolí, vítr, předání
+    │   │   ├── ChecklistService.luau     # Kroky zásahu u hořícího auta (benzin, LPG, elektromobil) a garáže
     │   │   ├── LadderService.luau        # Ustavení a odnesení nastavovacího žebříku
     │   │   ├── DriveService.luau         # Posádka v kabině CAS, jízda na místo zásahu, zařazení P
     │   │   ├── StagingService.luau       # Postavení CAS na scénu, hodnocení místa po dojezdu, klíny, majáky
@@ -68,7 +71,7 @@ FireTrainer/
         ├── init.client.luau      # JEDINÝ klientský vstupní bod (nahrazuje skrytý RBX_ClientLoader)
         ├── Controllers/
         │   ├── StartMenuController.luau  # Úvodní menu (tlačítko Menu ho otevře i během zásahu)
-        │   ├── ObjectiveController.luau  # Přehled kroků zásahu u rodinného domu
+        │   ├── ObjectiveController.luau  # Přehled kroků zásahu vlevo, pro každý scénář a pohon auta
         │   ├── RoleMenuController.luau   # Horní lišta: role 1+5, tlačítko menu
         │   ├── DriveController.luau      # Řízení CAS, deska řidiče, VRZ, sváděcí rampa, kamera
         │   ├── HoseVisualController.luau # Klientem renderované lomené Beam segmenty hadic podle terénu
@@ -83,7 +86,8 @@ FireTrainer/
         │   ├── ThermalCameraController.luau # Displej termokamery, stupnice a bodový teploměr
         │   ├── ScbaController.luau       # HUD tlaku a stavu IDP, maska (M), zorník, akustický varovný signál, efekt kouře
         │   ├── EquipmentController.luau  # Roleta CAS s přehledem kusů, odložení nástroje na zem
-        │   ├── CarryController.luau      # Paže hasiče při nošení a tažení osoby, klávesa G
+        │   ├── CarryController.luau      # Paže hasiče při nošení a tažení osoby a nosítek, klávesa G
+        │   ├── StretcherController.luau  # Vstup nosiče, vyhlazení polohy nosítek a nosičů, chůze nohou
         │   ├── CasualtyController.luau   # Obrazovka padlého hasiče a Game Over
         │   ├── HandToolController.luau   # Ovládání nářadí (Halligan na kapotu/dveře, kužely, PPV, klíny)
         │   ├── FanController.luau        # Otáčení vrtule přetlakového ventilátoru
@@ -139,7 +143,8 @@ Všechny události jsou vytvářeny v `ReplicatedStorage.Remotes`:
 | `UpdateNozzleControl`| Client → Server | `control: "Open" \| "Flow" \| "Pattern", value: any` | Změna nastavení aktivní proudnice v ruce hráče. |
 | `AimNozzle` | Client → Server | `origin: Vector3, dirUnit: Vector3` | Směr míření proudnice (15 Hz při otevřeném ventilu). |
 | `SetBraceTarget` | Client → Server | `targetUserId: number?` | Zapnutí/vypnutí fyzického jištění střelce spoluhráčem H2. |
-| `LayVictim` | Client → Server | – | Položení osoby, kterou hráč nese nebo táhne (klávesa G). |
+| `LayVictim` | Client → Server | – | Položení osoby, kterou hráč nese nebo táhne, nebo jeho konce nosítek (klávesa G). |
+| `StretcherMove` | Client → Server | `move: Vector3` | Kam chce nosič nosítek jít (vodorovný směr ve světě, délka nejvýš 1). Polohu počítá server ve `StretcherMotion.luau`. |
 | `InteractHazardPoint`| Client → Server | `targetPart: BasePart` | Použití Halliganu (kapota/okno/vrata), uzavření LPG ventilu, odpojení EV. |
 | `InstructorToast` | Server → Client | `ruleId: string, mlCode: string, message: string, severity: string` | Zobrazení instruktorského upozornění BŘ a zápis do Deníku zásahu. |
 

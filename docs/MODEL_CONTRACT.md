@@ -30,6 +30,7 @@ Aby se už nikdy neopakovala situace z verze 1 (kdy skripty hádaly rozměry ná
 | `Shutter_Tech` | `CAS_Shutter` | Pravá roleta: technické vybavení podle `EquipmentCatalog.luau`. Atribut `Side="Right"`. |
 | `Locker_PPE` | `CAS_LockerPPE` | Výstrojní prostor pro oblečení OOP (zásahový oblek, helma, vesta) a nasazení IDP (SCBA), výzva `VystrojIDP` (P); výzva `VymenaLahve` (F) dá plnou tlakovou láhev. |
 | `ZebrikStrecha`, `ZebrikZadSplh` | – | Výzva u žebříku na střeše (`RoofLadder` a `Pricka` zmizí, když je žebřík vzatý) a neviditelná šplhací část na zádi. |
+| `NositkaStrecha` | `CAS_Stretcher` | Výzva u složených nosítek na střeše (`R`). Díly `NositkaSlozena` zmizí, když jsou nosítka venku. |
 | `WheelChockSpot` | `CAS_ChockSpot` | Místo u kola pro založení klínů (`ProximityPrompt`, klávesa `U`). Texty a dobu podržení mění `ChocksPlaced`. |
 | `ZakladaciKlin` | – | Klíny u levého zadního kola; ukážou se až při `ChocksPlaced=true`. |
 | `KlinVDrzaku` | – | Tytéž klíny v držácích za kolem; vidět jsou, dokud `ChocksPlaced=false`. |
@@ -69,6 +70,7 @@ Každý spuštěný scénář je zabalen do jednoho kontejneru `Workspace.Active
   * `TankRuptured`: (`boolean`, pouze `LPG`)
   * `GasValveClosed`: (`boolean`, pouze u `LPG`) jde nastavit jen u nehořícího úniku
   * `GasBurnedOut`: (`boolean`, pouze u `LPG`) plyn kontrolovaně vyhořel
+* **Kroky zásahu (`ChecklistService`, atributy modelu, `boolean`):** společné `CasDone`, `RoadDone`, `SurveyDone`, `WaterDone`, `MaskDone`, `FiresDone`, `AllDone`; benzin a LPG navíc `HoodDone`, LPG `TankDone` a `GasDone`, elektromobil `ChargerDone`, `HvDone` a `BatteryDone`. `WaterDone`, `MaskDone` a průzkum zůstanou splněné, ostatní platí jen po dobu, kdy stav trvá; po `AllDone` se už nic nehodnotí. Doplňují je `CasDistance` (m), `RoadClosed` a `RoadNeeded` (u elektromobilu 1, jinak 2), `SurveyLeft`, `SurveyRight`, `SurveySeen` (0 až 2), `FiresLeft` (bez plamene plynu LPG) a `TankSprayed`.
 * **Každé auto má právě jeden pohon.** Benzin: motor, kabina, rozlité palivo. LPG: motor, kabina, nádrž (bez rozlitého benzinu). EV: kabina a baterie (bez motoru, masky, výfuku a paliva).
 * **Otevíratelné / páčitelné překážky (Okluze!):**
   * Díly `Hood` (kapota), `Trunk` (kufr), `DriverDoor` s tagem `BreachablePart`:
@@ -90,6 +92,7 @@ Každý spuštěný scénář je zabalen do jednoho kontejneru `Workspace.Active
 * **Kompartment (`CompartmentZone`, neviditelný objemový `BasePart`):**
   * Tag `CompartmentZone`.
   * Atributy: `CeilingGasTemp` (`number`, °C), `SmokeDensity` (`number`, `0..1`), `BackdraftRisk` (`number`, `0..1`, počítá `GarageService`), `BackdraftHappened` (`boolean`), `IsVentilated` (`boolean`).
+* **Kroky zásahu (`ChecklistService`, atributy modelu, `boolean`):** `CasDone`, `WaterDone`, `VentDone`, `DoorDone`, `EntryDone`, `RescueDone`, `FiresDone`, `AirDone`, `AllDone`. Doplňují je `CasDistance` (m), `VictimOut` a `FiresLeft`.
 * **Otvory (přiváděcí / odváděcí):**
   * `MainDoor` (garážová vrata): tag `GarageDoor`, atributy `IsOpen` (`boolean`), `SurfaceTemp` (`number`), `OpeningRole="Intake"`.
     * Vnější senzor `DoorApproachZone` před vraty kontroluje, zda hráč při otevírání stojí bezpečně **mimo osu vrat** (`ML P.14`).
@@ -125,6 +128,7 @@ Staví ho `IncidentBuilder.luau`, pravidla řídí `IncidentService.luau`, konst
 ### 2.4b Předání osoby záchranné službě
 * Ve scénářích s osobou (garáž, dům, únik látky) stojí od začátku v `ActiveScenario` model `Ambulance` z `VanBuilder.luau`. Za zádí má díl `Nositka` s tagem `AmbulanceBed` a promptem.
 * Osobu nese `GarageService`. Atribut `OutOfDanger` dostane po vynesení z nebezpečí, `Rescued` až po uložení na nosítka. Cestou ji hasič neodkládá, leží na zemi jen tehdy, když je sám vyřazený.
+* Rozložená nosítka `ZdravotnickaNositka` (tag `Stretcher`) staví `StretcherBuilder.luau` do `ActiveScenario`. Osa `-Z` míří k hlavě. Díly `KonecHlava` a `KonecNohy` nesou výzvy k uchopení. Atributy: `HeadBy` a `FootBy` (UserId nosiče, 0 = nikdo), `Active` (poloha se mění), `PoseBody`, `PoseHead`, `PoseFoot` (cílové polohy ze serveru, klient je vyhlazuje).
 
 ### 2.5 Výstroj hasiče (`Vystroj` v postavě hráče)
 * Staví ji `FirefighterOutfit.luau`. Osobní vzhled z Robloxu se nenačítá (`StarterPlayer.LoadCharacterAppearance=false`), jméno hráče je na přilbě.

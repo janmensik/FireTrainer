@@ -218,8 +218,9 @@ function EquipmentService.HandsFull(player: Player): string?
 	if EquipmentService.CarriesHose and EquipmentService.CarriesHose(player) then
 		return "Konec hadice"
 	end
-	if player.Character and player.Character:GetAttribute("CarryMode") then
-		return "Zraněná osoba"
+	local mode = player.Character and player.Character:GetAttribute("CarryMode")
+	if typeof(mode) == "string" then
+		return if string.sub(mode, 1, 9) == "Stretcher" then "Nosítka" else "Zraněná osoba"
 	end
 	return nil
 end

@@ -121,6 +121,8 @@ function tests.MASKA()
 	cam.CameraType = Enum.CameraType.Custom
 	player.CameraMinZoomDistance = 12 player.CameraMaxZoomDistance = 12 task.wait(0.8)
 	check("maska zuzi vyhled i z 3. osoby", visor.Visible)
+	local function hose() return player.Character.Vystroj:FindFirstChild("IDP_HadiceKMasce", true) end
+	check("hadice k masce je z 3. osoby videt", hose() ~= nil and hose().Visible)
 	local above = true
 	for _, g in player.PlayerGui:GetChildren() do
 		if g:IsA("ScreenGui") and g.Name ~= "SmokeGui" and g ~= player.PlayerGui.MaskGui and g.DisplayOrder <= player.PlayerGui.MaskGui.DisplayOrder then above = false log("INFO pod maskou:", g.Name) end
@@ -129,8 +131,12 @@ function tests.MASKA()
 	log("FOTO maska 3. osoba") task.wait(PHOTO)
 	player.CameraMinZoomDistance = 0.5 player.CameraMaxZoomDistance = 0.5 task.wait(0.8)
 	check("maska z 1. osoby", visor.Visible)
+	local eye = (cam.CFrame.Position - player.Character.Head.Position).Magnitude
+	check("hadice k masce neni z 1. osoby videt", hose() ~= nil and not hose().Visible, string.format("kamera %.2f studu od hlavy", eye))
 	log("FOTO maska 1. osoba") task.wait(PHOTO)
-	player.CameraMaxZoomDistance = 128
+	player.CameraMaxZoomDistance = 128 player.CameraMinZoomDistance = 12 task.wait(0.8)
+	check("po navratu do 3. osoby je hadice zase videt", hose() ~= nil and hose().Visible)
+	player.CameraMinZoomDistance = 0.5
 	remotes.ToggleScbaMask:FireServer() task.wait(0.8)
 	check("po sejmuti plny vyhled", not visor.Visible)
 end

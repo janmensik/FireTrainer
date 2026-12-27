@@ -221,7 +221,7 @@ local function testIce()
 	end
 	check("kapota otevrena", car.Hood:GetAttribute("IsOpen") == true)
 	goto(Vector3.new(-9, 0, -14))
-	equip("Proudnice") task.wait(0.6)
+	noz = equip("Proudnice") task.wait(0.6) -- položená a zvednutá proudnice je nový objekt
 	check("vzdalena proudnice se odpoji nebo zustane u konce", noz:GetAttribute("AttachedSocketId") == "" or (he.Position - hrp.Position).Magnitude < 8)
 	if noz:GetAttribute("AttachedSocketId") == "" then
 		log("INFO proudnice odpojena, pripojuji znovu")
@@ -322,9 +322,10 @@ local function rules(id)
 	return n
 end
 
+-- Zvednutá proudnice je nový objekt, míření kamery proto potřebuje nový odkaz
 local function reattach()
 	local e = find("HOSE_END")
-	goto(ground(e.Position) + Vector3.new(-1.5, 0, 0)) equip("Proudnice") task.wait(0.5)
+	goto(ground(e.Position) + Vector3.new(-1.5, 0, 0)) noz = equip("Proudnice") task.wait(0.5)
 	if noz:GetAttribute("AttachedSocketId") == "" then press(e) end
 end
 
@@ -362,6 +363,7 @@ local function testLpg()
 	open(tank, "Fog")
 	local ok, t = waitFor(40, function() return not tank:GetAttribute("ReliefOpen") end)
 	check("mlha nadrz ochladi, ventil se zavre", ok, string.format("%.1f s, %.0f C", t, tank:GetAttribute("SurfaceTemp")))
+	check("krok chlazeni nadrze splneny", (waitFor(2, function() return car:GetAttribute("TankDone") == true end)))
 	check("mlha plamen plynu nezhasi", node:GetAttribute("Active") == true)
 	open(node, "Compact")
 	ok, t = waitFor(30, function() return not node:GetAttribute("Active") end)
@@ -383,6 +385,7 @@ local function testLpg()
 	set(tank, "SurfaceTemp", 60) set(tank, "GasLeft", 4)
 	ok, t = waitFor(20, function() return car:GetAttribute("GasBurnedOut") == true and not node:GetAttribute("Active") end)
 	check("plyn kontrolovane vyhori", ok, string.format("%.1f s", t))
+	check("krok vyhoreni plynu splneny", (waitFor(2, function() return car:GetAttribute("GasDone") == true end)))
 	check("prazdna nadrz nema vyzvu k zavreni", not tank:FindFirstChildOfClass("ProximityPrompt").Enabled)
 	walk(Vector3.new(-4.2, 0, -18.8)) open(car.CabinFire, "Fog")
 	ok, t = waitFor(60, function() return not car.CabinFire:GetAttribute("Active") end) close()
@@ -442,6 +445,7 @@ local function testEv()
 	check("baterie pod 60", ok, string.format("%.1f s", t))
 	ok, t = waitFor(40, function() return car:GetAttribute("BatteryStable") end)
 	check("baterie stabilni po sledovani", ok and not bat:GetAttribute("Active"), string.format("%.1f s, %.0f C", t, bat:GetAttribute("Heat")))
+	check("kroky elektromobilu splnene", (waitFor(2, function() return car:GetAttribute("ChargerDone") and car:GetAttribute("HvDone") and car:GetAttribute("BatteryDone") end)))
 	mask(false) remotes.EquipGear:FireServer("SCBA") -- IDP zpět do skříně
 end
 
@@ -494,6 +498,7 @@ local function testGarage()
 	press(active.PlacedPPV.PrimaryPart)
 	ok, t = waitFor(20, function() return zone:GetAttribute("SmokeDensity") < 0.05 end)
 	check("PPV vycistil garaz", ok, string.format("kour %.2f -> %.2f za %.1f s", s0, zone:GetAttribute("SmokeDensity"), t))
+	check("vsechny kroky garaze splnene", (waitFor(3, function() return g:GetAttribute("AllDone") == true end)))
 end
 
 -- Vrata se zavodněným proudem připraveným u nich: bez chyby
@@ -517,7 +522,10 @@ local function testDoorWater()
 	check("dvere domu se zavodnenym proudem bez chyby", h.HouseDoor:GetAttribute("IsOpen") == true and rules("OPEN_NO_WATER") == 0, rules("OPEN_NO_WATER"))
 	local kitchen = h.KitchenFire
 	reattach() walk(at(-1, 8)) walk(at(-1, 4)) walk(at(-5.5, 4))
-	open(kitchen, "Fog") task.wait(2) close()
+	open(kitchen, "Fog") task.wait(2)
+	local lpm = kitchen:GetAttribute("WaterLpm") or 0
+	close()
+	check("voda dopada na ohen v kuchyni", lpm > 0, `{lpm} l/min`)
 	check("haseni pred zachranou osoby je chyba", rules("HOUSE_RESCUE_FIRST") > 0, `ohen {kitchen:GetAttribute("Heat")}`)
 end
 
@@ -597,6 +605,7 @@ local function testTraffic()
 	remotes.PlaceEquipment:FireServer("Paska", CFrame.new(3, 0, 45)) task.wait(0.4)
 	check("paska natazena", active:FindFirstChild("DeployedTape") ~= nil)
 	check("paska uzavre druhy smer", T:GetAttribute("ClosedMinus") == true)
+	check("krok uzavreni silnice splneny", (waitFor(2, function() return car:GetAttribute("RoadDone") == true end)), car:GetAttribute("RoadClosed"))
 	ok = waitFor(60, function() local q = carIn(-1, -100, -47) return q and q:GetAttribute("V") < 0.2 end)
 	check("auto pred paskou zastavi", ok)
 	cam.CameraType = Enum.CameraType.Scriptable cam.CFrame = CFrame.lookAt(Vector3.new(-6, 7, 36), Vector3.new(9, 2, 52))
@@ -887,7 +896,100 @@ local function testIncident()
 	set(RS.Traffic, "Enabled", false)
 end
 
+-- Přehled kroků vlevo u aut a garáže. Ohně a nádrže nastavuje test přímo, postup vodou ověřují testy scénářů
+local function testSteps()
+	local panel = player.PlayerGui.ObjectiveGui:FindFirstChildOfClass("Frame")
+	local function lines()
+		local list = {}
+		for _, l in panel:GetChildren() do if l:IsA("TextLabel") and l.Visible then table.insert(list, l) end end
+		table.sort(list, function(a, b) return a.Position.Y.Offset < b.Position.Y.Offset end)
+		return list
+	end
+	local function title(name, text, count)
+		local ok = waitFor(3, function() return panel.Visible and lines()[1].Text == text and #lines() == count + 1 end)
+		check(name .. ": prehled kroku", ok, `{lines()[1].Text}, kroku {#lines() - 1}`)
+		for i, l in lines() do if i > 1 then check(name .. ": text se vejde", l.TextBounds.X <= l.AbsoluteSize.X, `{l.Text} ({math.floor(l.TextBounds.X)} px)`) end end
+		log("FOTO kroky " .. name) task.wait(3)
+	end
+	local function done(m, step, limit) return (waitFor(limit or 2, function() return m:GetAttribute(step) == true end)) end
+	local function finished(name, m)
+		check(name .. ": zasah splnen", done(m, "AllDone", 4) and waitFor(2, function() return lines()[1].Text == "ZÁSAH SPLNĚN" end), lines()[1].Text)
+		local green = true
+		for i, l in lines() do if i > 1 and string.find(l.Text, "✓", 1, true) ~= 1 then green = false log("INFO nesplneno", l.Text) end end
+		check(name .. ": vsechny kroky odskrtnute", green)
+	end
+	local function burnOut(m) for _, n in m:GetChildren() do if n:HasTag("FireNode") then set(n, "Fuel", 0) set(n, "Heat", 25) set(n, "Active", false) end end end
+	local function closeRoad(name)
+		check(name .. ": silnice jeste neni uzavrena", car:GetAttribute("RoadDone") ~= true)
+		set(RS.Traffic, "ClosedPlus", true)
+		if name ~= "EV" then set(RS.Traffic, "ClosedMinus", true) end
+		check(name .. ": silnice uzavrena", done(car, "RoadDone"))
+	end
+	local function survey(name)
+		goto(Vector3.new(-9, 0, -24)) task.wait(0.5)
+		check(name .. ": pruzkum z jednoho boku nestaci", car:GetAttribute("SurveyLeft") == true and car:GetAttribute("SurveyDone") ~= true)
+		goto(Vector3.new(18, 0, -24))
+		check(name .. ": pruzkum z obou boku", done(car, "SurveyDone"))
+	end
+	local function maskOn(name)
+		mask(false) goto(Vector3.new(-9, 0, -20)) task.wait(0.6)
+		check(name .. ": bez masky krok neplati", car:GetAttribute("MaskDone") ~= true)
+		mask(true)
+		check(name .. ": maska u auta", done(car, "MaskDone"))
+	end
+
+	-- Každý scénář začíná daleko od auta a bez masky, ať se kroky nesplní hned
+	local function start(id, var) mask(false) goto(Vector3.new(-23, 0, 26)) load(id, var) end
+
+	if RS.SimulationState:GetAttribute("Phase") == "Lobby" then check("za uvodnim menu prehled neni", not panel.Visible) end
+	-- Benzin: skutečné vedení a zajištění CAS
+	start("Car", "ICE") title("BENZIN", "POŽÁR AUTA: BENZIN", 7)
+	check("BENZIN: nezajistena CAS krok neplni", car:GetAttribute("CasDone") ~= true, car:GetAttribute("CasDistance"))
+	survey("BENZIN") closeRoad("BENZIN")
+	check("BENZIN: bez vody krok neplati", car:GetAttribute("WaterDone") ~= true)
+	water(Vector3.new(-10, 0, 0), { Vector3.new(-9, 0, -16) })
+	check("BENZIN: CAS zajistena", done(car, "CasDone"))
+	check("BENZIN: proud pod tlakem", done(car, "WaterDone"))
+	maskOn("BENZIN")
+	set(car.Hood, "IsOpen", true) burnOut(car) finished("BENZIN", car)
+	set(RS.Traffic, "ClosedPlus", false) task.wait(0.6)
+	check("BENZIN: po splneni uz se nic neodskrtava", car:GetAttribute("RoadDone") == true)
+
+	-- LPG: nádrž, hořící a nehořící plyn
+	start("Car", "LPG") title("LPG", "POŽÁR AUTA: LPG", 9)
+	local tank, flame = car.LpgMultivalve, car.LpgTankFire
+	check("LPG: nechlazena nadrz krok neplni", car:GetAttribute("TankDone") ~= true)
+	set(flame, "Active", false) task.wait(0.8)
+	check("LPG: srazeny plamen, prehled vyzve k zavreni ventilu", string.find(lines()[8].Text, "zavřít ventil") ~= nil, lines()[8].Text)
+	set(flame, "Heat", 600) set(flame, "Active", true)
+	survey("LPG") closeRoad("LPG") maskOn("LPG")
+	set(cas, "ChocksPlaced", true) set(cas, "HandbrakeSet", true) set(cas, "BeaconsOn", true)
+	set(car, "WaterDone", true) set(car, "TankSprayed", true) set(car.Hood, "IsOpen", true)
+	check("LPG: ochlazena nadrz", done(car, "TankDone"))
+	set(tank, "SurfaceTemp", 90) task.wait(0.8)
+	check("LPG: znovu ohrata nadrz krok zrusi", car:GetAttribute("TankDone") ~= true)
+	set(tank, "SurfaceTemp", 60) set(tank, "GasLeft", 1)
+	check("LPG: plyn vyhorel", done(car, "GasDone", 10))
+	burnOut(car) finished("LPG", car)
+
+	-- Elektromobil: jezdí se jen jedním směrem, končí se sledováním baterie
+	start("Car", "EV") title("EV", "POŽÁR AUTA: ELEKTROMOBIL", 9)
+	survey("EV") closeRoad("EV") maskOn("EV")
+	set(cas, "ChocksPlaced", true) set(cas, "HandbrakeSet", true) set(cas, "BeaconsOn", true) set(car, "WaterDone", true)
+	set(car, "EvChargerOn", false) task.wait(0.6)
+	check("EV: vypnuta stanice nestaci, chybi kabel", car:GetAttribute("ChargerDone") ~= true)
+	set(car, "EvPluggedIn", false) set(car, "EvHvDisabled", true)
+	check("EV: stanice a HV cast", done(car, "ChargerDone") and done(car, "HvDone"))
+	burnOut(car) task.wait(2)
+	check("EV: baterie se jeste sleduje", car:GetAttribute("BatteryDone") ~= true and string.find(lines()[10].Text, "Sledovat") ~= nil, lines()[10].Text)
+	check("EV: baterie stabilni", done(car, "BatteryDone", 40)) finished("EV", car)
+	mask(false) remotes.EquipGear:FireServer("SCBA") task.wait(0.5) goto(Vector3.new(-23, 0, 26))
+	-- Průchod garáží ověřuje plán GARAZ
+	load("Garage", "Standard") title("GARAZ", "POŽÁR V GARÁŽI", 8)
+end
+
 local ALL = {
+	KROKY = testSteps,
 	UNIK = testIncident, MENU = testMenu, DUM = testHouse,
 	DVERE = testDoorWater, FOTO = photos, HADICE = testHoses, PROVOZ = testTraffic, GARAZ = testGarage, LPG = testLpg, EV = testEv,
 	BENZIN = function() load("Car", "ICE") testIce() end,

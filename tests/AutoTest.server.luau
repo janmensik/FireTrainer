@@ -14,6 +14,31 @@ local IncidentService = require(Simulation.IncidentService)
 local StagingService = require(Simulation.StagingService)
 local FULL = 1e6
 local last = FULL
+-- Test více hráčů spuštěný pluginem DvaHraci: až skončí všichni, vrátí celý výpis do editoru a test ukončí
+local lines, finished = {}, {}
+local function report(player, text)
+	local studio = game:GetService("StudioTestService")
+	if studio:GetTestArgs() ~= "DvaHraci" then
+		return
+	end
+	table.insert(lines, player.Name .. " " .. text)
+	if text == "HOTOVO" or string.sub(text, 1, 11) == "FAIL skript" then
+		finished[player.UserId] = true
+	end
+	for _, p in game:GetService("Players"):GetPlayers() do
+		if not finished[p.UserId] then
+			return
+		end
+	end
+	studio:EndTest(table.concat(lines, "\n"))
+end
+task.delay(600, function() -- zaseknutý test nesmí zůstat viset
+	local studio = game:GetService("StudioTestService")
+	if studio:GetTestArgs() == "DvaHraci" then
+		table.insert(lines, "FAIL test se do 10 minut nedokoncil")
+		studio:EndTest(table.concat(lines, "\n"))
+	end
+end)
 f.OnServerInvoke = function(player, cmd, a, b, c)
 	local char = player.Character
 	local hum = char.Humanoid
@@ -51,6 +76,7 @@ f.OnServerInvoke = function(player, cmd, a, b, c)
 	end
 	if cmd == "log" then
 		event:FireAllClients(player.Name .. " " .. a)
+		report(player, a)
 	elseif cmd == "kill" then
 		hum.Health = 0
 	end

@@ -68,6 +68,17 @@ Vozidlo stojí na pozemní komunikaci s projíždějícím AI provozem (dokud ne
 
 **U všech tří variant se hasí s nasazenou maskou IDP** (`ML N.3`, `ML N.13`). Kdo stojí u hořícího auta nebo ho hasí bez masky, dýchá toxické zplodiny, ztrácí zdraví a dostane upozornění.
 
+* **Kroky zásahu (přehled vlevo, doporučené pořadí):**
+  1. **CAS** aspoň 10 m od auta, zajištěná klíny, brzdou a majáky (`ML O.5`).
+  2. **Uzavření silnice** v obou směrech, u elektromobilu v tom jediném, kterým se jezdí (`ML N.10`, `ML O.14`).
+  3. **Průzkum** z obou boků auta: druh pohonu a osoby v autě (`ML O.6`, `ML D.5`, `ML D.7`).
+  4. **Proud pod tlakem** připravený u auta.
+  5. **Maska IDP** nasazená dřív, než hasič k autu přistoupí.
+  6. Dál podle pohonu:
+     * benzin: vypáčit kapotu, uhasit všechna ohniska,
+     * LPG: chladit nádrž vodou, plyn nechat vyhořet (nehořící únik zavřít ventilem), vypáčit kapotu, uhasit zbytek auta,
+     * elektromobil: vypnout stanici a odpojit kabel, odpojit HV část, uhasit, ochladit baterii pod 60 °C a 30 s ji sledovat (ve skutečnosti nejméně 45 minut).
+
 ### Scénář B: Požár v uzavřeném prostoru – Garáž (`ML P.14`, `ML P.9`, `ML N.5`)
 Samostatná nebo řadová zděná garáž s hlavními výklopnými/dvoukřídlými vraty, zadním oknem/vedlejším průchodem (možný odváděcí otvor), zaparkovaným vozidlem, hořlavinami/pneumatikami a tlakovou lahví uvnitř. Uvnitř leží osoba, kterou je třeba odnést na nosítka k vozu záchranné služby před garáží.
 
@@ -78,6 +89,8 @@ Samostatná nebo řadová zděná garáž s hlavními výklopnými/dvoukřídlý
   4. **Přetlaková ventilace (PPV) – `ML P.9`:**
      * Hráč vybere přetlakový ventilátor z CAS, postaví jej před přiváděcí otvor (vrata) tak, aby kužel pokryl vstup, a spustí ho.
      * **Klíčové pravidlo `ML P.9`:** Nejprve musí být připraven zavodněný proud a **vytvořen odváděcí otvor** (otevřeno/vylomeno zadní okno nebo dveře). Spuštění PPV bez odváděcího otvoru nebo hašení zvenčí proti odváděcímu otvoru zatlačí kouř a plameny zpět na hasiče!
+
+* **Kroky zásahu (přehled vlevo, doporučené pořadí):** CAS aspoň 10 m od garáže a zajištěná, proud pod tlakem u vrat, okno vzadu jako odváděcí otvor, vrata otevřená mimo jejich osu, vstup s maskou IDP, záchrana osoby a její předání, hašení, odvětrání ventilátorem PPV (`ML P.8`, `ML P.14`, `ML O.7`, `ML P.10`).
 
 ### Scénář C: Požár rodinného domu (`ML O.6`, `ML P.12`, `ML P.2`, `ML N.14`)
 Dvoupodlažní dům u silnice. V přízemí hoří kuchyň s unikajícím plynem a obývák, v patře dětský pokoj. V ložnici v patře leží osoba.
@@ -108,6 +121,13 @@ Nehoda valníku na vzdáleném konci silnice, ze kterého vypadl IBC kontejner a
 
 ### Záchrana osob, padlí hasiči a Game Over
 * **Nošení:** zraněnou osobu bere hasič do náruče před sebe (`E`), nebo ji táhne po zemi (`T`). Klávesou `G` ji položí. Při nošení i tažení má plné ruce, nářadí si nevezme.
+* **Zdravotnická nosítka:** leží složená na střeše CAS vedle žebříku (`R`), v CAS jsou jedna.
+  * **Prázdná** nese jeden hasič pod paží. `G` je položí, `R` zvedne, na střeše je `R` zase vrátí.
+  * **Naložení:** položit je do 8 studů od zraněné osoby a podržet `F`. Osobu jde naložit i přímo z náruče. Stejnou klávesou se z položených nosítek sundá.
+  * **S osobou** je musí nést dva, jeden u hlavy a druhý u nohou (`E` u příslušného konce). Stačí, když jde jeden, druhého táhne nebo tlačí. Protichůdná chůze se vyruší. Krok do strany otáčí jen vlastním koncem, dva kroky na opačné strany nosítka vytočí rychleji.
+  * **Položení:** `G` položí jen vlastní konec. Druhý nosič stojí, dokud svůj konec také nepustí nebo dokud volný konec někdo nezvedne. Totéž platí, když jeden z nosičů padne nebo odejde ze hry.
+  * **Předání:** u nosítek záchranky ho provede kterýkoli z nosičů. Prázdná nosítka zůstanou ležet a dají se použít znovu.
+  * **Dům:** kolem zábradlí schodiště se nosítka se dvěma nosiči nevytočí. Z patra se osoba snáší v náruči nebo tažením a na nosítka se naloží v přízemí.
 * **Padlý hasič:** kdo přijde o zdraví, zůstane ležet na místě s IDP na zádech. Vybavení, které nesl, leží kolem něj a může ho sebrat kdokoli. Sám se neobnoví a sleduje kolegy.
 * **Game Over:** když padne celé družstvo, velitel zásahu (nebo kdokoli, když velitel není obsazený) zvolí pokračování ve scénáři, nebo návrat do úvodního menu. Při pokračování nastoupí hasiči u výstrojní skříně CAS bez IDP a vybavení, požár i splněné kroky zůstanou.
 

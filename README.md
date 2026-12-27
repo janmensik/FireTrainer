@@ -93,6 +93,19 @@ Vlevo klikněte na svou funkci v družstvu, vpravo se volí scénář. Zásah sp
 
 Hasič nese vždy jen jednu věc. Když hra hlásí plné ruce, odložte věc klávesou `G` nebo ji vraťte do rolety.
 
+### Nosítka
+
+V CAS jsou jedna nosítka, leží složená na střeše vedle žebříku. Na střechu se leze po žebříku na zádi vozu.
+
+| Klávesa | Co dělá |
+| --- | --- |
+| `R` | vzít nosítka ze střechy CAS nebo ze země, na střeše je zase vrátit |
+| `G` | položit nosítka; při nesení osoby položí jen váš konec |
+| `F` (držet) | u položených nosítek naložit zraněnou osobu, nebo ji sundat |
+| `E` | uchopit nosítka s osobou u hlavy nebo u nohou, u vozu záchranky osobu předat |
+
+Prázdná nosítka unese jeden hasič. S osobou je nesou dva, každý na jednom konci, a jdou pomocí `W`, `S`, `A`, `D` stejným směrem. Když jeden svůj konec položí, druhý čeká, až ho někdo znovu zvedne, nebo položí i svůj. V domě sneste osobu z patra v náruči a na nosítka ji naložte až v přízemí. S nosítky v ruce se nedá nastoupit do kabiny.
+
 ### Proudnice
 
 | Klávesa | Co dělá |
@@ -133,7 +146,7 @@ Pro začátek zvolte **Požár auta: benzin**.
 8. Zapněte čerpadlo a otevřete výstup rozdělovače.
 9. S proudnicí v ruce zamiřte na oheň a klikněte levým tlačítkem. Motor hasí proud až po otevření kapoty Halliganem z pravé rolety.
 
-Úkoly ukazuje přehled na obrazovce. Ve více lidech si práci rozdělte podle funkcí.
+Další kroky ukazuje přehled vlevo na obrazovce. Ve více lidech si práci rozdělte podle funkcí.
 
 ## Když něco nejde
 
@@ -158,6 +171,7 @@ rojo build default.project.json -o FireTrainer_v2.rbxlx
 | --- | --- |
 | `src/server`, `src/client`, `src/shared` | kód serveru, hráče a společný |
 | `tests/` a ostatní `*.project.json` | automatické testy a jejich sestavení |
+| `tools/DvaHraci.plugin.luau` | plugin do Studia, spustí test ve dvou hráčích |
 | [Instruction.md](Instruction.md) | podrobné zadání hry |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | technický popis |
 | [znalostni_baze.md](znalostni_baze.md) | přehled použitých předpisů |

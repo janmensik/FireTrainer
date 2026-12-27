@@ -42,24 +42,29 @@ local function connect(offer: Offer)
 	picked = false
 end
 
--- Běžné výzvy E u spojek ustoupí nabídce připojení; ventily rozdělovače má hráč i v okně (J, K, L)
-local function silenceSockets(on: boolean)
-	if on then
-		for _, socket in ipairs(CollectionService:GetTagged("WaterSocket")) do
-			for _, q in ipairs(socket:GetChildren()) do
-				if q:IsA("ProximityPrompt") and q.Name ~= PROMPT and q.KeyboardKeyCode == Enum.KeyCode.E and not silenced[q] then
+-- Běžné výzvy E u spojek ustoupí nabídce připojení; ventily rozdělovače má hráč i v okně (J, K, L).
+-- U klínů ustoupí jen volná hrdla CAS (freeCas), která tam nabízejí pouhou radu
+local function silenceSockets(all: boolean, freeCas: boolean)
+	for q in pairs(silenced) do
+		if not q.Parent then
+			silenced[q] = nil
+		end
+	end
+	for _, socket in ipairs(CollectionService:GetTagged("WaterSocket")) do
+		local quiet = all
+			or (freeCas and socket:GetAttribute("ParentEquipmentId") == "CAS" and (socket:GetAttribute("ConnectedHoseId") or "") == "")
+		for _, q in ipairs(socket:GetChildren()) do
+			if q:IsA("ProximityPrompt") and q.Name ~= PROMPT and q.KeyboardKeyCode == Enum.KeyCode.E then
+				local distance = silenced[q]
+				if quiet and not distance then
 					silenced[q] = q.MaxActivationDistance
 					q.MaxActivationDistance = 0
+				elseif not quiet and distance then
+					q.MaxActivationDistance = distance
+					silenced[q] = nil
 				end
 			end
 		end
-	else
-		for q, distance in pairs(silenced) do
-			if q.Parent then
-				q.MaxActivationDistance = distance
-			end
-		end
-		table.clear(silenced)
 	end
 end
 
@@ -202,7 +207,7 @@ function ConnectController.Init()
 			end
 		end
 		choose()
-		silenceSockets(#offers > 0)
+		silenceSockets(#offers > 0, CasPromptController.AtChocks())
 		showPrompt(selected)
 		local many = #offers > 1
 		frame.Visible = many

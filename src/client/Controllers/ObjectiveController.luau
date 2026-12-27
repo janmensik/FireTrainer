@@ -1,10 +1,12 @@
 --!strict
--- Přehled kroků zásahu u scénářů, které je mají (rodinný dům, únik látky). U domu má záchrana osoby přednost před hašením (BŘ ML O.7).
--- Kroky lze plnit v libovolném pořadí, chybný postup hlásí HouseService a FireService.
+-- Přehled kroků zásahu vlevo na obrazovce, každý scénář a každý pohon auta má vlastní (BŘ ML D.5, D.7, L.1, O.7, P.14).
+-- Pořadí odpovídá doporučenému postupu, plnit je lze v libovolném pořadí. Splnění hodnotí HouseService, IncidentService a ChecklistService.
 
 local Workspace = game:GetService("Workspace")
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
 local Theme = require(script.Parent.Parent:WaitForChild("UI"):WaitForChild("Theme"))
 
 local ObjectiveController = {}
@@ -16,6 +18,17 @@ type Step = { Attribute: string, Text: (Instance) -> string }
 local function num(inst: Instance, name: string): number
 	local v = inst:GetAttribute(name)
 	return if typeof(v) == "number" then v else 0
+end
+
+-- Ustavení CAS: nejdřív odstup, potom zajištění (BŘ ML O.5)
+local function casText(model: Instance, what: string): string
+	local dist = num(model, "CasDistance")
+	if model:GetAttribute("CasDone") == true then
+		return string.format("1. CAS zajištěná, %d m od %s", dist, what)
+	elseif dist < Config.Tactics.CAS_MIN_SAFE_DISTANCE then
+		return string.format("1. CAS aspoň %d m od %s: %d m", Config.Tactics.CAS_MIN_SAFE_DISTANCE, what, dist)
+	end
+	return "1. CAS zajistit: klíny, brzda, majáky"
 end
 
 local HOUSE_STEPS: { Step } = {
@@ -80,14 +93,137 @@ local INCIDENT_STEPS: { Step } = {
 	end },
 }
 
-type Panel = { Model: string, Title: string, Done: string, Steps: { Step } }
+-- Kroky společné pro všechna hořící auta
+local function carSteps(rest: { Step }): { Step }
+	local steps: { Step } = {
+		{ Attribute = "CasDone", Text = function(car)
+			return casText(car, "auta")
+		end },
+		{ Attribute = "RoadDone", Text = function(car)
+			local needed = num(car, "RoadNeeded")
+			return string.format("2. Silnice uzavřená kužely: %d %s %d", num(car, "RoadClosed"), if needed == 1 then "z" else "ze", needed)
+		end },
+		{ Attribute = "SurveyDone", Text = function(car)
+			return string.format("3. Průzkum, druh pohonu: %d ze 2 boků", num(car, "SurveySeen"))
+		end },
+		{ Attribute = "WaterDone", Text = function()
+			return "4. Proud pod tlakem připravený u auta"
+		end },
+		{ Attribute = "MaskDone", Text = function()
+			return "5. K autu s nasazenou maskou IDP"
+		end },
+	}
+	for _, step in ipairs(rest) do
+		table.insert(steps, step)
+	end
+	return steps
+end
+
+local ICE_STEPS = carSteps({
+	{ Attribute = "HoodDone", Text = function()
+		return "6. Vypáčit kapotu Halliganem"
+	end },
+	{ Attribute = "FiresDone", Text = function(car)
+		return string.format("7. Hašení: zbývá ohnisek %d", num(car, "FiresLeft"))
+	end },
+})
+
+local LPG_STEPS = carSteps({
+	{ Attribute = "TankDone", Text = function(car)
+		local tank = car:FindFirstChild("LpgMultivalve")
+		if car:GetAttribute("TankRuptured") == true then
+			return "6. Nádrž LPG se bez chlazení roztrhla"
+		end
+		return string.format("6. Nádrž LPG chladit vodou: %d °C", if tank then num(tank, "SurfaceTemp") else 0)
+	end },
+	{ Attribute = "GasDone", Text = function(car)
+		local tank, flame = car:FindFirstChild("LpgMultivalve"), car:FindFirstChild("LpgTankFire")
+		if car:GetAttribute("TankRuptured") == true then
+			return "7. Plyn unikl při roztržení nádrže"
+		elseif car:GetAttribute("GasDone") == true then
+			return "7. Plyn z nádrže už neuniká"
+		elseif flame and flame:GetAttribute("Active") ~= true then
+			return "7. Plyn uniká bez plamene: zavřít ventil"
+		end
+		return string.format("7. Plyn nechat vyhořet: zbývá %d %%", if tank then math.ceil(num(tank, "GasLeft")) else 0)
+	end },
+	{ Attribute = "HoodDone", Text = function()
+		return "8. Vypáčit kapotu Halliganem"
+	end },
+	{ Attribute = "FiresDone", Text = function(car)
+		return string.format("9. Hašení auta: zbývá ohnisek %d", num(car, "FiresLeft"))
+	end },
+})
+
+local EV_STEPS = carSteps({
+	{ Attribute = "ChargerDone", Text = function(car)
+		return if car:GetAttribute("EvChargerOn") == true then "6. Vypnout nabíjecí stanici" else "6. Odpojit nabíjecí kabel od auta"
+	end },
+	{ Attribute = "HvDone", Text = function()
+		return "7. Odpojit HV část pod kapotou"
+	end },
+	{ Attribute = "FiresDone", Text = function(car)
+		return string.format("8. Hašení: zbývá ohnisek %d", num(car, "FiresLeft"))
+	end },
+	{ Attribute = "BatteryDone", Text = function(car)
+		local watch = num(car, "BatteryWatchSec")
+		if watch > 0 then
+			return string.format("9. Sledovat baterii: %d ze %d s", math.min(watch, Config.Ev.STABLE_WATCH_SEC), Config.Ev.STABLE_WATCH_SEC)
+		end
+		local battery = car:FindFirstChild("EvBatteryFire")
+		return string.format("9. Baterii chladit pod %d °C: %d °C", Config.Fire.TEMP_EV_SAFE, if battery then num(battery, "Heat") else 0)
+	end },
+})
+
+local GARAGE_STEPS: { Step } = {
+	{ Attribute = "CasDone", Text = function(garage)
+		return casText(garage, "garáže")
+	end },
+	{ Attribute = "WaterDone", Text = function()
+		return "2. Proud pod tlakem připravený u vrat"
+	end },
+	{ Attribute = "VentDone", Text = function()
+		return "3. Odvod kouře: prorazit okno vzadu"
+	end },
+	{ Attribute = "DoorDone", Text = function()
+		return "4. Otevřít vrata, stát mimo jejich osu"
+	end },
+	{ Attribute = "EntryDone", Text = function()
+		return "5. Vstup do garáže s maskou IDP"
+	end },
+	{ Attribute = "RescueDone", Text = function(garage)
+		return if garage:GetAttribute("VictimOut") == true then "6. Záchrana: předat osobu záchrance" else "6. Záchrana osoby z garáže"
+	end },
+	{ Attribute = "FiresDone", Text = function(garage)
+		return string.format("7. Hašení: zbývá ohnisek %d", num(garage, "FiresLeft"))
+	end },
+	{ Attribute = "AirDone", Text = function(garage)
+		local zone = garage:FindFirstChild("CompartmentZone")
+		return string.format("8. Odvětrání ventilátorem: kouř %d %%", if zone then math.round(num(zone, "SmokeDensity") * 100) else 0)
+	end },
+}
+
+type Panel = { Model: string, Drive: string?, Title: string, Done: string, Steps: { Step } }
 
 local PANELS: { Panel } = {
 	{ Model = "ScenarioHouse", Title = "POŽÁR RODINNÉHO DOMU", Done = "ZÁSAH SPLNĚN", Steps = HOUSE_STEPS },
 	{ Model = "ScenarioIncident", Title = "ÚNIK NEBEZPEČNÉ LÁTKY", Done = "MÍSTO ZÁSAHU PŘEDÁNO", Steps = INCIDENT_STEPS },
+	{ Model = "ScenarioCar", Drive = "ICE", Title = "POŽÁR AUTA: BENZIN", Done = "ZÁSAH SPLNĚN", Steps = ICE_STEPS },
+	{ Model = "ScenarioCar", Drive = "LPG", Title = "POŽÁR AUTA: LPG", Done = "ZÁSAH SPLNĚN", Steps = LPG_STEPS },
+	{ Model = "ScenarioCar", Drive = "EV", Title = "POŽÁR AUTA: ELEKTROMOBIL", Done = "ZÁSAH SPLNĚN", Steps = EV_STEPS },
+	{ Model = "ScenarioGarage", Title = "POŽÁR V GARÁŽI", Done = "ZÁSAH SPLNĚN", Steps = GARAGE_STEPS },
 }
 
-local MAX_ROWS = math.max(#HOUSE_STEPS, #INCIDENT_STEPS)
+local MAX_ROWS = 0
+for _, info in ipairs(PANELS) do
+	MAX_ROWS = math.max(MAX_ROWS, #info.Steps)
+end
+
+-- Auto za úvodním menu je jen kulisa, přehled patří až k zahájenému zásahu
+local function running(): boolean
+	local simState = ReplicatedStorage:FindFirstChild("SimulationState")
+	return simState ~= nil and simState:GetAttribute("Phase") == "Running"
+end
 
 function ObjectiveController.Init()
 	local gui = Instance.new("ScreenGui")
@@ -127,11 +263,11 @@ function ObjectiveController.Init()
 
 	task.spawn(function()
 		while true do
-			local active = Workspace:FindFirstChild("ActiveScenario")
+			local active = running() and Workspace:FindFirstChild("ActiveScenario") or nil
 			local shown = false
 			for _, info in ipairs(PANELS) do
 				local model = active and active:FindFirstChild(info.Model)
-				if model then
+				if model and (not info.Drive or model:GetAttribute("DriveType") == info.Drive) then
 					shown = true
 					panel.Size = UDim2.fromOffset(270, 34 + #info.Steps * ROW + 6)
 					title.Text = if model:GetAttribute("AllDone") == true then info.Done else info.Title

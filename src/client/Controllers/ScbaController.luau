@@ -5,6 +5,7 @@ local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local CollectionService = game:GetService("CollectionService")
+local Workspace = game:GetService("Workspace")
 
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
@@ -15,9 +16,23 @@ local Theme = require(script.Parent.Parent:WaitForChild("UI"):WaitForChild("Them
 local ScbaController = {}
 
 local BREATH_PERIOD = 3.4 -- s mezi výdechy
+local FIRST_PERSON_DIST = 1.5 -- studs od hlavy, blíž už se hasič dívá vlastníma očima
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui") :: PlayerGui
+
+-- Díly vlastní postavy skryje v 1. osobě Roblox sám, ohebnou hadici k masce (RopeConstraint) ne a visela by
+-- uprostřed výhledu. Skrývá se jen u sebe, ostatní hráči i pohled z 3. osoby ji vidí dál
+local function updateOwnHose()
+	local char = player.Character
+	local head = char and char:FindFirstChild("Head")
+	local outfit = char and char:FindFirstChild("Vystroj")
+	local hose = outfit and outfit:FindFirstChild("IDP_HadiceKMasce", true)
+	local cam = Workspace.CurrentCamera
+	if cam and head and head:IsA("BasePart") and hose and hose:IsA("RopeConstraint") then
+		hose.Visible = (cam.CFrame.Position - head.Position).Magnitude > FIRST_PERSON_DIST
+	end
+end
 
 function ScbaController.Init()
 	local sg = Instance.new("ScreenGui")
@@ -126,6 +141,9 @@ function ScbaController.Init()
 		end
 
 		visor.Visible = maskOn and player:GetAttribute("Down") ~= true
+		if maskOn then
+			updateOwnHose()
+		end
 
 		-- Výdechy všech hasičů, kteří právě dýchají z IDP
 		if os.clock() >= nextBreath then

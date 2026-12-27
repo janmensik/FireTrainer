@@ -1,6 +1,6 @@
 --!strict
--- Nošení zraněné osoby: paže hasiče v náruči nebo při tažení (u všech hráčů) a klávesa G pro položení.
--- Způsob nošení určuje server atributem CarryMode na postavě (GarageService).
+-- Nošení zraněné osoby a nosítek: paže hasiče (u všech hráčů) a klávesa G pro položení.
+-- Způsob nošení určuje server atributem CarryMode na postavě (GarageService, StretcherService).
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
@@ -30,6 +30,9 @@ end
 local POSES: { [string]: { [string]: ArmPose } } = {
 	Arms = pose(28, 0, 62), -- předloktí vodorovně před tělem
 	Drag = pose(-42, 18, 8), -- paže natažené dozadu k zápěstím tažené osoby
+	StretcherHead = pose(14, 6, 10), -- madla před tělem: nosič u hlavy jde vzadu
+	StretcherFoot = pose(-20, 6, 4), -- madla za tělem: nosič u nohou jde vpředu
+	StretcherSide = { Right = pose(4, -8, 14).Right }, -- prázdná nosítka pod pravou paží, levá zůstává volná
 }
 
 -- Hlava a záda osoby jsou v pravé ruce, ta je proto zvednutá výš
@@ -90,7 +93,9 @@ function CarryController.Init()
 		local mine = carryMode(player)
 		hint.Visible = mine ~= nil
 		if mine then
-			hint.Text = (if mine == "Drag" then "Táhnete osobu" else "Nesete osobu") .. " k vozu záchranné služby  |  G položit na zem"
+			local own = player.Character and player.Character:GetAttribute("CarryHint")
+			hint.Size = UDim2.fromOffset(if own then 560 else 430, 30)
+			hint.Text = if typeof(own) == "string" then own else (if mine == "Drag" then "Táhnete osobu" else "Nesete osobu") .. " k vozu záchranné služby  |  G položit na zem"
 		end
 	end)
 end

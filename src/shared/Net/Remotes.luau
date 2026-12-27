@@ -24,6 +24,7 @@ local REMOTE_NAMES = {
 	"AimNozzle",
 	"SetBraceTarget",
 	"LayVictim",
+	"StretcherMove",
 	"InteractHazardPoint",
 	"InstructorToast",
 	"HoseSync",

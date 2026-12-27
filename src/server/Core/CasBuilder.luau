@@ -245,6 +245,25 @@ local function buildBody(k: ModelKit.Kit)
 		ladderPrompt.HoldDuration = 0.6
 		ladderPrompt.MaxActivationDistance = 6
 	end
+	-- Zdravotnická nosítka složená vedle žebříku: obě tyče u sebe a mezi nimi srolovaná plachta
+	for _, s in ipairs({ -1, 1 }) do
+		k:tube("NositkaSlozena", Vector3.new(0.56 + s * 0.3, 8.72, -0.6), Vector3.new(0.56 + s * 0.3, 8.72, 6.4), 0.15, Color3.fromRGB(205, 210, 216), METAL)
+		for _, z in ipairs({ -0.65, 5.85 }) do
+			k:tube("NositkaSlozena", Vector3.new(0.56 + s * 0.3, 8.72, z), Vector3.new(0.56 + s * 0.3, 8.72, z + 0.6), 0.2, BLACK, Enum.Material.Rubber, FLAT)
+		end
+	end
+	k:tube("NositkaSlozena", Vector3.new(0.56, 8.75, 0.1), Vector3.new(0.56, 8.75, 5.7), 0.46, Color3.fromRGB(226, 98, 28), Enum.Material.Fabric)
+	for _, z in ipairs({ 0.9, 2.9, 4.9 }) do
+		k:tube("NositkaSlozena", Vector3.new(0.56, 8.75, z - 0.09), Vector3.new(0.56, 8.75, z + 0.09), 0.5, BLACK, Enum.Material.Fabric, FLAT)
+	end
+	-- Výzvu obsluhuje StretcherService; vlastní klávesa, protože E patří vedle ležícímu žebříku
+	local stretcherSpot = k:block("NositkaStrecha", Vector3.new(1, 0.4, 1), CFrame.new(0.56, 9.8, 3.4), ALU, nil, { Trans = 1, Shadow = false })
+	local stretcherPrompt = addPrompt(stretcherSpot, "Vzít / vrátit nosítka", "Zdravotnická nosítka")
+	stretcherPrompt.KeyboardKeyCode = Enum.KeyCode.R
+	stretcherPrompt.HoldDuration = 0.6
+	stretcherPrompt.MaxActivationDistance = 6
+	stretcherPrompt.UIOffset = Vector2.new(0, 80)
+	CollectionService:AddTag(stretcherSpot, "CAS_Stretcher")
 	for _, x in ipairs({ -0.75, -0.3 }) do
 		k:tube("Savice", Vector3.new(x, 8.78, -1.6), Vector3.new(x, 8.78, 7.8), 0.42, BLACK, Enum.Material.Rubber)
 		for _, z in ipairs({ -1.6, 7.8 }) do

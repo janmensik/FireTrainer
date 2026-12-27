@@ -26,10 +26,16 @@ local SPOTS: { Spot } = {
 
 local current: string? = nil
 local shutterDistance: number? = nil
+local atChocks = false
 
 -- Vzdálenost k roletě, před kterou hasič stojí a může ji otevřít; jinak nil
 function CasPromptController.ShutterDistance(): number?
 	return shutterDistance
+end
+
+-- Stojí hasič u klínů blíž než u výtlaku B1? Volný výtlak se mu pak nepřipomíná
+function CasPromptController.AtChocks(): boolean
+	return atChocks
 end
 
 local function setPrompt(prompt: Instance?, on: boolean)
@@ -63,6 +69,7 @@ end
 
 local function update()
 	shutterDistance = nil
+	atChocks = false
 	local cas = Workspace:FindFirstChild("CAS")
 	local char = player.Character
 	local root = char and char.PrimaryPart
@@ -71,6 +78,13 @@ local function update()
 		return
 	end
 	current = nearestSpot(cas, chassis, root)
+	local chocks, outlet = cas:FindFirstChild("WheelChockSpot"), cas:FindFirstChild("Outlet_B1")
+	if current == "WheelChockSpot" and chocks and chocks:IsA("BasePart") and outlet and outlet:IsA("BasePart") then
+		local function along(part: BasePart): number
+			return math.abs(chassis.CFrame:PointToObjectSpace(part.Position).Z - chassis.CFrame:PointToObjectSpace(root.Position).Z)
+		end
+		atChocks = along(chocks) < along(outlet)
+	end
 
 	-- Panel čerpadla patří zádi, z boku vozu u klínů a výtlaků se nenabízí
 	local panel = cas:FindFirstChild("PumpPanelPart")
