@@ -188,6 +188,11 @@ local function applyJet(
 			FireService.ApplyWaterToPart(tank, pattern, flow, stepDt, player)
 		end
 	end
+	for _, bottle in ipairs(CollectionService:GetTagged("AcetyleneBottle")) do
+		if bottle:IsA("BasePart") and touches(bottle, 1.4) then
+			FireService.ApplyWaterToPart(bottle, pattern, flow, stepDt, player)
+		end
+	end
 	for _, zone in ipairs(CollectionService:GetTagged("CompartmentZone")) do
 		if zone:IsA("BasePart") then
 			for i = 2, #trace.Points do
@@ -264,6 +269,20 @@ function NozzleServerService.ApplyStream(
 				local ang = math.acos(math.clamp(toTank.Unit:Dot(dir), -1, 1))
 				if ang <= halfAngleRad + math.atan(1.2 / dist) and isPathClear(origin, tank, rcParams) then
 					FireService.ApplyWaterToPart(tank, pattern, flowAt(pattern, flow, dist), stepDt, player)
+				end
+			end
+		end
+	end
+
+	-- Acetylenová láhev se dá chladit i proudem vody skrz rozbité zadní okno bez otevírání vrat
+	for _, bottle in ipairs(CollectionService:GetTagged("AcetyleneBottle")) do
+		if bottle:IsA("BasePart") then
+			local toBottle = bottle.Position - origin
+			local dist = toBottle.Magnitude
+			if dist <= maxDist and dist > 0.2 then
+				local ang = math.acos(math.clamp(toBottle.Unit:Dot(dir), -1, 1))
+				if ang <= halfAngleRad + math.atan(1.4 / dist) and isPathClear(origin, bottle, rcParams) then
+					FireService.ApplyWaterToPart(bottle, pattern, flowAt(pattern, flow, dist), stepDt, player)
 				end
 			end
 		end

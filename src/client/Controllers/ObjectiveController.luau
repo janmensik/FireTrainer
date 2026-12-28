@@ -180,8 +180,11 @@ local ICE_STEPS = carSteps({
 	{ Attribute = "HoodDone", Text = function()
 		return "7. Vypáčit kapotu Halliganem"
 	end },
+	{ Attribute = "Battery12vDone", Text = function()
+		return "8. Odpojit 12 V akumulátor pod kapotou"
+	end },
 	{ Attribute = "FiresDone", Text = function(car)
-		return string.format("8. Hašení: zbývá ohnisek %d", num(car, "FiresLeft"))
+		return string.format("9. Hašení: zbývá ohnisek %d", num(car, "FiresLeft"))
 	end },
 })
 
@@ -207,8 +210,11 @@ local LPG_STEPS = carSteps({
 	{ Attribute = "HoodDone", Text = function()
 		return "9. Vypáčit kapotu Halliganem"
 	end },
+	{ Attribute = "Battery12vDone", Text = function()
+		return "10. Odpojit 12 V akumulátor pod kapotou"
+	end },
 	{ Attribute = "FiresDone", Text = function(car)
-		return string.format("10. Hašení auta: zbývá ohnisek %d", num(car, "FiresLeft"))
+		return string.format("11. Hašení auta: zbývá ohnisek %d", num(car, "FiresLeft"))
 	end },
 })
 
@@ -219,16 +225,19 @@ local EV_STEPS = carSteps({
 	{ Attribute = "HvDone", Text = function()
 		return "8. Odpojit HV část pod kapotou"
 	end },
+	{ Attribute = "Battery12vDone", Text = function()
+		return "9. Odpojit 12 V akumulátor pod kapotou"
+	end },
 	{ Attribute = "FiresDone", Text = function(car)
-		return string.format("9. Hašení: zbývá ohnisek %d", num(car, "FiresLeft"))
+		return string.format("10. Hašení: zbývá ohnisek %d", num(car, "FiresLeft"))
 	end },
 	{ Attribute = "BatteryDone", Text = function(car)
 		local watch = num(car, "BatteryWatchSec")
 		if watch > 0 then
-			return string.format("10. Sledovat baterii: %d ze %d s", math.min(watch, Config.Ev.STABLE_WATCH_SEC), Config.Ev.STABLE_WATCH_SEC)
+			return string.format("11. Sledovat baterii: %d ze %d s", math.min(watch, Config.Ev.STABLE_WATCH_SEC), Config.Ev.STABLE_WATCH_SEC)
 		end
 		local battery = car:FindFirstChild("EvBatteryFire")
-		return string.format("10. Baterii chladit pod %d °C: %d °C", Config.Fire.TEMP_EV_SAFE, if battery then num(battery, "Heat") else 0)
+		return string.format("11. Baterii chladit pod %d °C: %d °C", Config.Fire.TEMP_EV_SAFE, if battery then num(battery, "Heat") else 0)
 	end },
 })
 
@@ -354,16 +363,17 @@ local GASPIPE_STEPS: { Step } = {
 local FACTORY_AMMONIA_STEPS: { Step } = {
 	{ Attribute = "CasDone", Text = function(s) return string.format("1. CAS aspoň 50 m daleko: %d m", num(s, "CasDistance")) end },
 	{ Attribute = "SurveyDone", Text = function() return "2. Průzkum úniku amoniaku" end },
-	{ Attribute = "DrainsDone", Text = function() return "3. Utěsnit kanálovou vpusť rychloucpávkou" end },
-	{ Attribute = "PowerDone", Text = function() return "4. Vypnout elektřinu (CENTRAL STOP)" end },
-	{ Attribute = "MaskDone", Text = function() return "5. Do mraku jen s maskou IDP" end },
-	{ Attribute = "KnockdownDone", Text = function(s) return string.format("6. Srazit páry mlhou: %d %%", num(s, "AmmoniaPercent")) end },
-	{ Attribute = "ValveDone", Text = function() return "7. Uzavřít ventil čpavku" end },
-	{ Attribute = "AllDone", Text = function() return "8. Únik zlikvidován" end },
+	{ Attribute = "ZoneDone", Text = function(s) return string.format("3. Zóna 20 m páskou: %d %%", num(s, "ZonePercent")) end },
+	{ Attribute = "DrainsDone", Text = function() return "4. Utěsnit kanálovou vpusť rychloucpávkou" end },
+	{ Attribute = "PowerDone", Text = function() return "5. Vypnout elektřinu (CENTRAL STOP)" end },
+	{ Attribute = "MaskDone", Text = function() return "6. Do mraku jen s maskou IDP" end },
+	{ Attribute = "KnockdownDone", Text = function(s) return string.format("7. Srazit páry mlhou: %d %%", num(s, "AmmoniaPercent")) end },
+	{ Attribute = "ValveDone", Text = function() return "8. Uzavřít ventil čpavku" end },
+	{ Attribute = "AllDone", Text = function() return "9. Únik zlikvidován" end },
 }
 
 local FACTORY_FALSE_ALARM_STEPS: { Step } = {
-	{ Attribute = "CasDone", Text = function(s) return string.format("1. CAS aspoň 50 m daleko: %d m", num(s, "CasDistance")) end },
+	{ Attribute = "CasDone", Text = function(s) return string.format("1. CAS aspoň 10 m daleko: %d m", num(s, "CasDistance")) end },
 	{ Attribute = "EpsChecked", Text = function() return "2. Zkontrolovat ústřednu EPS" end },
 	{ Attribute = "SurveyDone", Text = function() return "3. Průzkum hlásiče č. 4 uvnitř haly" end },
 	{ Attribute = "ResetDone", Text = function() return "4. Resetovat EPS (planý poplach)" end },

@@ -10,6 +10,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Arrival = require(Shared:WaitForChild("Arrival"))
+local Cordon = require(Shared:WaitForChild("Cordon"))
 
 local Core = script.Parent.Parent:WaitForChild("Core")
 local InstructorService = require(Core:WaitForChild("InstructorService"))
@@ -196,9 +197,22 @@ function FactoryService.Init()
 		model:SetAttribute("CasDistance", math.floor(distM))
 		local placed = not Arrival.EnRoute() and cas ~= nil and cas:GetAttribute("Gear") == "P"
 		local secured = cas ~= nil and cas:GetAttribute("ChocksPlaced") == true and cas:GetAttribute("HandbrakeSet") == true and cas:GetAttribute("BeaconsOn") == true
-		setStep(model, "CasDone", placed and secured and distM >= Config.Factory.CAS_DISTANCE, "CAS stojí v bezpečném odstupu ≥ 50 m.")
+		local minCasDist = if mode == "FalesnyPoplach" then Config.Tactics.CAS_MIN_SAFE_DISTANCE else Config.Factory.CAS_DISTANCE
+		setStep(model, "CasDone", placed and secured and distM >= minCasDist, string.format("CAS stojí v bezpečném odstupu ≥ %d m.", minCasDist))
 
 		if mode == "Amoniak" then
+			local spans: { Cordon.Span } = {}
+			for _, tape in ipairs(active:GetChildren()) do
+				local a, b = tape:GetAttribute("From"), tape:GetAttribute("To")
+				if tape.Name == "DeployedTape" and typeof(a) == "Vector3" and typeof(b) == "Vector3" then
+					table.insert(spans, { A = a, B = b })
+				end
+			end
+			local covered = Cordon.Covered(center, spans, Config.Factory.ZONE_RADIUS * Config.STUDS_PER_METER, 72)
+			local zoneDone = covered >= 70
+			model:SetAttribute("ZonePercent", if zoneDone then 100 else math.floor(covered / 72 * 100))
+			setStep(model, "ZoneDone", zoneDone, "Nebezpečná zóna 20 m je vytyčená páskou.")
+
 			local cloud = model:FindFirstChild("AmmoniaCloud")
 			local conc = if cloud then ((cloud:GetAttribute("Concentration") or 0) :: number) else 0
 			if model:GetAttribute("ValveDone") ~= true and cloud and conc < 100 then
@@ -250,7 +264,7 @@ function FactoryService.Init()
 			end
 			if model:GetAttribute("AllDone") ~= true then
 				local all = true
-				for _, s in ipairs({ "CasDone", "SurveyDone", "DrainsDone", "PowerDone", "MaskDone", "KnockdownDone", "ValveDone" }) do
+				for _, s in ipairs({ "CasDone", "SurveyDone", "ZoneDone", "DrainsDone", "PowerDone", "MaskDone", "KnockdownDone", "ValveDone" }) do
 					if model:GetAttribute(s) ~= true then
 						all = false
 						break

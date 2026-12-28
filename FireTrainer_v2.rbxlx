@@ -354,6 +354,7 @@ Config.GasPipe = {
 -- Průmyslový komplex (továrna): únik amoniaku (ML L.15) a planý poplach EPS
 Config.Factory = {
 	CAS_DISTANCE = 50.0, -- m
+	ZONE_RADIUS = 20.0, -- m, nebezpečná zóna při úniku amoniaku
 	AMMONIA_RADIUS = 22.0, -- m, dosah čpavkového mraku
 	AMMONIA_DAMAGE = 7.0, -- poškození/s bez masky IDP v mraku
 }
@@ -4376,6 +4377,7 @@ function FactoryBuilder.Build(container: Instance, origin: CFrame, variant: stri
 	model:SetAttribute("PbzAlive", true)
 	model:SetAttribute("DrainsSealed", 0)
 	model:SetAttribute("CasDistance", 0)
+	model:SetAttribute("ZonePercent", 0)
 
 	local k = ModelKit.new(model, origin)
 	local anchor = k:block("FactoryPoint", Vector3.one, CFrame.new(0, 0.5, 0), WALL, nil, { Trans = 1, Shadow = false })
@@ -6843,6 +6845,7 @@ function ProceduralBuilder.BuildCarScenario(container: Instance, driveType: Type
 	car:SetAttribute("EvChargerOn", driveType == "EV")
 	car:SetAttribute("EvHvDisabled", driveType ~= "EV")
 	car:SetAttribute("GasValveClosed", false)
+	car:SetAttribute("Battery12vOff", false)
 
 	local carCenter = CFrame.new(4, 0, -24)
 	local paintColor = if driveType == "EV"
@@ -6886,6 +6889,25 @@ function ProceduralBuilder.BuildCarScenario(container: Instance, driveType: Type
 	hoodPrompt.HoldDuration = 0.5
 	hoodPrompt.MaxActivationDistance = 7
 	hoodPrompt.Parent = hood
+
+	-- 12 V akumulátor pod kapotou (u všech typů pohonu, BŘ ML D.1 / D.7)
+	local bat12 = makePart(
+		"CarBattery12v",
+		Vector3.new(0.85, 0.55, 0.65),
+		carCenter * CFrame.new(1.3, 2.25, -3.7),
+		Color3.fromRGB(28, 30, 34),
+		Enum.Material.SmoothPlastic,
+		car
+	)
+	CollectionService:AddTag(bat12, "CarBattery12v")
+	local batPrompt = Instance.new("ProximityPrompt")
+	batPrompt.ActionText = "Odpojit 12 V akumulátor"
+	batPrompt.ObjectText = "Akumulátor 12 V (ML D.1 / D.7)"
+	batPrompt.HoldDuration = 0.5
+	batPrompt.MaxActivationDistance = 7
+	batPrompt.RequiresLineOfSight = false
+	batPrompt.Enabled = false
+	batPrompt.Parent = bat12
 
 	-- Ohniska: každý pohon má jen to, co v něm skutečně může hořet
 	addFireNode("CabinFire", Vector3.new(4.0, 1.4, 4.2), carCenter * CFrame.new(0, 2.8, 0.4), "Solid", 520, 85, nil, car)
@@ -9696,6 +9718,7 @@ local MESSAGES: { [string]: string } = {
 	CoverDone = "Trojitá ochrana je připravená: voda, práškový a CO2 hasicí přístroj.",
 	MaskDone = "Hasič zasahuje u auta s nasazenou maskou IDP.",
 	HoodDone = "Kapota je otevřená.",
+	Battery12vDone = "Akumulátor 12 V je odpojený.",
 	TankDone = "Nádrž LPG je chlazená vodou.",
 	GasDone = "Z nádrže LPG už neuniká plyn.",
 	ChargerDone = "Elektromobil je odpojený od nabíjecí stanice.",
@@ -9712,9 +9735,9 @@ local MESSAGES: { [string]: string } = {
 }
 
 local CAR_STEPS: { [string]: { string } } = {
-	ICE = { "CasDone", "RoadDone", "MaskDone", "SurveyDone", "WaterDone", "CoverDone", "HoodDone", "FiresDone" },
-	LPG = { "CasDone", "RoadDone", "MaskDone", "SurveyDone", "WaterDone", "CoverDone", "TankDone", "GasDone", "HoodDone", "FiresDone" },
-	EV = { "CasDone", "RoadDone", "MaskDone", "SurveyDone", "WaterDone", "CoverDone", "ChargerDone", "HvDone", "FiresDone", "BatteryDone" },
+	ICE = { "CasDone", "RoadDone", "MaskDone", "SurveyDone", "WaterDone", "CoverDone", "HoodDone", "Battery12vDone", "FiresDone" },
+	LPG = { "CasDone", "RoadDone", "MaskDone", "SurveyDone", "WaterDone", "CoverDone", "TankDone", "GasDone", "HoodDone", "Battery12vDone", "FiresDone" },
+	EV = { "CasDone", "RoadDone", "MaskDone", "SurveyDone", "WaterDone", "CoverDone", "ChargerDone", "HvDone", "Battery12vDone", "FiresDone", "BatteryDone" },
 }
 local GARAGE_STEPS = { "CasDone", "SurveyDone", "WaterDone", "VentDone", "DoorDone", "EntryDone", "RescueDone", "FiresDone", "AirDone" }
 local GARAGE_ACETYLEN_STEPS = { "CasDone", "SurveyDone", "WaterDone", "VentDone", "DoorDone", "EntryDone", "BottleDone", "FiresDone", "AirDone" }
@@ -9869,7 +9892,12 @@ local function stepGarageSurvey(garage: Model, floor: BasePart, people: { Crew }
 		local out = math.abs(rel.Z) - floor.Size.Z / 2
 		local side = if rel.Z > 0 then "Front" else "Back"
 		if out > 0 and out < SURVEY_FAR and math.abs(rel.X) < GARAGE_SIDE and garage:GetAttribute("Survey" .. side) ~= true then
-			reportSurvey(garage, side, who.Player, if side == "Front" then GARAGE_SURVEY.Front else GARAGE_SURVEY.Back)
+			local gvar = (garage:GetAttribute("Variant") or "Standard") :: string
+			local frontText = if gvar == "Acetylen"
+				then "Průzkum zepředu: vrata jsou horká, uvnitř hoří dílna s acetylenovou láhví. Pozor na tepelný rozklad a výbuch (ML P.33)!"
+				elseif gvar == "FireOnly" then "Průzkum zepředu: vrata jsou horká, uvnitř hoří. Podle hlášení uvnitř nikdo není."
+				else GARAGE_SURVEY.Front
+			reportSurvey(garage, side, who.Player, if side == "Front" then frontText else GARAGE_SURVEY.Back)
 		end
 	end
 	finishSurvey(garage, { "Front", "Back" })
@@ -9911,6 +9939,7 @@ local function stepCar(car: Model, body: BasePart, drive: string, people: { Crew
 	if hood and drive ~= "EV" then
 		setStep(car, "HoodDone", hood:GetAttribute("IsOpen") == true)
 	end
+	setStep(car, "Battery12vDone", car:GetAttribute("Battery12vOff") == true)
 end
 
 -- Společné kroky domu, ostatní hodnotí HouseService a podle všech dohromady zásah ukončí
@@ -10699,6 +10728,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Arrival = require(Shared:WaitForChild("Arrival"))
+local Cordon = require(Shared:WaitForChild("Cordon"))
 
 local Core = script.Parent.Parent:WaitForChild("Core")
 local InstructorService = require(Core:WaitForChild("InstructorService"))
@@ -10885,9 +10915,22 @@ function FactoryService.Init()
 		model:SetAttribute("CasDistance", math.floor(distM))
 		local placed = not Arrival.EnRoute() and cas ~= nil and cas:GetAttribute("Gear") == "P"
 		local secured = cas ~= nil and cas:GetAttribute("ChocksPlaced") == true and cas:GetAttribute("HandbrakeSet") == true and cas:GetAttribute("BeaconsOn") == true
-		setStep(model, "CasDone", placed and secured and distM >= Config.Factory.CAS_DISTANCE, "CAS stojí v bezpečném odstupu ≥ 50 m.")
+		local minCasDist = if mode == "FalesnyPoplach" then Config.Tactics.CAS_MIN_SAFE_DISTANCE else Config.Factory.CAS_DISTANCE
+		setStep(model, "CasDone", placed and secured and distM >= minCasDist, string.format("CAS stojí v bezpečném odstupu ≥ %d m.", minCasDist))
 
 		if mode == "Amoniak" then
+			local spans: { Cordon.Span } = {}
+			for _, tape in ipairs(active:GetChildren()) do
+				local a, b = tape:GetAttribute("From"), tape:GetAttribute("To")
+				if tape.Name == "DeployedTape" and typeof(a) == "Vector3" and typeof(b) == "Vector3" then
+					table.insert(spans, { A = a, B = b })
+				end
+			end
+			local covered = Cordon.Covered(center, spans, Config.Factory.ZONE_RADIUS * Config.STUDS_PER_METER, 72)
+			local zoneDone = covered >= 70
+			model:SetAttribute("ZonePercent", if zoneDone then 100 else math.floor(covered / 72 * 100))
+			setStep(model, "ZoneDone", zoneDone, "Nebezpečná zóna 20 m je vytyčená páskou.")
+
 			local cloud = model:FindFirstChild("AmmoniaCloud")
 			local conc = if cloud then ((cloud:GetAttribute("Concentration") or 0) :: number) else 0
 			if model:GetAttribute("ValveDone") ~= true and cloud and conc < 100 then
@@ -10939,7 +10982,7 @@ function FactoryService.Init()
 			end
 			if model:GetAttribute("AllDone") ~= true then
 				local all = true
-				for _, s in ipairs({ "CasDone", "SurveyDone", "DrainsDone", "PowerDone", "MaskDone", "KnockdownDone", "ValveDone" }) do
+				for _, s in ipairs({ "CasDone", "SurveyDone", "ZoneDone", "DrainsDone", "PowerDone", "MaskDone", "KnockdownDone", "ValveDone" }) do
 					if model:GetAttribute(s) ~= true then
 						all = false
 						break
@@ -12444,12 +12487,17 @@ local function bindScenarioPrompts()
 					part.CanCollide = false
 				end
 				prompt.Enabled = false
-				-- Servisní odpojovač elektromobilu je přístupný až po otevření kapoty
+				-- Servisní odpojovač elektromobilu a 12 V akumulátor jsou přístupné až po otevření kapoty
 				local car = part:FindFirstAncestor("ScenarioCar")
 				local hv = car and car:FindFirstChild("HvDisconnect")
 				local hvPrompt = hv and hv:FindFirstChildOfClass("ProximityPrompt")
 				if hvPrompt then
 					hvPrompt.Enabled = true
+				end
+				local bat = car and car:FindFirstChild("CarBattery12v")
+				local batPrompt = bat and bat:FindFirstChildOfClass("ProximityPrompt")
+				if batPrompt then
+					batPrompt.Enabled = true
 				end
 				InstructorService.LogEvent(string.format("%s otevřel kapotu.", player.Name))
 			end)
@@ -12580,6 +12628,22 @@ local function bindScenarioPrompts()
 				car:SetAttribute("GasValveClosed", true)
 				prompt.Enabled = false
 				InstructorService.LogEvent("Multiventil LPG uzavřen.")
+			end)
+		end
+	end
+
+	-- Odpojení 12 V akumulátoru pod kapotou (všechny varianty vozidel)
+	for _, bat in ipairs(CollectionService:GetTagged("CarBattery12v")) do
+		local prompt = bat:FindFirstChildOfClass("ProximityPrompt")
+		if prompt and not prompt:GetAttribute("Bound") then
+			prompt:SetAttribute("Bound", true)
+			prompt.Triggered:Connect(function()
+				local car = bat:FindFirstAncestor("ScenarioCar")
+				if car then
+					car:SetAttribute("Battery12vOff", true)
+				end
+				prompt.Enabled = false
+				InstructorService.LogEvent("Akumulátor 12 V odpojen.")
 			end)
 		end
 	end
@@ -15520,6 +15584,11 @@ local function applyJet(
 			FireService.ApplyWaterToPart(tank, pattern, flow, stepDt, player)
 		end
 	end
+	for _, bottle in ipairs(CollectionService:GetTagged("AcetyleneBottle")) do
+		if bottle:IsA("BasePart") and touches(bottle, 1.4) then
+			FireService.ApplyWaterToPart(bottle, pattern, flow, stepDt, player)
+		end
+	end
 	for _, zone in ipairs(CollectionService:GetTagged("CompartmentZone")) do
 		if zone:IsA("BasePart") then
 			for i = 2, #trace.Points do
@@ -15596,6 +15665,20 @@ function NozzleServerService.ApplyStream(
 				local ang = math.acos(math.clamp(toTank.Unit:Dot(dir), -1, 1))
 				if ang <= halfAngleRad + math.atan(1.2 / dist) and isPathClear(origin, tank, rcParams) then
 					FireService.ApplyWaterToPart(tank, pattern, flowAt(pattern, flow, dist), stepDt, player)
+				end
+			end
+		end
+	end
+
+	-- Acetylenová láhev se dá chladit i proudem vody skrz rozbité zadní okno bez otevírání vrat
+	for _, bottle in ipairs(CollectionService:GetTagged("AcetyleneBottle")) do
+		if bottle:IsA("BasePart") then
+			local toBottle = bottle.Position - origin
+			local dist = toBottle.Magnitude
+			if dist <= maxDist and dist > 0.2 then
+				local ang = math.acos(math.clamp(toBottle.Unit:Dot(dir), -1, 1))
+				if ang <= halfAngleRad + math.atan(1.4 / dist) and isPathClear(origin, bottle, rcParams) then
+					FireService.ApplyWaterToPart(bottle, pattern, flowAt(pattern, flow, dist), stepDt, player)
 				end
 			end
 		end
@@ -23470,8 +23553,11 @@ local ICE_STEPS = carSteps({
 	{ Attribute = "HoodDone", Text = function()
 		return "7. Vypáčit kapotu Halliganem"
 	end },
+	{ Attribute = "Battery12vDone", Text = function()
+		return "8. Odpojit 12 V akumulátor pod kapotou"
+	end },
 	{ Attribute = "FiresDone", Text = function(car)
-		return string.format("8. Hašení: zbývá ohnisek %d", num(car, "FiresLeft"))
+		return string.format("9. Hašení: zbývá ohnisek %d", num(car, "FiresLeft"))
 	end },
 })
 
@@ -23497,8 +23583,11 @@ local LPG_STEPS = carSteps({
 	{ Attribute = "HoodDone", Text = function()
 		return "9. Vypáčit kapotu Halliganem"
 	end },
+	{ Attribute = "Battery12vDone", Text = function()
+		return "10. Odpojit 12 V akumulátor pod kapotou"
+	end },
 	{ Attribute = "FiresDone", Text = function(car)
-		return string.format("10. Hašení auta: zbývá ohnisek %d", num(car, "FiresLeft"))
+		return string.format("11. Hašení auta: zbývá ohnisek %d", num(car, "FiresLeft"))
 	end },
 })
 
@@ -23509,16 +23598,19 @@ local EV_STEPS = carSteps({
 	{ Attribute = "HvDone", Text = function()
 		return "8. Odpojit HV část pod kapotou"
 	end },
+	{ Attribute = "Battery12vDone", Text = function()
+		return "9. Odpojit 12 V akumulátor pod kapotou"
+	end },
 	{ Attribute = "FiresDone", Text = function(car)
-		return string.format("9. Hašení: zbývá ohnisek %d", num(car, "FiresLeft"))
+		return string.format("10. Hašení: zbývá ohnisek %d", num(car, "FiresLeft"))
 	end },
 	{ Attribute = "BatteryDone", Text = function(car)
 		local watch = num(car, "BatteryWatchSec")
 		if watch > 0 then
-			return string.format("10. Sledovat baterii: %d ze %d s", math.min(watch, Config.Ev.STABLE_WATCH_SEC), Config.Ev.STABLE_WATCH_SEC)
+			return string.format("11. Sledovat baterii: %d ze %d s", math.min(watch, Config.Ev.STABLE_WATCH_SEC), Config.Ev.STABLE_WATCH_SEC)
 		end
 		local battery = car:FindFirstChild("EvBatteryFire")
-		return string.format("10. Baterii chladit pod %d °C: %d °C", Config.Fire.TEMP_EV_SAFE, if battery then num(battery, "Heat") else 0)
+		return string.format("11. Baterii chladit pod %d °C: %d °C", Config.Fire.TEMP_EV_SAFE, if battery then num(battery, "Heat") else 0)
 	end },
 })
 
@@ -23644,16 +23736,17 @@ local GASPIPE_STEPS: { Step } = {
 local FACTORY_AMMONIA_STEPS: { Step } = {
 	{ Attribute = "CasDone", Text = function(s) return string.format("1. CAS aspoň 50 m daleko: %d m", num(s, "CasDistance")) end },
 	{ Attribute = "SurveyDone", Text = function() return "2. Průzkum úniku amoniaku" end },
-	{ Attribute = "DrainsDone", Text = function() return "3. Utěsnit kanálovou vpusť rychloucpávkou" end },
-	{ Attribute = "PowerDone", Text = function() return "4. Vypnout elektřinu (CENTRAL STOP)" end },
-	{ Attribute = "MaskDone", Text = function() return "5. Do mraku jen s maskou IDP" end },
-	{ Attribute = "KnockdownDone", Text = function(s) return string.format("6. Srazit páry mlhou: %d %%", num(s, "AmmoniaPercent")) end },
-	{ Attribute = "ValveDone", Text = function() return "7. Uzavřít ventil čpavku" end },
-	{ Attribute = "AllDone", Text = function() return "8. Únik zlikvidován" end },
+	{ Attribute = "ZoneDone", Text = function(s) return string.format("3. Zóna 20 m páskou: %d %%", num(s, "ZonePercent")) end },
+	{ Attribute = "DrainsDone", Text = function() return "4. Utěsnit kanálovou vpusť rychloucpávkou" end },
+	{ Attribute = "PowerDone", Text = function() return "5. Vypnout elektřinu (CENTRAL STOP)" end },
+	{ Attribute = "MaskDone", Text = function() return "6. Do mraku jen s maskou IDP" end },
+	{ Attribute = "KnockdownDone", Text = function(s) return string.format("7. Srazit páry mlhou: %d %%", num(s, "AmmoniaPercent")) end },
+	{ Attribute = "ValveDone", Text = function() return "8. Uzavřít ventil čpavku" end },
+	{ Attribute = "AllDone", Text = function() return "9. Únik zlikvidován" end },
 }
 
 local FACTORY_FALSE_ALARM_STEPS: { Step } = {
-	{ Attribute = "CasDone", Text = function(s) return string.format("1. CAS aspoň 50 m daleko: %d m", num(s, "CasDistance")) end },
+	{ Attribute = "CasDone", Text = function(s) return string.format("1. CAS aspoň 10 m daleko: %d m", num(s, "CasDistance")) end },
 	{ Attribute = "EpsChecked", Text = function() return "2. Zkontrolovat ústřednu EPS" end },
 	{ Attribute = "SurveyDone", Text = function() return "3. Průzkum hlásiče č. 4 uvnitř haly" end },
 	{ Attribute = "ResetDone", Text = function() return "4. Resetovat EPS (planý poplach)" end },

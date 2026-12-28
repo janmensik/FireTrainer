@@ -260,6 +260,7 @@ Config.GasPipe = {
 -- Průmyslový komplex (továrna): únik amoniaku (ML L.15) a planý poplach EPS
 Config.Factory = {
 	CAS_DISTANCE = 50.0, -- m
+	ZONE_RADIUS = 20.0, -- m, nebezpečná zóna při úniku amoniaku
 	AMMONIA_RADIUS = 22.0, -- m, dosah čpavkového mraku
 	AMMONIA_DAMAGE = 7.0, -- poškození/s bez masky IDP v mraku
 }

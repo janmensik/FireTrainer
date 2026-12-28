@@ -40,6 +40,7 @@ function FactoryBuilder.Build(container: Instance, origin: CFrame, variant: stri
 	model:SetAttribute("PbzAlive", true)
 	model:SetAttribute("DrainsSealed", 0)
 	model:SetAttribute("CasDistance", 0)
+	model:SetAttribute("ZonePercent", 0)
 
 	local k = ModelKit.new(model, origin)
 	local anchor = k:block("FactoryPoint", Vector3.one, CFrame.new(0, 0.5, 0), WALL, nil, { Trans = 1, Shadow = false })

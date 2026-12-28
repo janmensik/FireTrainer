@@ -145,12 +145,17 @@ local function bindScenarioPrompts()
 					part.CanCollide = false
 				end
 				prompt.Enabled = false
-				-- Servisní odpojovač elektromobilu je přístupný až po otevření kapoty
+				-- Servisní odpojovač elektromobilu a 12 V akumulátor jsou přístupné až po otevření kapoty
 				local car = part:FindFirstAncestor("ScenarioCar")
 				local hv = car and car:FindFirstChild("HvDisconnect")
 				local hvPrompt = hv and hv:FindFirstChildOfClass("ProximityPrompt")
 				if hvPrompt then
 					hvPrompt.Enabled = true
+				end
+				local bat = car and car:FindFirstChild("CarBattery12v")
+				local batPrompt = bat and bat:FindFirstChildOfClass("ProximityPrompt")
+				if batPrompt then
+					batPrompt.Enabled = true
 				end
 				InstructorService.LogEvent(string.format("%s otevřel kapotu.", player.Name))
 			end)
@@ -281,6 +286,22 @@ local function bindScenarioPrompts()
 				car:SetAttribute("GasValveClosed", true)
 				prompt.Enabled = false
 				InstructorService.LogEvent("Multiventil LPG uzavřen.")
+			end)
+		end
+	end
+
+	-- Odpojení 12 V akumulátoru pod kapotou (všechny varianty vozidel)
+	for _, bat in ipairs(CollectionService:GetTagged("CarBattery12v")) do
+		local prompt = bat:FindFirstChildOfClass("ProximityPrompt")
+		if prompt and not prompt:GetAttribute("Bound") then
+			prompt:SetAttribute("Bound", true)
+			prompt.Triggered:Connect(function()
+				local car = bat:FindFirstAncestor("ScenarioCar")
+				if car then
+					car:SetAttribute("Battery12vOff", true)
+				end
+				prompt.Enabled = false
+				InstructorService.LogEvent("Akumulátor 12 V odpojen.")
 			end)
 		end
 	end

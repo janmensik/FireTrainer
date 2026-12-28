@@ -326,6 +326,7 @@ function ProceduralBuilder.BuildCarScenario(container: Instance, driveType: Type
 	car:SetAttribute("EvChargerOn", driveType == "EV")
 	car:SetAttribute("EvHvDisabled", driveType ~= "EV")
 	car:SetAttribute("GasValveClosed", false)
+	car:SetAttribute("Battery12vOff", false)
 
 	local carCenter = CFrame.new(4, 0, -24)
 	local paintColor = if driveType == "EV"
@@ -369,6 +370,25 @@ function ProceduralBuilder.BuildCarScenario(container: Instance, driveType: Type
 	hoodPrompt.HoldDuration = 0.5
 	hoodPrompt.MaxActivationDistance = 7
 	hoodPrompt.Parent = hood
+
+	-- 12 V akumulátor pod kapotou (u všech typů pohonu, BŘ ML D.1 / D.7)
+	local bat12 = makePart(
+		"CarBattery12v",
+		Vector3.new(0.85, 0.55, 0.65),
+		carCenter * CFrame.new(1.3, 2.25, -3.7),
+		Color3.fromRGB(28, 30, 34),
+		Enum.Material.SmoothPlastic,
+		car
+	)
+	CollectionService:AddTag(bat12, "CarBattery12v")
+	local batPrompt = Instance.new("ProximityPrompt")
+	batPrompt.ActionText = "Odpojit 12 V akumulátor"
+	batPrompt.ObjectText = "Akumulátor 12 V (ML D.1 / D.7)"
+	batPrompt.HoldDuration = 0.5
+	batPrompt.MaxActivationDistance = 7
+	batPrompt.RequiresLineOfSight = false
+	batPrompt.Enabled = false
+	batPrompt.Parent = bat12
 
 	-- Ohniska: každý pohon má jen to, co v něm skutečně může hořet
 	addFireNode("CabinFire", Vector3.new(4.0, 1.4, 4.2), carCenter * CFrame.new(0, 2.8, 0.4), "Solid", 520, 85, nil, car)

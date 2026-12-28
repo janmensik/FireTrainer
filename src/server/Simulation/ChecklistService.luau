@@ -37,6 +37,7 @@ local MESSAGES: { [string]: string } = {
 	CoverDone = "Trojitá ochrana je připravená: voda, práškový a CO2 hasicí přístroj.",
 	MaskDone = "Hasič zasahuje u auta s nasazenou maskou IDP.",
 	HoodDone = "Kapota je otevřená.",
+	Battery12vDone = "Akumulátor 12 V je odpojený.",
 	TankDone = "Nádrž LPG je chlazená vodou.",
 	GasDone = "Z nádrže LPG už neuniká plyn.",
 	ChargerDone = "Elektromobil je odpojený od nabíjecí stanice.",
@@ -53,9 +54,9 @@ local MESSAGES: { [string]: string } = {
 }
 
 local CAR_STEPS: { [string]: { string } } = {
-	ICE = { "CasDone", "RoadDone", "MaskDone", "SurveyDone", "WaterDone", "CoverDone", "HoodDone", "FiresDone" },
-	LPG = { "CasDone", "RoadDone", "MaskDone", "SurveyDone", "WaterDone", "CoverDone", "TankDone", "GasDone", "HoodDone", "FiresDone" },
-	EV = { "CasDone", "RoadDone", "MaskDone", "SurveyDone", "WaterDone", "CoverDone", "ChargerDone", "HvDone", "FiresDone", "BatteryDone" },
+	ICE = { "CasDone", "RoadDone", "MaskDone", "SurveyDone", "WaterDone", "CoverDone", "HoodDone", "Battery12vDone", "FiresDone" },
+	LPG = { "CasDone", "RoadDone", "MaskDone", "SurveyDone", "WaterDone", "CoverDone", "TankDone", "GasDone", "HoodDone", "Battery12vDone", "FiresDone" },
+	EV = { "CasDone", "RoadDone", "MaskDone", "SurveyDone", "WaterDone", "CoverDone", "ChargerDone", "HvDone", "Battery12vDone", "FiresDone", "BatteryDone" },
 }
 local GARAGE_STEPS = { "CasDone", "SurveyDone", "WaterDone", "VentDone", "DoorDone", "EntryDone", "RescueDone", "FiresDone", "AirDone" }
 local GARAGE_ACETYLEN_STEPS = { "CasDone", "SurveyDone", "WaterDone", "VentDone", "DoorDone", "EntryDone", "BottleDone", "FiresDone", "AirDone" }
@@ -210,7 +211,12 @@ local function stepGarageSurvey(garage: Model, floor: BasePart, people: { Crew }
 		local out = math.abs(rel.Z) - floor.Size.Z / 2
 		local side = if rel.Z > 0 then "Front" else "Back"
 		if out > 0 and out < SURVEY_FAR and math.abs(rel.X) < GARAGE_SIDE and garage:GetAttribute("Survey" .. side) ~= true then
-			reportSurvey(garage, side, who.Player, if side == "Front" then GARAGE_SURVEY.Front else GARAGE_SURVEY.Back)
+			local gvar = (garage:GetAttribute("Variant") or "Standard") :: string
+			local frontText = if gvar == "Acetylen"
+				then "Průzkum zepředu: vrata jsou horká, uvnitř hoří dílna s acetylenovou láhví. Pozor na tepelný rozklad a výbuch (ML P.33)!"
+				elseif gvar == "FireOnly" then "Průzkum zepředu: vrata jsou horká, uvnitř hoří. Podle hlášení uvnitř nikdo není."
+				else GARAGE_SURVEY.Front
+			reportSurvey(garage, side, who.Player, if side == "Front" then frontText else GARAGE_SURVEY.Back)
 		end
 	end
 	finishSurvey(garage, { "Front", "Back" })
@@ -252,6 +258,7 @@ local function stepCar(car: Model, body: BasePart, drive: string, people: { Crew
 	if hood and drive ~= "EV" then
 		setStep(car, "HoodDone", hood:GetAttribute("IsOpen") == true)
 	end
+	setStep(car, "Battery12vDone", car:GetAttribute("Battery12vOff") == true)
 end
 
 -- Společné kroky domu, ostatní hodnotí HouseService a podle všech dohromady zásah ukončí
