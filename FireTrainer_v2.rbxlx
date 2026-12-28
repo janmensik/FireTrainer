@@ -5028,39 +5028,54 @@ function GasPipeBuilder.Build(container: Instance, origin: CFrame): Model
 	model:SetAttribute("CasUpwind", false)
 
 	local k = ModelKit.new(model, origin)
-	local leak = k:block("LeakPoint", Vector3.new(1.4, 1.4, 1.4), CFrame.new(0, 0.6, 0), YELLOW, nil, { Trans = 1, Shadow = false })
+	local leak = k:block("LeakPoint", Vector3.new(1.0, 1.0, 1.0), CFrame.new(0, 2.65, 0), YELLOW, nil, { Trans = 1, Shadow = false })
 	model.PrimaryPart = leak
 
-	-- Výkop pod úrovní okolního valu s dřevěným pažením a hromadami hlíny
-	local WOOD = Color3.fromRGB(134, 98, 56)
-	k:block("VykopDno", Vector3.new(10.0, 0.2, 5.6), CFrame.new(0, 0.08, 0), Color3.fromRGB(52, 38, 26), Enum.Material.Ground, FLAT)
-	k:block("PazeniZadni", Vector3.new(10.2, 2.2, 0.35), CFrame.new(0, 1.1, -2.95), WOOD, Enum.Material.WoodPlanks, SOLID)
-	k:block("PazeniPredni", Vector3.new(10.2, 2.2, 0.35), CFrame.new(0, 1.1, 2.95), WOOD, Enum.Material.WoodPlanks, SOLID)
-	k:block("PazeniPrave", Vector3.new(0.35, 2.2, 6.2), CFrame.new(5.1, 1.1, 0), WOOD, Enum.Material.WoodPlanks, SOLID)
-	k:block("Hromada", Vector3.new(9.5, 2.6, 3.6), CFrame.new(0, 1.3, -4.9), DIRT, Enum.Material.Ground, SOLID)
-	k:block("Hromada", Vector3.new(8.0, 2.2, 3.2), CFrame.new(0, 1.1, 4.7), DIRT, Enum.Material.Ground, SOLID)
-	for _, x in ipairs({ -5.3, 5.3 }) do
-		k:block("Zabrana", Vector3.new(0.3, 2.3, 6.2), CFrame.new(x, 1.15, 0), Color3.fromRGB(225, 110, 20), nil, FLAT)
+	-- Zemní výkop s hromadami hlíny a zábranami kolem vystupujícího plynovodu
+	k:block("VykopDno", Vector3.new(11.0, 0.16, 6.0), CFrame.new(0, 0.08, 0), Color3.fromRGB(52, 38, 26), Enum.Material.Ground, FLAT)
+	k:block("Hromada", Vector3.new(9.5, 2.2, 3.2), CFrame.new(0, 1.1, -4.8), DIRT, Enum.Material.Ground, SOLID)
+	k:block("Hromada", Vector3.new(8.0, 1.8, 2.8), CFrame.new(0, 0.9, 4.8), DIRT, Enum.Material.Ground, SOLID)
+	for _, x in ipairs({ -5.6, 5.6 }) do
+		k:block("Zabrana", Vector3.new(0.3, 2.2, 6.0), CFrame.new(x, 1.1, 0), Color3.fromRGB(225, 110, 20), nil, FLAT)
 	end
 
-	-- Poškozené žluté plynové potrubí uvnitř výkopu s viditelným proudem unikajícího plynu
-	k:cyl("GasPipe", 13.0, 0.9, CFrame.new(0, 0.45, 0), YELLOW, METAL)
+	-- Plynovod vystupující ze země na obou koncích s černou asfaltovou izolací, koleny a přírubami
+	local STEEL = Color3.fromRGB(96, 98, 102)
+	for _, s in ipairs({ -1, 1 }) do
+		k:post("PipeSleeve", 1.25, 1.04, CFrame.new(s * 4.2, 0.52, 0), DARK, Enum.Material.SmoothPlastic, SOLID)
+		k:post("PipeRiser", 0.45, 0.96, CFrame.new(s * 4.2, 1.32, 0), YELLOW, METAL, SOLID)
+		for i = 0, 5 do
+			local a = math.rad(i * 18)
+			local elbow = k:block("PipeElbow", Vector3.one * 0.96, CFrame.new(s * (3.35 + 0.85 * math.cos(a)), 1.45 + 0.85 * math.sin(a), 0), YELLOW, METAL, SOLID)
+			elbow.Shape = Enum.PartType.Ball
+		end
+		k:cyl("PipeFlange", 0.24, 1.5, CFrame.new(s * 1.7, 2.3, 0), YELLOW, METAL)
+		for b = 0, 5 do
+			local ba = math.rad(b * 60)
+			k:cyl("FlangeBolt", 0.36, 0.14, CFrame.new(s * 1.7, 2.3 + 0.6 * math.cos(ba), 0.6 * math.sin(ba)), STEEL, METAL)
+		end
+	end
+
+	-- Vodorovná část plynovodu přerušená poškozeným místem uprostřed
+	k:cyl("GasPipeL", 3.1, 0.96, CFrame.new(-1.8, 2.3, 0), YELLOW, METAL)
+	k:cyl("GasPipeR", 3.1, 0.96, CFrame.new(1.8, 2.3, 0), YELLOW, METAL)
+	k:cyl("PipeDamagedBase", 0.7, 0.9, CFrame.new(0, 2.18, 0), YELLOW, METAL)
+	k:block("PipeCrack", Vector3.new(0.65, 0.42, 0.52), CFrame.new(0, 2.6, 0) * CFrame.Angles(0, math.rad(12), math.rad(-8)), DARK, METAL, FLAT)
+	k:block("PipeShardL", Vector3.new(0.32, 0.1, 0.44), CFrame.new(-0.34, 2.74, 0.12) * CFrame.Angles(math.rad(18), 0, math.rad(35)), STEEL, METAL, FLAT)
+	k:block("PipeShardR", Vector3.new(0.32, 0.1, 0.44), CFrame.new(0.34, 2.74, -0.12) * CFrame.Angles(math.rad(-18), 0, math.rad(-35)), STEEL, METAL, FLAT)
+
 	local jet = Instance.new("ParticleEmitter")
 	jet.Name = "UnikPlynu"
 	jet.Texture = "rbxasset://textures/particles/smoke_main.dds"
 	jet.Color = ColorSequence.new(Color3.fromRGB(235, 240, 245))
-	jet.Transparency = NumberSequence.new(0.55, 1)
-	jet.Size = NumberSequence.new(0.6, 3.2)
-	jet.Speed = NumberRange.new(10, 16)
-	jet.SpreadAngle = Vector2.new(18, 18)
+	jet.Transparency = NumberSequence.new(0.5, 1)
+	jet.Size = NumberSequence.new(0.5, 3.4)
+	jet.EmissionDirection = Enum.NormalId.Top
+	jet.Speed = NumberRange.new(14, 20)
+	jet.SpreadAngle = Vector2.new(14, 14)
 	jet.Lifetime = NumberRange.new(0.8, 1.4)
-	jet.Rate = 45
+	jet.Rate = 65
 	jet.Parent = leak
-
-	-- Uzávěr plynovodu (mimo výkop, přístupný pro uzavření po příjezdu technika plynáren 24)
-	local shutoff = k:post("GasShutoff", 2.8, 0.85, CFrame.new(-6.5, 1.4, 3.8), YELLOW, METAL, SOLID)
-	k:block("GasWheel", Vector3.new(1.8, 0.18, 1.8), CFrame.new(-6.5, 2.9, 3.8), Color3.fromRGB(200, 34, 30), METAL, FLAT)
-	addPrompt(shutoff, "Uzavřít plynovod (s technikem 24)", "Hlavní uzávěr plynovodu", 0.8, 12)
 
 	-- Blízký obytný dům (zdroj zapálení + evakuace obyvatel), průčelím k silnici
 	buildHome(model, origin * CFrame.new(26, 0, 0) * CFrame.Angles(0, math.rad(-90), 0))
@@ -11861,7 +11876,7 @@ local function closeGasValve(model: Model, player: Player): boolean
 	if jet and jet:IsA("ParticleEmitter") then
 		jet.Enabled = false
 	end
-	setStep(model, "ValveDone", true, "Plynovod byl uzavřen společně s technikem plynáren.")
+	setStep(model, "ValveDone", true, "Technik plynáren uzavřel přívod plynu na vzdáleném uzávěru — únik zastaven.")
 	return true
 end
 
@@ -11883,9 +11898,6 @@ function GasPipeService.Bind(model: Model)
 	bindPrompt(model, "HomeDoor", function(player)
 		addSafety(player, "varoval a evakuoval obyvatele domu.")
 		return true
-	end)
-	bindPrompt(model, "GasShutoff", function(player)
-		return closeGasValve(model, player)
 	end)
 end
 
@@ -11952,17 +11964,17 @@ function GasPipeService.Init()
 
 		-- Technik plynu
 		local gasHere = RadioCatalog.IsHere("Gas")
-		setStep(model, "GasTechHere", gasHere, "Technik distributora plynu je na místě.")
+		setStep(model, "GasTechHere", gasHere, "Technik distributora plynu je na místě — uzavření plynu domluvte u vozu plynáren.")
 		if gasHere and model:GetAttribute("ValveDone") ~= true then
 			local gasVan = active:FindFirstChild("Gas")
 			local target = if gasVan and gasVan:IsA("Model") then gasVan.PrimaryPart else nil
 			if target and not target:FindFirstChild("GasClosePrompt") then
 				local p = Instance.new("ProximityPrompt")
 				p.Name = "GasClosePrompt"
-				p.ActionText = "Uzavřít přívod plynu s technikem plynáren"
-				p.ObjectText = "Technik plynu (24)"
+				p.ActionText = "Uzavřít přívod plynu (technik plynáren)"
+				p.ObjectText = "Vůz plynáren (24) — uzavření mimo zónu"
 				p.HoldDuration = 0.8
-				p.MaxActivationDistance = 10
+				p.MaxActivationDistance = 12
 				p.RequiresLineOfSight = false
 				p.Parent = target
 				p.Triggered:Connect(function(player)
@@ -23625,7 +23637,7 @@ local GASPIPE_STEPS: { Step } = {
 	{ Attribute = "SafetyDone", Text = function(s) return string.format("5. Elektřina v domě a evakuace: %d ze 2", num(s, "SafetyCount")) end },
 	{ Attribute = "CoverDone", Text = function(s) return "6. " .. coverText(s) end },
 	{ Attribute = "GasTechHere", Text = function() return "7. Přivolat technika plynu (vysílačka 1)" end },
-	{ Attribute = "ValveDone", Text = function() return "8. Uzavřít plynovod s technikem" end },
+	{ Attribute = "ValveDone", Text = function() return "8. Uzavřít plyn u vozu plynáren (24)" end },
 	{ Attribute = "AllDone", Text = function() return "9. Místo předáno plynárnám" end },
 }
 

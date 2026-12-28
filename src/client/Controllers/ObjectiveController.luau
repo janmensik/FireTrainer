@@ -347,7 +347,7 @@ local GASPIPE_STEPS: { Step } = {
 	{ Attribute = "SafetyDone", Text = function(s) return string.format("5. Elektřina v domě a evakuace: %d ze 2", num(s, "SafetyCount")) end },
 	{ Attribute = "CoverDone", Text = function(s) return "6. " .. coverText(s) end },
 	{ Attribute = "GasTechHere", Text = function() return "7. Přivolat technika plynu (vysílačka 1)" end },
-	{ Attribute = "ValveDone", Text = function() return "8. Uzavřít plynovod s technikem" end },
+	{ Attribute = "ValveDone", Text = function() return "8. Uzavřít plyn u vozu plynáren (24)" end },
 	{ Attribute = "AllDone", Text = function() return "9. Místo předáno plynárnám" end },
 }
 

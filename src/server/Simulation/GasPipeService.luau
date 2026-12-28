@@ -61,7 +61,7 @@ local function closeGasValve(model: Model, player: Player): boolean
 	if jet and jet:IsA("ParticleEmitter") then
 		jet.Enabled = false
 	end
-	setStep(model, "ValveDone", true, "Plynovod byl uzavřen společně s technikem plynáren.")
+	setStep(model, "ValveDone", true, "Technik plynáren uzavřel přívod plynu na vzdáleném uzávěru — únik zastaven.")
 	return true
 end
 
@@ -83,9 +83,6 @@ function GasPipeService.Bind(model: Model)
 	bindPrompt(model, "HomeDoor", function(player)
 		addSafety(player, "varoval a evakuoval obyvatele domu.")
 		return true
-	end)
-	bindPrompt(model, "GasShutoff", function(player)
-		return closeGasValve(model, player)
 	end)
 end
 
@@ -152,17 +149,17 @@ function GasPipeService.Init()
 
 		-- Technik plynu
 		local gasHere = RadioCatalog.IsHere("Gas")
-		setStep(model, "GasTechHere", gasHere, "Technik distributora plynu je na místě.")
+		setStep(model, "GasTechHere", gasHere, "Technik distributora plynu je na místě — uzavření plynu domluvte u vozu plynáren.")
 		if gasHere and model:GetAttribute("ValveDone") ~= true then
 			local gasVan = active:FindFirstChild("Gas")
 			local target = if gasVan and gasVan:IsA("Model") then gasVan.PrimaryPart else nil
 			if target and not target:FindFirstChild("GasClosePrompt") then
 				local p = Instance.new("ProximityPrompt")
 				p.Name = "GasClosePrompt"
-				p.ActionText = "Uzavřít přívod plynu s technikem plynáren"
-				p.ObjectText = "Technik plynu (24)"
+				p.ActionText = "Uzavřít přívod plynu (technik plynáren)"
+				p.ObjectText = "Vůz plynáren (24) — uzavření mimo zónu"
 				p.HoldDuration = 0.8
-				p.MaxActivationDistance = 10
+				p.MaxActivationDistance = 12
 				p.RequiresLineOfSight = false
 				p.Parent = target
 				p.Triggered:Connect(function(player)
