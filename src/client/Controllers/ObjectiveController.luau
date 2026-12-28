@@ -339,12 +339,46 @@ local TRAFO_STEPS: { Step } = {
 	end },
 }
 
+local GASPIPE_STEPS: { Step } = {
+	{ Attribute = "CasDone", Text = function(s) return string.format("1. CAS ≥ 50 m návětrně: %d m", num(s, "CasDistance")) end },
+	{ Attribute = "RoadDone", Text = function(s) return string.format("2. Silnice uzavřená: %d ze 2", num(s, "RoadClosed")) end },
+	{ Attribute = "MeasureDone", Text = function() return "3. Změřit % DMV detektorem plynů" end },
+	{ Attribute = "ZoneDone", Text = function(s) return string.format("4. Zóna 25 m páskou: %d %%", num(s, "ZonePercent")) end },
+	{ Attribute = "SafetyDone", Text = function(s) return string.format("5. Elektřina v domě a evakuace: %d ze 2", num(s, "SafetyCount")) end },
+	{ Attribute = "CoverDone", Text = function(s) return "6. " .. coverText(s) end },
+	{ Attribute = "GasTechHere", Text = function() return "7. Přivolat technika plynu (vysílačka 1)" end },
+	{ Attribute = "ValveDone", Text = function() return "8. Uzavřít plynovod s technikem" end },
+	{ Attribute = "AllDone", Text = function() return "9. Místo předáno plynárnám" end },
+}
+
+local FACTORY_AMMONIA_STEPS: { Step } = {
+	{ Attribute = "CasDone", Text = function(s) return string.format("1. CAS aspoň 50 m daleko: %d m", num(s, "CasDistance")) end },
+	{ Attribute = "SurveyDone", Text = function() return "2. Průzkum úniku amoniaku" end },
+	{ Attribute = "DrainsDone", Text = function() return "3. Utěsnit kanálovou vpusť rychloucpávkou" end },
+	{ Attribute = "PowerDone", Text = function() return "4. Vypnout elektřinu (CENTRAL STOP)" end },
+	{ Attribute = "MaskDone", Text = function() return "5. Do mraku jen s maskou IDP" end },
+	{ Attribute = "KnockdownDone", Text = function(s) return string.format("6. Srazit páry mlhou: %d %%", num(s, "AmmoniaPercent")) end },
+	{ Attribute = "ValveDone", Text = function() return "7. Uzavřít ventil čpavku" end },
+	{ Attribute = "AllDone", Text = function() return "8. Únik zlikvidován" end },
+}
+
+local FACTORY_FALSE_ALARM_STEPS: { Step } = {
+	{ Attribute = "CasDone", Text = function(s) return string.format("1. CAS aspoň 50 m daleko: %d m", num(s, "CasDistance")) end },
+	{ Attribute = "EpsChecked", Text = function() return "2. Zkontrolovat ústřednu EPS" end },
+	{ Attribute = "SurveyDone", Text = function() return "3. Průzkum hlásiče č. 4 uvnitř haly" end },
+	{ Attribute = "ResetDone", Text = function() return "4. Resetovat EPS (planý poplach)" end },
+	{ Attribute = "AllDone", Text = function() return "5. Zásah ukončen" end },
+}
+
 type Panel = { Model: string, Drive: string?, Variant: string?, Title: string, Done: string, Steps: { Step } }
 
 local PANELS: { Panel } = {
 	{ Model = "ScenarioHouse", Variant = "FVE", Title = "POŽÁR DOMU S FVE", Done = "ZÁSAH SPLNĚN", Steps = HOUSE_STEPS },
 	{ Model = "ScenarioHouse", Title = "POŽÁR RODINNÉHO DOMU", Done = "ZÁSAH SPLNĚN", Steps = HOUSE_STEPS },
 	{ Model = "ScenarioIncident", Title = "ÚNIK NEBEZPEČNÉ LÁTKY", Done = "MÍSTO ZÁSAHU PŘEDÁNO", Steps = INCIDENT_STEPS },
+	{ Model = "ScenarioGasPipe", Title = "ÚNIK PLYNU Z PLYNOVODU", Done = "MÍSTO PŘEDÁNO PLYNÁRNÁM", Steps = GASPIPE_STEPS },
+	{ Model = "ScenarioFactory", Variant = "FalesnyPoplach", Title = "TOVÁRNA: PLANÝ POPLACH EPS", Done = "PLANÝ POPLACH VYŘEŠEN", Steps = FACTORY_FALSE_ALARM_STEPS },
+	{ Model = "ScenarioFactory", Title = "TOVÁRNA: ÚNIK AMONIAKU", Done = "ÚNIK ZLIKVIDOVÁN", Steps = FACTORY_AMMONIA_STEPS },
 	{ Model = "ScenarioCar", Drive = "ICE", Title = "POŽÁR AUTA: BENZIN", Done = "ZÁSAH SPLNĚN", Steps = ICE_STEPS },
 	{ Model = "ScenarioCar", Drive = "LPG", Title = "POŽÁR AUTA: LPG", Done = "ZÁSAH SPLNĚN", Steps = LPG_STEPS },
 	{ Model = "ScenarioCar", Drive = "EV", Title = "POŽÁR AUTA: ELEKTROMOBIL", Done = "ZÁSAH SPLNĚN", Steps = EV_STEPS },

@@ -255,8 +255,17 @@ function RadioController.Init()
 	local picked: string? = nil
 	local persons: boolean? = nil
 	label(survey, "CO SE STALO", 14, 0, 0, half, 22, Theme.Colors.TextMuted)
+	local sitScroll = Instance.new("ScrollingFrame")
+	sitScroll.Name = "SituaceSeznam"
+	sitScroll.Position = UDim2.fromOffset(0, 24)
+	sitScroll.Size = UDim2.fromOffset(half + 6, HEIGHT - top - 36)
+	sitScroll.BackgroundTransparency = 1
+	sitScroll.BorderSizePixel = 0
+	sitScroll.CanvasSize = UDim2.new(0, 0, 0, #RadioCatalog.Situations * ROW + 6)
+	sitScroll.ScrollBarThickness = 6
+	sitScroll.Parent = survey
 	for i, situation in ipairs(RadioCatalog.Situations) do
-		local b = button(survey, situation.Id, 0, 24 + (i - 1) * ROW, half, function()
+		local b = button(sitScroll, situation.Id, 0, (i - 1) * ROW, half - 4, function()
 			picked = situation.Id
 		end)
 		b.Text = situation.Text

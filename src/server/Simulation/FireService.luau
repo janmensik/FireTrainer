@@ -131,7 +131,7 @@ function FireService.ApplyWaterToPart(
 		return
 	end
 	local flowScale = flowLpm / Config.Water.DEFAULT_FLOW
-	if hitPart:GetAttribute("SurfaceTemp") ~= nil or CollectionService:HasTag(hitPart, "CompartmentZone") then
+	if hitPart:GetAttribute("SurfaceTemp") ~= nil or CollectionService:HasTag(hitPart, "CompartmentZone") or CollectionService:HasTag(hitPart, "AmmoniaCloud") then
 		markHit(hitPart, pattern, flowLpm)
 	end
 
@@ -167,6 +167,19 @@ function FireService.ApplyWaterToPart(
 		local temp = (hitPart:GetAttribute("SurfaceTemp") or Config.Fire.TEMP_AMBIENT) :: number
 		local nextTemp = math.max(Config.Fire.TEMP_AMBIENT, temp - 14.0 * flowScale * dt)
 		hitPart:SetAttribute("SurfaceTemp", nextTemp)
+		return
+	end
+
+	-- 2c. Srážení par amoniaku vodní mlhou / clonou (BŘ ML L.15)
+	if CollectionService:HasTag(hitPart, "AmmoniaCloud") then
+		if pattern == Config.NozzlePatterns.FOG or pattern == Config.NozzlePatterns.SHIELD then
+			local conc = (hitPart:GetAttribute("Concentration") or 0) :: number
+			hitPart:SetAttribute("Concentration", math.max(0, conc - 28.0 * flowScale * dt))
+		end
+		local factory = hitPart:FindFirstAncestor("ScenarioFactory")
+		if factory and factory:GetAttribute("DrainsDone") ~= true then
+			InstructorService.TriggerRule("AMMONIA_DRAIN_POLLUTION", shooter)
+		end
 		return
 	end
 

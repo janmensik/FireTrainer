@@ -1,0 +1,274 @@
+--!strict
+-- Průmyslový komplex (továrna): únik amoniaku (BŘ ML L.15) a planý poplach EPS.
+-- Obsluhuje TOTAL STOP / CENTRAL STOP dle vyhl. č. 246/2001 Sb. od 1. 1. 2026.
+
+local Workspace = game:GetService("Workspace")
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("Config"))
+local Arrival = require(Shared:WaitForChild("Arrival"))
+
+local Core = script.Parent.Parent:WaitForChild("Core")
+local InstructorService = require(Core:WaitForChild("InstructorService"))
+
+local FactoryService = {}
+
+local STEP = 0.25
+local logged: { [string]: boolean } = {}
+
+local function setStep(model: Model, step: string, done: boolean, msg: string?)
+	model:SetAttribute(step, done)
+	if done and msg and not logged[step] then
+		logged[step] = true
+		InstructorService.LogEvent(msg)
+	end
+end
+
+local function flatDist(a: Vector3, b: Vector3): number
+	return ((a - b) * Vector3.new(1, 0, 1)).Magnitude
+end
+
+local function bindPrompt(model: Model, name: string, fn: (Player, BasePart) -> boolean)
+	local part = model:FindFirstChild(name)
+	local prompt = part and part:FindFirstChildOfClass("ProximityPrompt")
+	if part and part:IsA("BasePart") and prompt then
+		prompt.Triggered:Connect(function(player)
+			if prompt.Enabled and fn(player, part) then
+				prompt.Enabled = false
+			end
+		end)
+	end
+end
+
+function FactoryService.Bind(model: Model)
+	table.clear(logged)
+	local mode = (model:GetAttribute("Variant") or "Amoniak") :: string
+	local sealed = 0
+
+	bindPrompt(model, "CentralStopBtn", function(player)
+		if model:GetAttribute("PowerOff") == true then
+			return false
+		end
+		model:SetAttribute("PowerOff", true)
+		model:SetAttribute("PbzAlive", true)
+		setStep(model, "PowerDone", true, "CENTRAL STOP aktivován: běžné spotřebiče a vedení vypnuty, PBZ zůstávají funkční (vyhl. č. 246/2001 Sb.).")
+		InstructorService.Notify(player, "CENTRAL STOP (PBZ)", "Běžné spotřebiče vypnuty. EPS a nouzové osvětlení dál fungují.")
+		return true
+	end)
+
+	bindPrompt(model, "TotalStopBtn", function(player)
+		if model:GetAttribute("PowerOff") == true then
+			return false
+		end
+		model:SetAttribute("PowerOff", true)
+		model:SetAttribute("PbzAlive", false)
+		local beacon = model:FindFirstChild("EpsBeacon")
+		if beacon and beacon:IsA("BasePart") then
+			beacon.Material = Enum.Material.SmoothPlastic
+			beacon.Color = Color3.fromRGB(60, 60, 64)
+		end
+		setStep(model, "PowerDone", true, "TOTAL STOP aktivován — vypnuta naprosto veškerá elektřina včetně PBZ.")
+		InstructorService.TriggerRule("FACTORY_TOTAL_STOP_WARN", player)
+		return true
+	end)
+
+	bindPrompt(model, "Drain1", function(player, drain)
+		local plug = player.Character and player.Character:FindFirstChild("Ucpavka")
+		if not plug then
+			InstructorService.Notify(player, "Vybavení", "K utěsnění vpusti vezměte rychloucpávku z pravé rolety CAS.")
+			return false
+		end
+		plug:Destroy()
+		drain.Color = Color3.fromRGB(190, 40, 36)
+		drain.Material = Enum.Material.Rubber
+		sealed = 1
+		model:SetAttribute("DrainsSealed", sealed)
+		InstructorService.LogEvent(string.format("%s utěsnil kanálovou vpusť.", player.Name))
+		setStep(model, "DrainsDone", true, "Kanálová vpusť je utěsněná proti čpavkové vodě.")
+		return true
+	end)
+
+	if mode == "Amoniak" then
+		local valve = model:FindFirstChild("AmmoniaValve")
+		local valvePrompt = valve and valve:FindFirstChildOfClass("ProximityPrompt")
+		local holding = false
+		if valve and valvePrompt then
+			valvePrompt.PromptButtonHoldBegan:Connect(function()
+				if holding then
+					return
+				end
+				holding = true
+				local dir = if model:GetAttribute("ValveDone") ~= true then -1 else 1
+				task.spawn(function()
+					local wheel = model:FindFirstChild("ValveWheel")
+					while holding and model.Parent ~= nil and wheel and wheel:IsA("Model") do
+						local dt = RunService.Heartbeat:Wait()
+						wheel:PivotTo(wheel:GetPivot() * CFrame.Angles(0, dir * math.rad(300) * dt, 0))
+					end
+				end)
+			end)
+			valvePrompt.PromptButtonHoldEnded:Connect(function()
+				holding = false
+			end)
+			valvePrompt.Triggered:Connect(function(player)
+				local cloud = model:FindFirstChild("AmmoniaCloud")
+				local vapor = cloud and cloud:FindFirstChild("CpevekPary")
+				local pBreak = model:FindFirstChild("PipeBreak")
+				local jet = pBreak and pBreak:FindFirstChild("UnikCpevku")
+				local nowClosed = model:GetAttribute("ValveDone") ~= true
+				if nowClosed then
+					local masked = player:GetAttribute("ScbaMaskOn") == true and ((player:GetAttribute("ScbaAirBar") or 0) :: number) > 0
+					if not masked then
+						InstructorService.TriggerRule("AMMONIA_NO_MASK", player)
+					end
+					if vapor and vapor:IsA("ParticleEmitter") then
+						vapor.Enabled = false
+					end
+					if jet and jet:IsA("ParticleEmitter") then
+						jet.Enabled = false
+					end
+					valvePrompt.ActionText = "Otevřít ventil čpavku"
+					setStep(model, "ValveDone", true, "Ventil čpavku je uzavřen.")
+				else
+					model:SetAttribute("ValveDone", false)
+					model:SetAttribute("AllDone", false)
+					model:SetAttribute("KnockdownDone", false)
+					if vapor and vapor:IsA("ParticleEmitter") then
+						vapor.Enabled = true
+					end
+					if jet and jet:IsA("ParticleEmitter") then
+						jet.Enabled = true
+					end
+					valvePrompt.ActionText = "Uzavřít ventil čpavku (s IDP)"
+					InstructorService.LogEvent("Ventil čpavku byl znovu otevřen — únik pokračuje.")
+				end
+			end)
+		end
+	else
+		bindPrompt(model, "EpsPanel", function(player)
+			if model:GetAttribute("EpsChecked") ~= true then
+				setStep(model, "EpsChecked", true, "Ústředna EPS zkontrolována: poplach hlásí hlásič č. 4 (Chladírna).")
+				InstructorService.Notify(player, "Ústředna EPS", "Poplach hlásí hlásič č. 4 — Chladírna. Proveďte průzkum uvnitř.")
+				return false
+			elseif model:GetAttribute("SurveyDone") == true then
+				local beacon = model:FindFirstChild("EpsBeacon")
+				if beacon and beacon:IsA("BasePart") then
+					beacon.Material = Enum.Material.SmoothPlastic
+					beacon.Color = Color3.fromRGB(40, 140, 60)
+				end
+				setStep(model, "ResetDone", true, "Planý poplach EPS potvrzen a ústředna resetována.")
+				return true
+			end
+			InstructorService.Notify(player, "Ústředna EPS", "Nejdřív zkontrolujte čidlo č. 4 uvnitř haly.")
+			return false
+		end)
+		bindPrompt(model, "SensorCheck", function(player)
+			setStep(model, "SurveyDone", true, "Zjištěno vadné čidlo EPS č. 4 (bez kouře a bez zvýšené teploty).")
+			InstructorService.Notify(player, "Průzkum EPS", "Hlásič č. 4 je vadný — žádný požár ani kouř. Resetujte ústřednu EPS.")
+			return true
+		end)
+	end
+end
+
+function FactoryService.Init()
+	local accum = 0.0
+	RunService.Heartbeat:Connect(function(dt)
+		accum += dt
+		if accum < STEP then
+			return
+		end
+		local stepDt = accum
+		accum = 0.0
+		local active = Workspace:FindFirstChild("ActiveScenario")
+		local model = active and active:FindFirstChild("ScenarioFactory")
+		if not model or not model:IsA("Model") or not model.PrimaryPart then
+			return
+		end
+		local center = model.PrimaryPart.Position
+		local mode = (model:GetAttribute("Variant") or "Amoniak") :: string
+
+		local cas = Workspace:FindFirstChild("CAS")
+		local chassis = cas and cas:IsA("Model") and cas.PrimaryPart
+		local distM = if chassis then flatDist(chassis.Position, center) / Config.STUDS_PER_METER else 0
+		model:SetAttribute("CasDistance", math.floor(distM))
+		local placed = not Arrival.EnRoute() and cas ~= nil and cas:GetAttribute("Gear") == "P"
+		local secured = cas ~= nil and cas:GetAttribute("ChocksPlaced") == true and cas:GetAttribute("HandbrakeSet") == true and cas:GetAttribute("BeaconsOn") == true
+		setStep(model, "CasDone", placed and secured and distM >= Config.Factory.CAS_DISTANCE, "CAS stojí v bezpečném odstupu ≥ 50 m.")
+
+		if mode == "Amoniak" then
+			local cloud = model:FindFirstChild("AmmoniaCloud")
+			local conc = if cloud then ((cloud:GetAttribute("Concentration") or 0) :: number) else 0
+			if model:GetAttribute("ValveDone") ~= true and cloud and conc < 100 then
+				conc = math.min(100, conc + 8 * stepDt)
+				cloud:SetAttribute("Concentration", conc)
+			end
+			model:SetAttribute("AmmoniaPercent", math.max(0, math.round(conc)))
+			if cloud then
+				local vapor = cloud:FindFirstChild("CpevekPary")
+				if vapor and vapor:IsA("ParticleEmitter") then
+					vapor.Enabled = model:GetAttribute("ValveDone") ~= true
+					vapor.Rate = if model:GetAttribute("ValveDone") == true then 0 else math.max(0, conc * 0.55)
+				end
+			end
+			if conc <= 5 then
+				setStep(model, "KnockdownDone", true, "Páry amoniaku byly sraženy vodní mlhou.")
+			elseif model:GetAttribute("KnockdownDone") == true then
+				model:SetAttribute("KnockdownDone", false)
+			end
+			local cloudPos = if cloud and cloud:IsA("BasePart") then cloud.Position else center
+			local detRadius = Config.Factory.AMMONIA_RADIUS * 1.4
+			for _, p in ipairs(Players:GetPlayers()) do
+				local char = p.Character
+				local root = char and char.PrimaryPart
+				local hum = char and char:FindFirstChildOfClass("Humanoid")
+				local lel = 0
+				if root and conc > 0 then
+					local detDist = flatDist(root.Position, cloudPos) / Config.STUDS_PER_METER
+					if detDist < detRadius then
+						lel = math.clamp(math.round((1 - detDist / detRadius) * conc), 0, 100)
+					end
+				end
+				p:SetAttribute("GasLel", lel)
+				if root and hum and hum.Health > 0 and conc > 5 then
+					local dM = flatDist(root.Position, center) / Config.STUDS_PER_METER
+					if dM < Config.Factory.AMMONIA_RADIUS then
+						local masked = p:GetAttribute("ScbaMaskOn") == true and ((p:GetAttribute("ScbaAirBar") or 0) :: number) > 0
+						if masked then
+							setStep(model, "MaskDone", true, "Hasič zasahuje v mraku amoniaku s maskou IDP.")
+						else
+							InstructorService.TriggerRule("AMMONIA_NO_MASK", p)
+							hum:TakeDamage(Config.Factory.AMMONIA_DAMAGE * stepDt)
+						end
+					end
+					if dM < 45 then
+						setStep(model, "SurveyDone", true, "Průzkum úniku amoniaku dokončen.")
+					end
+				end
+			end
+			if model:GetAttribute("AllDone") ~= true then
+				local all = true
+				for _, s in ipairs({ "CasDone", "SurveyDone", "DrainsDone", "PowerDone", "MaskDone", "KnockdownDone", "ValveDone" }) do
+					if model:GetAttribute(s) ~= true then
+						all = false
+						break
+					end
+				end
+				if all then
+					setStep(model, "AllDone", true, "Únik amoniaku je zlikvidován.")
+				end
+			end
+		else
+			for _, p in ipairs(Players:GetPlayers()) do
+				p:SetAttribute("GasLel", 0)
+			end
+			if model:GetAttribute("AllDone") ~= true and model:GetAttribute("CasDone") == true and model:GetAttribute("EpsChecked") == true and model:GetAttribute("SurveyDone") == true and model:GetAttribute("ResetDone") == true then
+				setStep(model, "AllDone", true, "Planý poplach EPS vyřešen.")
+			end
+		end
+	end)
+end
+
+return FactoryService

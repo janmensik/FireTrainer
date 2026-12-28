@@ -186,10 +186,21 @@ function StartMenuController.Init()
 	}
 	local cards: { CardEntry } = {}
 	local groups = ScenarioCatalog.Groups()
-	local pitch = math.min(82, 416 / #groups)
+	local pitch = 82
+	local scroller = Instance.new("ScrollingFrame")
+	scroller.Name = "ScenarioList"
+	scroller.Position = UDim2.fromOffset(506, 108)
+	scroller.Size = UDim2.fromOffset(456, 412)
+	scroller.BackgroundTransparency = 1
+	scroller.BorderSizePixel = 0
+	scroller.CanvasSize = UDim2.new(0, 0, 0, #groups * pitch)
+	scroller.ScrollBarThickness = 6
+	scroller.ScrollBarImageColor3 = Theme.Colors.TextMuted
+	scroller.ScrollingDirection = Enum.ScrollingDirection.Y
+	scroller.Parent = panel
 	for i, group in ipairs(groups) do
 		local hasVariants = #group.Variants > 1
-		local b = button(panel, UDim2.fromOffset(506, 108 + (i - 1) * pitch), UDim2.fromOffset(450, pitch - 8), Theme.Colors.BgPanel)
+		local b = button(scroller, UDim2.fromOffset(0, (i - 1) * pitch), UDim2.fromOffset(444, pitch - 8), Theme.Colors.BgPanel)
 		if not hasVariants then
 			local single = group.Variants[1]
 			b.Name = "Scenario_" .. single.Id .. "_" .. single.Variant

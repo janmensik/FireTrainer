@@ -250,6 +250,20 @@ Config.Radio = {
 	LOCALIZED_SHARE = 0.5, -- lokalizace: hoří nejvýš tento podíl původních ohnisek
 }
 
+-- Únik plynu z poškozeného plynovodu / výkopu (BŘ ML P.45, N.16)
+Config.GasPipe = {
+	CAS_DISTANCE = 50.0, -- m, odstup CAS na návětrné straně
+	ZONE_RADIUS = 25.0, -- m, nebezpečná zóna
+	LEL_RADIUS = 32.0, -- m, dosah měřitelné koncentrace % DMV
+}
+
+-- Průmyslový komplex (továrna): únik amoniaku (ML L.15) a planý poplach EPS
+Config.Factory = {
+	CAS_DISTANCE = 50.0, -- m
+	AMMONIA_RADIUS = 22.0, -- m, dosah čpavkového mraku
+	AMMONIA_DAMAGE = 7.0, -- poškození/s bez masky IDP v mraku
+}
+
 -- Požár trafostanice a spadlý vodič vn 22 kV (BŘ ML N.14). Vzdálenosti v metrech, časy jsou zkrácené
 Config.Trafo = {
 	LINE_X = 24.0, -- studs, osa vedení podél silnice (TrafoBuilder)

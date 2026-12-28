@@ -275,6 +275,20 @@ function NozzleServerService.ApplyStream(
 			FireService.ApplyWaterToPart(zone, pattern, flowAt(pattern, flow, zoneDistance(zone, origin)), stepDt, player)
 		end
 	end
+
+	-- Mrak amoniaku sráží roztříštěný proud / mlha a vodní clona
+	for _, cloud in ipairs(CollectionService:GetTagged("AmmoniaCloud")) do
+		if cloud:IsA("BasePart") then
+			local dist = zoneDistance(cloud, origin)
+			local toCloud = cloud.Position - origin
+			local aimed = dist <= 1.0
+				or rayEntersPart(origin, dir, maxDist, cloud)
+				or (toCloud.Magnitude > 0.1 and toCloud.Unit:Dot(dir) >= math.cos(halfAngleRad + 0.35))
+			if dist <= maxDist and aimed then
+				FireService.ApplyWaterToPart(cloud, pattern, flowAt(pattern, flow, dist), stepDt, player)
+			end
+		end
+	end
 	return hitDist
 end
 

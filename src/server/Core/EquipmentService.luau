@@ -38,6 +38,7 @@ local TOOL_DEFS: { [string]: { Color: Color3, Size: Vector3, Desc: string } } = 
 	HasiciCO2 = { Color = Color3.fromRGB(200, 24, 24), Size = Vector3.new(0.55, 2.28, 0.55), Desc = "Hasicí přístroj CO2 5 kg (držte levé tlačítko a miřte na spodek plamenů)" },
 	Termokamera = { Color = Color3.fromRGB(230, 110, 20), Size = Vector3.new(0.6, 0.8, 0.9), Desc = "Termokamera (TIC)" },
 	Dalekohled = { Color = Color3.fromRGB(34, 36, 40), Size = Vector3.new(0.9, 0.4, 0.7), Desc = "Dalekohled (držte LMB nebo Q pro přiblížení)" },
+	DetektorPlynu = { Color = Color3.fromRGB(235, 190, 25), Size = Vector3.new(0.45, 0.85, 0.25), Desc = "Detektor plynů (% DMV / LEL)" },
 	Halligan = { Color = Color3.fromRGB(150, 155, 165), Size = Vector3.new(0.3, 0.3, 2.6), Desc = "Páčidlo Halligan" },
 	Kuzel = { Color = Color3.fromRGB(245, 105, 20), Size = Vector3.new(1.1, 1.6, 1.1), Desc = "Výstražný kužel (klikněte na zem a položte)" },
 	Klin = { Color = Color3.fromRGB(240, 195, 25), Size = Vector3.new(0.8, 0.5, 0.9), Desc = "Zakládací klíny pod kola CAS i dalších vozidel (U u kola)" },
@@ -180,6 +181,11 @@ local function decorateTool(toolName: string, handle: BasePart)
 			addToolPart(handle, Vector3.new(0.06, 0.24, 0.24), CFrame.new(x, 0, -0.34) * axis, lens, Enum.Material.Glass, Enum.PartType.Cylinder)
 		end
 		addToolPart(handle, Vector3.new(0.28, 0.1, 0.14), CFrame.new(0, 0.04, 0.05), dark, Enum.Material.Metal)
+	elseif toolName == "DetektorPlynu" then
+		handle.Transparency = 1
+		addToolPart(handle, Vector3.new(0.44, 0.82, 0.24), CFrame.identity, Color3.fromRGB(235, 190, 25), Enum.Material.SmoothPlastic)
+		addToolPart(handle, Vector3.new(0.32, 0.28, 0.04), CFrame.new(0, 0.16, 0.13), Color3.fromRGB(30, 52, 42), Enum.Material.Neon)
+		addToolPart(handle, Vector3.new(0.34, 0.14, 0.26), CFrame.new(0, 0.46, 0), Color3.fromRGB(32, 34, 38), Enum.Material.Metal)
 	elseif toolName == "TesniciKlin" then
 		-- Zkosený gumový těsnicí klín s červeným upínacím popruhem (bez překrývajících se ploch)
 		handle.Transparency = 1

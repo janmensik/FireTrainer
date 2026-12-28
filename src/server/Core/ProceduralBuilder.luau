@@ -15,6 +15,8 @@ local CasBuilder = require(script.Parent:WaitForChild("CasBuilder"))
 local HouseBuilder = require(script.Parent:WaitForChild("HouseBuilder"))
 local IncidentBuilder = require(script.Parent:WaitForChild("IncidentBuilder"))
 local TrafoBuilder = require(script.Parent:WaitForChild("TrafoBuilder"))
+local GasPipeBuilder = require(script.Parent:WaitForChild("GasPipeBuilder"))
+local FactoryBuilder = require(script.Parent:WaitForChild("FactoryBuilder"))
 local VictimBuilder = require(script.Parent:WaitForChild("VictimBuilder"))
 
 local ProceduralBuilder = {}
@@ -706,6 +708,18 @@ end
 function ProceduralBuilder.BuildTrafoScenario(container: Instance): Model
 	ProceduralBuilder.BuildEnvironment(container)
 	return TrafoBuilder.Build(container, addFireNode)
+end
+
+-- Scénář F: únik plynu z poškozeného plynovodu / výkopu (BŘ ML P.45)
+function ProceduralBuilder.BuildGasPipeScenario(container: Instance): Model
+	ProceduralBuilder.BuildEnvironment(container)
+	return GasPipeBuilder.Build(container, CFrame.new(26, 0, -40))
+end
+
+-- Scénář G: průmyslový komplex (továrna) — únik amoniaku (ML L.15) nebo planý poplach EPS
+function ProceduralBuilder.BuildFactoryScenario(container: Instance, variant: string?): Model
+	ProceduralBuilder.BuildEnvironment(container)
+	return FactoryBuilder.Build(container, CFrame.new(38, 0, -36), variant)
 end
 
 return ProceduralBuilder

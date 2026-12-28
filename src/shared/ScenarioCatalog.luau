@@ -122,6 +122,35 @@ ScenarioCatalog.List = {
 		LogTitle = "požár trafostanice a spadlé vedení",
 		Color = Color3.fromRGB(215, 185, 45),
 	},
+	{
+		Id = "GasPipe",
+		Variant = "Standard",
+		GroupTitle = "Únik plynu z plynovodu",
+		Title = "Únik plynu z plynovodu",
+		Desc = "Poškozený plynovod ve výkopu. Zákaz zdrojů zapálení, měření % DMV, evakuace a technik plynu (ML P.45).",
+		LogTitle = "únik plynu z plynovodu",
+		Color = Color3.fromRGB(235, 190, 35),
+	},
+	{
+		Id = "Factory",
+		Variant = "Amoniak",
+		GroupTitle = "Průmyslový komplex",
+		VariantLabel = "Únik amoniaku",
+		Title = "Továrna: únik amoniaku",
+		Desc = "Únik čpavku (ML L.15): utěsnit vpusti, CENTRAL STOP, srážení par mlhou a uzavření ventilu.",
+		LogTitle = "únik amoniaku v továrně",
+		Color = Color3.fromRGB(85, 145, 200),
+	},
+	{
+		Id = "Factory",
+		Variant = "FalesnyPoplach",
+		GroupTitle = "Průmyslový komplex",
+		VariantLabel = "Planý poplach EPS",
+		Title = "Továrna: planý poplach EPS",
+		Desc = "Houká siréna EPS. Kontrola ústředny, průzkum místa vadného čidla a potvrzení planého poplachu.",
+		LogTitle = "planý poplach EPS v továrně",
+		Color = Color3.fromRGB(85, 145, 200),
+	},
 } :: { ScenarioInfo }
 
 function ScenarioCatalog.Find(id: any, variant: any): ScenarioInfo?

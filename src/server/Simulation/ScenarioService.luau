@@ -2,6 +2,7 @@
 -- Orchestrátor scénářů (požár auta ICE/LPG/EV, garáže a rodinného domu), větru a resetu scény
 
 local Workspace = game:GetService("Workspace")
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -22,6 +23,8 @@ local PumpService = require(script.Parent:WaitForChild("PumpService"))
 local RadioService = require(script.Parent:WaitForChild("RadioService"))
 local HouseService = require(script.Parent:WaitForChild("HouseService"))
 local IncidentService = require(script.Parent:WaitForChild("IncidentService"))
+local GasPipeService = require(script.Parent:WaitForChild("GasPipeService"))
+local FactoryService = require(script.Parent:WaitForChild("FactoryService"))
 local CasualtyService = require(script.Parent:WaitForChild("CasualtyService"))
 
 local ScenarioService = {}
@@ -36,8 +39,8 @@ function ScenarioService.LoadScenario(scenarioId: Types.ScenarioId, variant: str
 	local container = Instance.new("Folder")
 	container.Name = "ActiveScenario"
 	local windAngle = math.rad(math.random(20, 70))
-	-- U úniku látky fouká od místa příjezdu (+Z) k nehodě, družstvo tak může přijet s větrem v zádech
-	local along = if scenarioId == "Incident" then -1 else 1
+	-- U úniku látky a plynu fouká od místa příjezdu (+Z) k nehodě, družstvo tak může přijet s větrem v zádech
+	local along = if scenarioId == "Incident" or scenarioId == "GasPipe" then -1 else 1
 	local windDir = Vector3.new(math.cos(windAngle), 0, along * math.sin(windAngle)).Unit
 	container:SetAttribute("WindDirection", windDir)
 	container:SetAttribute("WindSpeed", 4.5)
@@ -49,6 +52,10 @@ function ScenarioService.LoadScenario(scenarioId: Types.ScenarioId, variant: str
 		HouseService.Bind(ProceduralBuilder.BuildHouseScenario(container, variant))
 	elseif scenarioId == "Incident" then
 		IncidentService.Bind(ProceduralBuilder.BuildIncidentScenario(container))
+	elseif scenarioId == "GasPipe" then
+		GasPipeService.Bind(ProceduralBuilder.BuildGasPipeScenario(container))
+	elseif scenarioId == "Factory" then
+		FactoryService.Bind(ProceduralBuilder.BuildFactoryScenario(container, variant))
 	elseif scenarioId == "Trafo" then
 		ProceduralBuilder.BuildTrafoScenario(container)
 	else
@@ -68,6 +75,9 @@ function ScenarioService.LoadScenario(scenarioId: Types.ScenarioId, variant: str
 	PumpService.Reset()
 	InstructorService.ResetLog()
 	RadioService.Reset()
+	for _, p in ipairs(Players:GetPlayers()) do
+		p:SetAttribute("GasLel", 0)
+	end
 
 	local simState = ReplicatedStorage:FindFirstChild("SimulationState")
 	if simState then

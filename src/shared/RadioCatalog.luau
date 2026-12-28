@@ -99,6 +99,9 @@ RadioCatalog.Situations = {
 	{ Id = "CarElectric", Text = "Požár auta: elektromobil" },
 	{ Id = "Spill", Text = "Únik neznámé látky z nákladu" },
 	{ Id = "Trafo", Text = "Požár trafostanice, spadlé vedení" },
+	{ Id = "GasPipe", Text = "Únik plynu z poškozeného plynovodu" },
+	{ Id = "Ammonia", Text = "Únik amoniaku (čpavku) v továrně" },
+	{ Id = "FalseAlarm", Text = "Planý poplach EPS — vadné čidlo" },
 	{ Id = "Crash", Text = "Dopravní nehoda bez požáru a úniku" },
 } :: { Situation }
 
@@ -110,6 +113,9 @@ RadioCatalog.Profiles = {
 	{ Id = "Car", Variant = "EV", Model = "ScenarioCar", Situation = "CarElectric", Survey = "SurveyDone" },
 	{ Id = "Incident", Model = "ScenarioIncident", Situation = "Spill", HandedToUnit = true },
 	{ Id = "Trafo", Model = "ScenarioTrafo", Situation = "Trafo", Survey = "SurveyDone" },
+	{ Id = "GasPipe", Model = "ScenarioGasPipe", Situation = "GasPipe", Survey = "MeasureDone", HandedToUnit = true },
+	{ Id = "Factory", Variant = "Amoniak", Model = "ScenarioFactory", Situation = "Ammonia", Survey = "SurveyDone" },
+	{ Id = "Factory", Variant = "FalesnyPoplach", Model = "ScenarioFactory", Situation = "FalseAlarm", Survey = "SurveyDone", HandedToUnit = true },
 } :: { Profile }
 
 local FIRE_STEPS: { Step } = {

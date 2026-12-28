@@ -262,6 +262,12 @@ local function onSurvey(player: Player, situationId: any, persons: any, profile:
 		local reply = "Velitel zásahu, KOPIS rozumí. Další složky přivolejte podle potřeby. Konec."
 		if profile.Id == "Incident" then
 			reply = "Velitel zásahu, KOPIS rozumí. Látka UN 1789, Kemler 80: kyselina chlorovodíková (žíravá kapalina, prudce dráždí dýchací cesty a poleptává pokožku). Použijte IDP, vytyčte zónu 15 m a dekontaminaci s vodou. Konec."
+		elseif profile.Id == "GasPipe" then
+			reply = "Velitel zásahu, KOPIS rozumí. Zemní plyn (UN 1971, výbušný se vzduchem). Nehaste, vylučte zdroje zapálení, měřte % DMV a přivolejte technika plynu (24). Konec."
+		elseif profile.Id == "Factory" and model:GetAttribute("Variant") == "Amoniak" then
+			reply = "Velitel zásahu, KOPIS rozumí. Amoniak (UN 1005, Kemler 268 — toxický žíravý plyn lehčí než vzduch). Utěsněte kanalizaci, použijte CENTRAL STOP, srážejte páry mlhou a pracujte v IDP. Konec."
+		elseif profile.Id == "Factory" and model:GetAttribute("Variant") == "FalesnyPoplach" then
+			reply = "Velitel zásahu, KOPIS rozumí. Planý poplach EPS potvrzen, zaznamenáváme vadné čidlo. Konec."
 		elseif profile.Id == "Garage" and model:GetAttribute("Variant") == "Acetylen" then
 			reply = "Velitel zásahu, KOPIS rozumí. Pozor na acetylen (UN 1001, třída 2.1 — extrémně hořlavý plyn): hrozí tepelný rozklad a výbuch i po uhašení ohně! Láhev chlaďte z krytu a hlídejte teplotu termokamerou. Konec."
 		end
