@@ -41,6 +41,10 @@ function FactoryBuilder.Build(container: Instance, origin: CFrame, variant: stri
 	model:SetAttribute("DrainsSealed", 0)
 	model:SetAttribute("CasDistance", 0)
 	model:SetAttribute("ZonePercent", 0)
+	model:SetAttribute("CasUpwind", false)
+	model:SetAttribute("DeconBuilt", false)
+	model:SetAttribute("DeconWater", false)
+	model:SetAttribute("DeconLeft", 0)
 
 	local k = ModelKit.new(model, origin)
 	local anchor = k:block("FactoryPoint", Vector3.one, CFrame.new(0, 0.5, 0), WALL, nil, { Trans = 1, Shadow = false })
@@ -155,6 +159,19 @@ function FactoryBuilder.Build(container: Instance, origin: CFrame, variant: stri
 		vapor.Lifetime = NumberRange.new(2.5, 4.0)
 		vapor.Rate = 55
 		vapor.Parent = cloud
+
+		-- Větrný rukáv mimo silnici (x ≈ 17, obrubník je na 14,8)
+		local pole = k:post("WindPole", 10, 0.24, CFrame.new(-21, 5, 18), Color3.fromRGB(238, 238, 240), METAL, SOLID)
+		local sock = Instance.new("Model")
+		sock.Name = "Rukav"
+		local sk = ModelKit.new(sock, origin * CFrame.new(-21, 9.8, 18))
+		local hub = sk:block("Osa", Vector3.one * 0.3, CFrame.identity, DARK, METAL, FLAT)
+		sock.PrimaryPart = hub
+		for i = 0, 3 do
+			sk:cyl("Dil", 1.1, 1.4 - i * 0.2, CFrame.new(0, 0, -0.8 - i * 1.1) * CFrame.Angles(0, math.rad(90), 0), if i % 2 == 0 then Color3.fromRGB(200, 30, 30) else Color3.new(1, 1, 1), nil, FLAT)
+		end
+		sock.Parent = model
+		pole.Name = "WindPole"
 	else
 		-- Planý poplach EPS: vadné čidlo č. 4 uvnitř haly
 		local sensor = k:post("FaultySensor", 0.5, 1.1, CFrame.new(2, 13.6, 4), Color3.fromRGB(240, 240, 240), nil, FLAT)

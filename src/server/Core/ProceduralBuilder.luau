@@ -369,6 +369,7 @@ function ProceduralBuilder.BuildCarScenario(container: Instance, driveType: Type
 	hoodPrompt.ObjectText = if driveType == "EV" then "Kapota, pod ní odpojovač HV" else "Kapota motoru"
 	hoodPrompt.HoldDuration = 0.5
 	hoodPrompt.MaxActivationDistance = 7
+	hoodPrompt.RequiresLineOfSight = false
 	hoodPrompt.Parent = hood
 
 	-- 12 V akumulátor pod kapotou (u všech typů pohonu, BŘ ML D.1 / D.7)
@@ -660,8 +661,8 @@ function ProceduralBuilder.BuildGarageScenario(container: Instance, variant: str
 	zone:SetAttribute("IsVentilated", false)
 
 	-- Ohniska uvnitř garáže
-	addFireNode("GarageCarFire", Vector3.new(4.5, 1.8, 5.5), origin * CFrame.new(-1.5, 1.4, -1.0), "Solid", 680, 100, "MainDoor", garage)
-	addFireNode("TireRackFire", Vector3.new(3.2, 2.2, 3.2), origin * CFrame.new(5.0, 1.6, -5.0), "Solid", 590, 90, "MainDoor", garage)
+	addFireNode("GarageCarFire", Vector3.new(4.5, 1.8, 5.5), origin * CFrame.new(-1.5, 1.4, -1.0), "Solid", 680, 100, "MainDoor|BackWindow", garage)
+	addFireNode("TireRackFire", Vector3.new(3.2, 2.2, 3.2), origin * CFrame.new(5.0, 1.6, -5.0), "Solid", 590, 90, "MainDoor|BackWindow", garage)
 
 	if mode == "Standard" then
 		addVictim(origin * CFrame.new(-5.2, 0.9, -5.5), garage)

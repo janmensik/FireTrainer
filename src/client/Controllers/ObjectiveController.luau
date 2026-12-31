@@ -59,7 +59,7 @@ local HOUSE_STEPS: { Step } = {
 		return string.format("3. Elektřina %s, plyn %s", power, gas)
 	end },
 	{ Attribute = "LadderDone", Text = function()
-		return "4. Žebříkem k oknu v patře"
+		return "4. Přístup do patra (žebřík nebo schody)"
 	end },
 	{ Attribute = "WaterDone", Text = function()
 		return "5. Proud pod tlakem připravený u dveří"
@@ -91,7 +91,12 @@ end
 
 local INCIDENT_STEPS: { Step } = {
 	{ Attribute = "DistanceDone", Text = function(site)
-		return string.format("1. CAS aspoň 100 m daleko: %d m", num(site, "CasDistance"))
+		if site:GetAttribute("CasFar") ~= true then
+			return string.format("1. CAS aspoň 100 m daleko: %d m", num(site, "CasDistance"))
+		elseif site:GetAttribute("DistanceDone") ~= true then
+			return "1. CAS zajistit: klíny, brzda, majáky"
+		end
+		return string.format("1. CAS zajištěná, %d m daleko", num(site, "CasDistance"))
 	end },
 	{ Attribute = "UpwindDone", Text = function()
 		return "2. CAS na návětrné straně"
@@ -245,56 +250,65 @@ local GARAGE_STEPS: { Step } = {
 	{ Attribute = "CasDone", Text = function(garage)
 		return casText(garage, "garáže")
 	end },
+	{ Attribute = "RoadDone", Text = function(g)
+		return string.format("2. Silnice uzavřená kužely: %d ze 2", num(g, "RoadClosed"))
+	end },
 	{ Attribute = "SurveyDone", Text = function(garage)
-		return string.format("2. Průzkum od vrat a zezadu: %d ze 2", num(garage, "SurveySeen"))
+		return string.format("3. Průzkum od vrat a zezadu: %d ze 2", num(garage, "SurveySeen"))
 	end },
 	{ Attribute = "WaterDone", Text = function()
-		return "3. Proud pod tlakem připravený u vrat"
+		return "4. Proud pod tlakem připravený u vrat"
 	end },
 	{ Attribute = "VentDone", Text = function()
-		return "4. Odvod kouře: prorazit okno vzadu"
+		return "5. Odvod kouře: prorazit okno vzadu"
 	end },
 	{ Attribute = "DoorDone", Text = function()
-		return "5. Otevřít vrata, stát mimo jejich osu"
+		return "6. Otevřít vrata, stát mimo jejich osu"
 	end },
 	{ Attribute = "EntryDone", Text = function()
-		return "6. Vstup do garáže s maskou IDP"
+		return "7. Vstup do garáže s maskou IDP"
 	end },
 	{ Attribute = "RescueDone", Text = function(garage)
-		return if garage:GetAttribute("VictimOut") == true then "7. " .. handOverText() else "7. Záchrana osoby z garáže"
+		return if garage:GetAttribute("VictimOut") == true then "8. " .. handOverText() else "8. Záchrana osoby z garáže"
 	end },
 	{ Attribute = "FiresDone", Text = function(garage)
-		return string.format("8. Hašení: zbývá ohnisek %d", num(garage, "FiresLeft"))
+		return string.format("9. Hašení: zbývá ohnisek %d", num(garage, "FiresLeft"))
 	end },
 	{ Attribute = "AirDone", Text = function(garage)
 		local zone = garage:FindFirstChild("CompartmentZone")
-		return string.format("9. Odvětrání ventilátorem: kouř %d %%", if zone then math.round(num(zone, "SmokeDensity") * 100) else 0)
+		return string.format("10. Odvětrání ventilátorem: kouř %d %%", if zone then math.round(num(zone, "SmokeDensity") * 100) else 0)
 	end },
 }
 
 local GARAGE_ACETYLEN_STEPS: { Step } = {
-	GARAGE_STEPS[1], GARAGE_STEPS[2], GARAGE_STEPS[3], GARAGE_STEPS[4], GARAGE_STEPS[5], GARAGE_STEPS[6],
+	GARAGE_STEPS[1], GARAGE_STEPS[2], GARAGE_STEPS[3], GARAGE_STEPS[4], GARAGE_STEPS[5],
 	{ Attribute = "BottleDone", Text = function(garage)
 		if garage:GetAttribute("BottleExploded") == true then
-			return "7. Acetylenová láhev vybuchla"
+			return "6. Acetylenová láhev vybuchla"
 		end
 		local watch = num(garage, "AcetyleneWatchSec")
 		if watch > 0 then
-			return string.format("7. Sledovat láhev: %d ze %d s", math.min(math.floor(watch), Config.Acetylene.WATCH_SEC), Config.Acetylene.WATCH_SEC)
+			return string.format("6. Sledovat láhev: %d ze %d s", math.min(math.floor(watch), Config.Acetylene.WATCH_SEC), Config.Acetylene.WATCH_SEC)
 		end
-		return string.format("7. Láhev chladit pod %d °C: %d °C", Config.Acetylene.SAFE_TEMP, num(garage, "BottleTemp"))
+		return string.format("6. Láhev chladit pod %d °C: %d °C", Config.Acetylene.SAFE_TEMP, num(garage, "BottleTemp"))
 	end },
-	GARAGE_STEPS[8], GARAGE_STEPS[9],
-}
-
-local GARAGE_FIRE_ONLY_STEPS: { Step } = {
-	GARAGE_STEPS[1], GARAGE_STEPS[2], GARAGE_STEPS[3], GARAGE_STEPS[4], GARAGE_STEPS[5], GARAGE_STEPS[6],
 	{ Attribute = "FiresDone", Text = function(garage)
 		return string.format("7. Hašení: zbývá ohnisek %d", num(garage, "FiresLeft"))
 	end },
 	{ Attribute = "AirDone", Text = function(garage)
 		local zone = garage:FindFirstChild("CompartmentZone")
 		return string.format("8. Odvětrání ventilátorem: kouř %d %%", if zone then math.round(num(zone, "SmokeDensity") * 100) else 0)
+	end },
+}
+
+local GARAGE_FIRE_ONLY_STEPS: { Step } = {
+	GARAGE_STEPS[1], GARAGE_STEPS[2], GARAGE_STEPS[3], GARAGE_STEPS[4], GARAGE_STEPS[5], GARAGE_STEPS[6], GARAGE_STEPS[7],
+	{ Attribute = "FiresDone", Text = function(garage)
+		return string.format("8. Hašení: zbývá ohnisek %d", num(garage, "FiresLeft"))
+	end },
+	{ Attribute = "AirDone", Text = function(garage)
+		local zone = garage:FindFirstChild("CompartmentZone")
+		return string.format("9. Odvětrání ventilátorem: kouř %d %%", if zone then math.round(num(zone, "SmokeDensity") * 100) else 0)
 	end },
 }
 
@@ -353,23 +367,29 @@ local GASPIPE_STEPS: { Step } = {
 	{ Attribute = "RoadDone", Text = function(s) return string.format("2. Silnice uzavřená: %d ze 2", num(s, "RoadClosed")) end },
 	{ Attribute = "MeasureDone", Text = function() return "3. Změřit % DMV detektorem plynů" end },
 	{ Attribute = "ZoneDone", Text = function(s) return string.format("4. Zóna 25 m páskou: %d %%", num(s, "ZonePercent")) end },
-	{ Attribute = "SafetyDone", Text = function(s) return string.format("5. Elektřina v domě a evakuace: %d ze 2", num(s, "SafetyCount")) end },
-	{ Attribute = "CoverDone", Text = function(s) return "6. " .. coverText(s) end },
-	{ Attribute = "GasTechHere", Text = function() return "7. Přivolat technika plynu (vysílačka 1)" end },
-	{ Attribute = "ValveDone", Text = function() return "8. Uzavřít plyn u vozu plynáren (24)" end },
-	{ Attribute = "AllDone", Text = function() return "9. Místo předáno plynárnám" end },
+	{ Attribute = "MaskDone", Text = function() return "5. Do zóny jen s maskou IDP" end },
+	{ Attribute = "SafetyDone", Text = function(s) return string.format("6. Elektřina v domě a evakuace: %d ze 2", num(s, "SafetyCount")) end },
+	{ Attribute = "CoverDone", Text = function(s) return "7. " .. coverText(s) end },
+	{ Attribute = "GasTechHere", Text = function() return "8. Přivolat technika plynu (vysílačka 1)" end },
+	{ Attribute = "ValveDone", Text = function() return "9. Uzavřít plyn u vozu plynáren (24)" end },
+	{ Attribute = "AllDone", Text = function() return "10. Místo předáno plynárnám" end },
 }
 
 local FACTORY_AMMONIA_STEPS: { Step } = {
-	{ Attribute = "CasDone", Text = function(s) return string.format("1. CAS aspoň 50 m daleko: %d m", num(s, "CasDistance")) end },
+	{ Attribute = "CasDone", Text = function(s) return string.format("1. CAS ≥ 50 m návětrně: %d m", num(s, "CasDistance")) end },
 	{ Attribute = "SurveyDone", Text = function() return "2. Průzkum úniku amoniaku" end },
 	{ Attribute = "ZoneDone", Text = function(s) return string.format("3. Zóna 20 m páskou: %d %%", num(s, "ZonePercent")) end },
-	{ Attribute = "DrainsDone", Text = function() return "4. Utěsnit kanálovou vpusť rychloucpávkou" end },
-	{ Attribute = "PowerDone", Text = function() return "5. Vypnout elektřinu (CENTRAL STOP)" end },
-	{ Attribute = "MaskDone", Text = function() return "6. Do mraku jen s maskou IDP" end },
-	{ Attribute = "KnockdownDone", Text = function(s) return string.format("7. Srazit páry mlhou: %d %%", num(s, "AmmoniaPercent")) end },
-	{ Attribute = "ValveDone", Text = function() return "8. Uzavřít ventil čpavku" end },
-	{ Attribute = "AllDone", Text = function() return "9. Únik zlikvidován" end },
+	{ Attribute = "DeconBuilt", Text = function(s)
+		local water = if s:GetAttribute("DeconWater") == true then "voda připojena" else "připojit hadici C"
+		return "4. Dekontaminace předem: " .. water
+	end },
+	{ Attribute = "DrainsDone", Text = function() return "5. Utěsnit kanálovou vpusť rychloucpávkou" end },
+	{ Attribute = "PowerDone", Text = function() return "6. Vypnout elektřinu (CENTRAL STOP)" end },
+	{ Attribute = "MaskDone", Text = function() return "7. Do mraku jen s maskou IDP" end },
+	{ Attribute = "KnockdownDone", Text = function(s) return string.format("8. Srazit páry mlhou: %d %%", num(s, "AmmoniaPercent")) end },
+	{ Attribute = "ValveDone", Text = function() return "9. Uzavřít ventil čpavku" end },
+	{ Attribute = "DeconDone", Text = function(s) return string.format("10. Oplach po odchodu ze zóny: zbývá %d", num(s, "DeconLeft")) end },
+	{ Attribute = "AllDone", Text = function() return "11. Únik zlikvidován" end },
 }
 
 local FACTORY_FALSE_ALARM_STEPS: { Step } = {
@@ -377,7 +397,7 @@ local FACTORY_FALSE_ALARM_STEPS: { Step } = {
 	{ Attribute = "EpsChecked", Text = function() return "2. Zkontrolovat ústřednu EPS" end },
 	{ Attribute = "SurveyDone", Text = function() return "3. Průzkum hlásiče č. 4 uvnitř haly" end },
 	{ Attribute = "ResetDone", Text = function() return "4. Resetovat EPS (planý poplach)" end },
-	{ Attribute = "AllDone", Text = function() return "5. Zásah ukončen" end },
+	{ Attribute = "AllDone", Text = function() return "5. Objekt předán uživateli (58)" end },
 }
 
 type Panel = { Model: string, Drive: string?, Variant: string?, Title: string, Done: string, Steps: { Step } }

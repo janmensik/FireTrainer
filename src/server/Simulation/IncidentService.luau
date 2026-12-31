@@ -31,7 +31,7 @@ local IncidentService = {}
 local STEP = 0.25
 local STEPS = { "DistanceDone", "UpwindDone", "RearDone", "RoadDone", "IdentifyDone", "ZoneDone", "CoverDone", "MaskDone", "RescueDone", "DriverDone", "LeakStopped", "AroundDone", "WindDone", "DeconDone" }
 local MESSAGES: { [string]: string } = {
-	DistanceDone = "CAS stojí v odstupu aspoň 100 m.",
+	DistanceDone = "CAS stojí v odstupu aspoň 100 m a je zajištěná.",
 	UpwindDone = "CAS stojí na návětrné straně.",
 	RearDone = "CAS stojí zádí k místu úniku.",
 	RoadDone = "Silnice je uzavřená v obou směrech.",
@@ -49,7 +49,7 @@ local MESSAGES: { [string]: string } = {
 }
 
 local MISSING: { [string]: string } = {
-	DistanceDone = "odstup CAS",
+	DistanceDone = "odstup a zajištění CAS (klíny, brzda, majáky)",
 	UpwindDone = "CAS na návětrné straně",
 	RearDone = "natočení CAS",
 	RoadDone = "uzavření silnice",
@@ -384,7 +384,9 @@ local function step(model: Model, center: Vector3, dt: number)
 	-- Místo CAS se hodnotí, až vůz stojí se zařazeným P (i po dalším přejetí); za jízdy se mění jen vzdálenost
 	local cas = Workspace:FindFirstChild("CAS")
 	local placed = not Arrival.EnRoute() and cas ~= nil and cas:GetAttribute("Gear") == "P"
-	setStep(model, "DistanceDone", placed and dist >= Config.Incident.CAS_DISTANCE)
+	local secured = cas ~= nil and cas:GetAttribute("ChocksPlaced") == true and cas:GetAttribute("HandbrakeSet") == true and cas:GetAttribute("BeaconsOn") == true
+	model:SetAttribute("CasFar", placed and dist >= Config.Incident.CAS_DISTANCE)
+	setStep(model, "DistanceDone", placed and secured and dist >= Config.Incident.CAS_DISTANCE)
 	setStep(model, "UpwindDone", placed and upwind)
 	setStep(model, "RearDone", placed and rear)
 

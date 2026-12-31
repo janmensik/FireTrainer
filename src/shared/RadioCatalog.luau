@@ -25,6 +25,8 @@ export type Profile = {
 	Situation: string, -- správný výsledek průzkumu
 	Survey: string?, -- atribut modelu, bez kterého průzkum není hotový
 	HandedToUnit: boolean?, -- místo přebírá předurčená jednotka, lokalizace a likvidace požáru se nehlásí
+	HandoverText: string?, -- text hlášení při automatickém předání místa
+	HandoverStep: string?, -- název kroku předání ve vysílačce
 }
 export type Step = { Key: string, Text: string }
 
@@ -111,11 +113,11 @@ RadioCatalog.Profiles = {
 	{ Id = "Car", Variant = "ICE", Model = "ScenarioCar", Situation = "CarPetrol", Survey = "SurveyDone" },
 	{ Id = "Car", Variant = "LPG", Model = "ScenarioCar", Situation = "CarGas", Survey = "SurveyDone" },
 	{ Id = "Car", Variant = "EV", Model = "ScenarioCar", Situation = "CarElectric", Survey = "SurveyDone" },
-	{ Id = "Incident", Model = "ScenarioIncident", Situation = "Spill", HandedToUnit = true },
+	{ Id = "Incident", Model = "ScenarioIncident", Situation = "Spill", Survey = "IdentifyDone", HandedToUnit = true, HandoverText = "Místo zásahu předáno předurčené jednotce.", HandoverStep = "Předání předurčené jednotce" },
 	{ Id = "Trafo", Model = "ScenarioTrafo", Situation = "Trafo", Survey = "SurveyDone" },
-	{ Id = "GasPipe", Model = "ScenarioGasPipe", Situation = "GasPipe", Survey = "MeasureDone", HandedToUnit = true },
+	{ Id = "GasPipe", Model = "ScenarioGasPipe", Situation = "GasPipe", Survey = "MeasureDone", HandedToUnit = true, HandoverText = "Místo zásahu předáno distributorovi plynu.", HandoverStep = "Předání distributorovi plynu" },
 	{ Id = "Factory", Variant = "Amoniak", Model = "ScenarioFactory", Situation = "Ammonia", Survey = "SurveyDone" },
-	{ Id = "Factory", Variant = "FalesnyPoplach", Model = "ScenarioFactory", Situation = "FalseAlarm", Survey = "SurveyDone", HandedToUnit = true },
+	{ Id = "Factory", Variant = "FalesnyPoplach", Model = "ScenarioFactory", Situation = "FalseAlarm", Survey = "SurveyDone", HandedToUnit = true, HandoverText = "Planý poplach EPS vyřešen, místo předáno uživateli objektu (58).", HandoverStep = "Předání uživateli objektu (58)" },
 } :: { Profile }
 
 local FIRE_STEPS: { Step } = {
@@ -179,7 +181,15 @@ end
 
 -- Hlášení v pořadí, v jakém po sobě následují
 function RadioCatalog.Steps(profile: Profile?): { Step }
-	return if profile and profile.HandedToUnit then UNIT_STEPS else FIRE_STEPS
+	if profile and profile.HandedToUnit then
+		return {
+			UNIT_STEPS[1],
+			UNIT_STEPS[2],
+			{ Key = "Handover", Text = profile.HandoverStep or UNIT_STEPS[3].Text },
+			UNIT_STEPS[4],
+		}
+	end
+	return FIRE_STEPS
 end
 
 local function flag(name: string): boolean

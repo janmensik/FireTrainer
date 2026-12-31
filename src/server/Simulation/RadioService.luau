@@ -168,6 +168,9 @@ local function firesLeft(model: Model): number?
 end
 
 local function isLocalized(model: Model): boolean
+	if model.Name == "ScenarioFactory" then
+		return model:GetAttribute("ValveDone") == true or model:GetAttribute("KnockdownDone") == true
+	end
 	local left = firesLeft(model)
 	if model:GetAttribute("FiresDone") == true then
 		return true
@@ -178,7 +181,13 @@ end
 
 -- GasDone a BatteryDone mají jen některé scénáře, jinde atribut chybí
 local function isLiquidated(model: Model): boolean
-	return model:GetAttribute("FiresDone") == true and model:GetAttribute("GasDone") ~= false and model:GetAttribute("BatteryDone") ~= false
+	if model.Name == "ScenarioFactory" then
+		return model:GetAttribute("ValveDone") == true and model:GetAttribute("KnockdownDone") == true
+	end
+	return model:GetAttribute("FiresDone") == true
+		and model:GetAttribute("GasDone") ~= false
+		and model:GetAttribute("BatteryDone") ~= false
+		and (model:GetAttribute("Variant") ~= "Acetylen" or model:GetAttribute("BottleDone") == true)
 end
 
 local function victimWaits(model: Model): boolean
@@ -199,7 +208,11 @@ local function refuse(code: string, profile: RadioCatalog.Profile, model: Model)
 	elseif code == "05" then
 		return if RadioCatalog.Reported("Handover") then nil else "Před odjezdem předejte místo zásahu.", nil
 	elseif profile.HandedToUnit then
-		return "U úniku látky přebírá místo předurčená jednotka, likvidaci ohlásí ona.", nil
+		local msg = if profile.Id == "GasPipe"
+			then "U úniku plynu přebírá místo distributor plynu, lokalizaci a likvidaci ohlásí po uzavření."
+			elseif profile.Id == "Factory" then "U planého poplachu EPS se lokalizace ani likvidace požáru nehlásí — předejte objekt (58) a ohlaste odjezd (05)."
+			else "U úniku látky přebírá místo předurčená jednotka, likvidaci ohlásí ona."
+		return msg, nil
 	elseif code == "03" then
 		return nil, if isLocalized(model) then nil else "RADIO_LOCALIZED_EARLY"
 	elseif not RadioCatalog.Reported("03") then
@@ -374,7 +387,7 @@ local function step(dt: number)
 	end
 	if profile.HandedToUnit and model:GetAttribute("AllDone") == true and not RadioCatalog.Reported("Handover") then
 		markReported("Handover")
-		say("Velitel", "Místo zásahu předáno předurčené jednotce.")
+		say("Velitel", profile.HandoverText or "Místo zásahu předáno.")
 	end
 	staged += dt
 	if staged >= Config.Radio.ARRIVAL_REMIND_SEC and staged - dt < Config.Radio.ARRIVAL_REMIND_SEC and not RadioCatalog.Reported("02") then

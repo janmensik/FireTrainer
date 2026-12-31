@@ -58,9 +58,9 @@ local CAR_STEPS: { [string]: { string } } = {
 	LPG = { "CasDone", "RoadDone", "MaskDone", "SurveyDone", "WaterDone", "CoverDone", "TankDone", "GasDone", "HoodDone", "Battery12vDone", "FiresDone" },
 	EV = { "CasDone", "RoadDone", "MaskDone", "SurveyDone", "WaterDone", "CoverDone", "ChargerDone", "HvDone", "Battery12vDone", "FiresDone", "BatteryDone" },
 }
-local GARAGE_STEPS = { "CasDone", "SurveyDone", "WaterDone", "VentDone", "DoorDone", "EntryDone", "RescueDone", "FiresDone", "AirDone" }
-local GARAGE_ACETYLEN_STEPS = { "CasDone", "SurveyDone", "WaterDone", "VentDone", "DoorDone", "EntryDone", "BottleDone", "FiresDone", "AirDone" }
-local GARAGE_FIRE_ONLY_STEPS = { "CasDone", "SurveyDone", "WaterDone", "VentDone", "DoorDone", "EntryDone", "FiresDone", "AirDone" }
+local GARAGE_STEPS = { "CasDone", "RoadDone", "SurveyDone", "WaterDone", "VentDone", "DoorDone", "EntryDone", "RescueDone", "FiresDone", "AirDone" }
+local GARAGE_ACETYLEN_STEPS = { "CasDone", "RoadDone", "SurveyDone", "WaterDone", "VentDone", "BottleDone", "FiresDone", "AirDone" }
+local GARAGE_FIRE_ONLY_STEPS = { "CasDone", "RoadDone", "SurveyDone", "WaterDone", "VentDone", "DoorDone", "EntryDone", "FiresDone", "AirDone" }
 
 local SURVEY_TEXT: { [string]: { Left: string, Right: string } } = {
 	ICE = {
@@ -344,6 +344,7 @@ local function step()
 		stepCar(model, base, drive, people)
 		finish(model, CAR_STEPS[drive], if drive == "EV" then EV_DONE_TEXT else DONE_TEXT)
 	else
+		stepRoad(model)
 		stepGarageSurvey(model, base, people)
 		stepGarage(model, people)
 		local gvar = (model:GetAttribute("Variant") or "Standard") :: string

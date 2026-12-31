@@ -39,8 +39,8 @@ function ScenarioService.LoadScenario(scenarioId: Types.ScenarioId, variant: str
 	local container = Instance.new("Folder")
 	container.Name = "ActiveScenario"
 	local windAngle = math.rad(math.random(20, 70))
-	-- U úniku látky a plynu fouká od místa příjezdu (+Z) k nehodě, družstvo tak může přijet s větrem v zádech
-	local along = if scenarioId == "Incident" or scenarioId == "GasPipe" then -1 else 1
+	-- U úniku látky, plynu a amoniaku fouká od místa příjezdu (+Z) k nehodě, družstvo tak může přijet s větrem v zádech
+	local along = if scenarioId == "Incident" or scenarioId == "GasPipe" or (scenarioId == "Factory" and variant ~= "FalesnyPoplach") then -1 else 1
 	local windDir = Vector3.new(math.cos(windAngle), 0, along * math.sin(windAngle)).Unit
 	container:SetAttribute("WindDirection", windDir)
 	container:SetAttribute("WindSpeed", 4.5)

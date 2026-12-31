@@ -40,10 +40,17 @@ local function isPartBlocked(part: BasePart): boolean
 	if typeof(blockerName) == "string" and blockerName ~= "" then
 		local parent = part.Parent
 		if parent then
-			local blocker = parent:FindFirstChild(blockerName)
-			if blocker and blocker:GetAttribute("IsOpen") ~= true then
-				return true
+			local foundAny = false
+			for _, name in ipairs(string.split(blockerName, "|")) do
+				local blocker = parent:FindFirstChild(name)
+				if blocker then
+					foundAny = true
+					if blocker:GetAttribute("IsOpen") == true then
+						return false
+					end
+				end
 			end
+			return foundAny
 		end
 	end
 	return false
@@ -74,6 +81,9 @@ local function isPathClear(origin: Vector3, node: BasePart, rcParams: RaycastPar
 		return true
 	end
 	if node:GetAttribute("IsFve") == true and (res.Instance.Name == "FvePanel" or res.Instance.Name == "FveFrame" or res.Instance.Name == "Roof") and (res.Position - node.Position).Magnitude <= 5.0 then
+		return true
+	end
+	if res.Instance == node or (node:HasTag("AcetyleneBottle") and res.Instance:HasTag("AcetylenePart")) then
 		return true
 	end
 	return false

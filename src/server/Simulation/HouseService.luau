@@ -213,11 +213,16 @@ local function stepEntry(house: Model, dt: number, people: { Inside })
 			if house:GetAttribute("SurveyDone") ~= true and house:GetAttribute("EntryDone") ~= true then
 				InstructorService.TriggerRule("HOUSE_NO_SURVEY", who.Player)
 			end
-			if house:GetAttribute("PowerOn") == true or house:GetAttribute("GasOn") == true then
+			local fveOn = house:GetAttribute("Variant") == "FVE" and house:GetAttribute("FveOff") ~= true
+			if house:GetAttribute("PowerOn") == true or house:GetAttribute("GasOn") == true or fveOn then
 				InstructorService.TriggerRule("HOUSE_ENERGY_ON", who.Player)
 			end
-			if inGround and who.Player:GetAttribute("ScbaMaskOn") == true then
+			local inUpper = Zones.Contains(upper, pos)
+			if inGround and who.Player:GetAttribute("HasSCBA") == true and who.Player:GetAttribute("ScbaMaskOn") == true and num(who.Player, "ScbaAirBar") > 0 then
 				complete(house, "EntryDone", string.format("%s vstoupil do domu v dýchací technice.", who.Player.Name))
+			end
+			if inUpper and who.Player:GetAttribute("HasSCBA") == true and who.Player:GetAttribute("ScbaMaskOn") == true and num(who.Player, "ScbaAirBar") > 0 then
+				complete(house, "LadderDone", string.format("%s postoupil do patra vnitřní cestou.", who.Player.Name))
 			end
 		end
 	end
@@ -282,6 +287,9 @@ local function stepFires(house: Model)
 	house:SetAttribute("FiresLeft", left)
 	local victim = house:FindFirstChild("Victim")
 	house:SetAttribute("VictimOut", victim ~= nil and victim:GetAttribute("OutOfDanger") == true)
+	if victim and (victim:GetAttribute("OutOfDanger") == true or victim:GetAttribute("Rescued") == true) then
+		complete(house, "LadderDone", "Přístup k osobě v patře splněn.")
+	end
 	if victim and victim:GetAttribute("Rescued") == true then
 		complete(house, "RescueDone", "Osobu z patra převzala záchranná služba.")
 	end

@@ -11,14 +11,20 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Arrival = require(Shared:WaitForChild("Arrival"))
 local Cordon = require(Shared:WaitForChild("Cordon"))
+local Ground = require(Shared:WaitForChild("Ground"))
+local Remotes = require(Shared:WaitForChild("Net"):WaitForChild("Remotes"))
 
 local Core = script.Parent.Parent:WaitForChild("Core")
 local InstructorService = require(Core:WaitForChild("InstructorService"))
+local DeconBuilder = require(Core:WaitForChild("DeconBuilder"))
+local HoseService = require(script.Parent:WaitForChild("HoseService"))
 
 local FactoryService = {}
 
 local STEP = 0.25
 local logged: { [string]: boolean } = {}
+local exposed: { [Player]: boolean } = {}
+local rinsed = 0
 
 local function setStep(model: Model, step: string, done: boolean, msg: string?)
 	model:SetAttribute(step, done)
@@ -44,8 +50,78 @@ local function bindPrompt(model: Model, name: string, fn: (Player, BasePart) -> 
 	end
 end
 
+local function hasDeconWater(model: Model): boolean
+	if model:GetAttribute("DeconWaterForce") == true then
+		return true
+	end
+	local station = model:FindFirstChild("DeconStation")
+	local inlet = station and station:FindFirstChild("DeconInlet")
+	local pressure = inlet and inlet:GetAttribute("PressureBar")
+	return typeof(pressure) == "number" and pressure >= 2.0
+end
+
+local function placeDecon(player: Player, target: Vector3)
+	local active = Workspace:FindFirstChild("ActiveScenario")
+	local model = active and active:FindFirstChild("ScenarioFactory")
+	if not model or not model:IsA("Model") or not model.PrimaryPart or model:GetAttribute("Variant") ~= "Amoniak" then
+		return
+	end
+	local char = player.Character
+	local root = char and char.PrimaryPart
+	if not char or not root or not char:FindFirstChild("Dekontaminace") or (root.Position - target).Magnitude > 18 then
+		return
+	end
+	local center = model.PrimaryPart.Position
+	local out = (target - center) * Vector3.new(1, 0, 1)
+	local metres = out.Magnitude / Config.STUDS_PER_METER
+	local zMin = Config.Factory.ZONE_RADIUS
+	local zMax = zMin + 10
+	if metres < zMin or metres > zMax then
+		InstructorService.Notify(player, "Dekontaminace", string.format("Stanoviště patří na hranici zóny, %d až %d m od haly. Tady je to %d m.", zMin, zMax, math.floor(metres)))
+		return
+	end
+	local wind = active:GetAttribute("WindDirection")
+	if typeof(wind) == "Vector3" and out.Unit:Dot(wind) > 0 then
+		InstructorService.Notify(player, "Dekontaminace", "Tady fouká vítr od místa úniku. Postavte stanoviště na návětrné straně.")
+		return
+	end
+	local old = model:FindFirstChild("DeconStation")
+	if old then
+		old:Destroy()
+	end
+	local ground = Ground.Snap(target)
+	local station, basin = DeconBuilder.Build(model, CFrame.lookAt(ground, ground - out.Unit))
+	HoseService.RefreshSockets()
+	model:SetAttribute("DeconBuilt", true)
+	InstructorService.LogEvent(string.format("%s postavil improvizované dekontaminační stanoviště na hranici zóny.", player.Name))
+	local prompt = basin:FindFirstChildOfClass("ProximityPrompt") :: ProximityPrompt
+	prompt.PromptButtonHoldBegan:Connect(function()
+		if hasDeconWater(model) then
+			DeconBuilder.Spray(station, true)
+		end
+	end)
+	prompt.PromptButtonHoldEnded:Connect(function()
+		DeconBuilder.Spray(station, false)
+	end)
+	prompt.Triggered:Connect(function(who)
+		if not exposed[who] then
+			InstructorService.Notify(who, "Dekontaminace", "V zóně jste nebyli, oplach nepotřebujete.")
+			return
+		end
+		if not hasDeconWater(model) then
+			InstructorService.Notify(who, "Dekontaminace", "Dekontaminace nemá vodu. Připojte hadici C pod tlakem (spojka u čisté strany).")
+			return
+		end
+		exposed[who] = nil
+		rinsed += 1
+		InstructorService.LogEvent(string.format("%s prošel oplachem na dekontaminačním stanovišti.", who.Name))
+	end)
+end
+
 function FactoryService.Bind(model: Model)
 	table.clear(logged)
+	table.clear(exposed)
+	rinsed = 0
 	local mode = (model:GetAttribute("Variant") or "Amoniak") :: string
 	local sealed = 0
 
@@ -175,6 +251,15 @@ function FactoryService.Bind(model: Model)
 end
 
 function FactoryService.Init()
+	Remotes.Get("PlaceEquipment").OnServerEvent:Connect(function(player, kind, cf)
+		if kind == "Dekontaminace" and typeof(cf) == "CFrame" then
+			placeDecon(player, cf.Position)
+		end
+	end)
+	Players.PlayerRemoving:Connect(function(player)
+		exposed[player] = nil
+	end)
+
 	local accum = 0.0
 	RunService.Heartbeat:Connect(function(dt)
 		accum += dt
@@ -198,9 +283,24 @@ function FactoryService.Init()
 		local placed = not Arrival.EnRoute() and cas ~= nil and cas:GetAttribute("Gear") == "P"
 		local secured = cas ~= nil and cas:GetAttribute("ChocksPlaced") == true and cas:GetAttribute("HandbrakeSet") == true and cas:GetAttribute("BeaconsOn") == true
 		local minCasDist = if mode == "FalesnyPoplach" then Config.Tactics.CAS_MIN_SAFE_DISTANCE else Config.Factory.CAS_DISTANCE
-		setStep(model, "CasDone", placed and secured and distM >= minCasDist, string.format("CAS stojí v bezpečném odstupu ≥ %d m.", minCasDist))
+		local wind = active:GetAttribute("WindDirection")
+		local upwind = true
+		if mode == "Amoniak" and chassis and typeof(wind) == "Vector3" then
+			local toCas = (chassis.Position - center) * Vector3.new(1, 0, 1)
+			upwind = toCas.Magnitude > 1 and toCas.Unit:Dot(wind) < 0
+			model:SetAttribute("CasUpwind", upwind)
+			if placed and not upwind then
+				InstructorService.TriggerRule("FACTORY_CAS_DOWNWIND")
+			end
+		end
+		setStep(model, "CasDone", placed and secured and upwind and distM >= minCasDist, if mode == "Amoniak" then "CAS stojí na návětrné straně v bezpečném odstupu ≥ 50 m." else string.format("CAS stojí v bezpečném odstupu ≥ %d m.", minCasDist))
 
 		if mode == "Amoniak" then
+			local sock = model:FindFirstChild("Rukav")
+			if sock and sock:IsA("Model") and typeof(wind) == "Vector3" then
+				local at = sock:GetPivot().Position
+				sock:PivotTo(CFrame.lookAt(at, at + wind))
+			end
 			local spans: { Cordon.Span } = {}
 			for _, tape in ipairs(active:GetChildren()) do
 				local a, b = tape:GetAttribute("From"), tape:GetAttribute("To")
@@ -249,6 +349,7 @@ function FactoryService.Init()
 				if root and hum and hum.Health > 0 and conc > 5 then
 					local dM = flatDist(root.Position, center) / Config.STUDS_PER_METER
 					if dM < Config.Factory.AMMONIA_RADIUS then
+						exposed[p] = true
 						local masked = p:GetAttribute("ScbaMaskOn") == true and ((p:GetAttribute("ScbaAirBar") or 0) :: number) > 0
 						if masked then
 							setStep(model, "MaskDone", true, "Hasič zasahuje v mraku amoniaku s maskou IDP.")
@@ -261,10 +362,21 @@ function FactoryService.Init()
 						setStep(model, "SurveyDone", true, "Průzkum úniku amoniaku dokončen.")
 					end
 				end
+				if p:GetAttribute("Down") == true then
+					exposed[p] = nil
+				end
 			end
+			local deconWater = hasDeconWater(model)
+			model:SetAttribute("DeconWater", deconWater)
+			local deconLeft = 0
+			for _ in pairs(exposed) do
+				deconLeft += 1
+			end
+			model:SetAttribute("DeconLeft", deconLeft)
+			setStep(model, "DeconDone", model:GetAttribute("DeconBuilt") == true and deconWater and rinsed > 0 and deconLeft == 0, "Hasiči, kteří byli v zóně, prošli dekontaminačním stanovištěm.")
 			if model:GetAttribute("AllDone") ~= true then
 				local all = true
-				for _, s in ipairs({ "CasDone", "SurveyDone", "ZoneDone", "DrainsDone", "PowerDone", "MaskDone", "KnockdownDone", "ValveDone" }) do
+				for _, s in ipairs({ "CasDone", "SurveyDone", "ZoneDone", "DrainsDone", "PowerDone", "MaskDone", "KnockdownDone", "ValveDone", "DeconDone" }) do
 					if model:GetAttribute(s) ~= true then
 						all = false
 						break
@@ -279,7 +391,7 @@ function FactoryService.Init()
 				p:SetAttribute("GasLel", 0)
 			end
 			if model:GetAttribute("AllDone") ~= true and model:GetAttribute("CasDone") == true and model:GetAttribute("EpsChecked") == true and model:GetAttribute("SurveyDone") == true and model:GetAttribute("ResetDone") == true then
-				setStep(model, "AllDone", true, "Planý poplach EPS vyřešen.")
+				setStep(model, "AllDone", true, "Planý poplach EPS vyřešen, objekt předán uživateli.")
 			end
 		end
 	end)

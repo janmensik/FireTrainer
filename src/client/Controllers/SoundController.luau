@@ -224,6 +224,9 @@ local function watchAttribute(tag: string, attribute: string, react: (Instance) 
 end
 
 function SoundController.Init()
+	if ReplicatedStorage:FindFirstChild("TestPlan") then
+		return
+	end
 	watchAttribute("WaterSocket", "ValveOpen", function(socket)
 		once(socket, IDS.Valve, 0.6, 1, 6, 60)
 	end)

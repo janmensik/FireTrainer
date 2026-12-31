@@ -419,6 +419,13 @@ InstructorRules.Rules = {
 		Severity = "Warning",
 		CooldownSec = 20,
 	},
+	FACTORY_CAS_DOWNWIND = {
+		Id = "FACTORY_CAS_DOWNWIND",
+		MlCode = "BŘ ML L.15",
+		Message = "CAS stojí po větru od úniku amoniaku! Přemístěte ji na návětrnou stranu.",
+		Severity = "Warning",
+		CooldownSec = 18,
+	},
 	HOUSE_FVE_SHOCK = {
 		Id = "HOUSE_FVE_SHOCK",
 		MlCode = "BŘ ML P.47 / P.25",

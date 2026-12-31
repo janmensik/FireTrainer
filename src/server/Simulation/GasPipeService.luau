@@ -212,7 +212,7 @@ function GasPipeService.Init()
 		-- Dokončení zásahu
 		if model:GetAttribute("AllDone") ~= true then
 			local all = true
-			for _, s in ipairs({ "CasDone", "RoadDone", "MeasureDone", "ZoneDone", "SafetyDone", "CoverDone", "GasTechHere", "ValveDone" }) do
+			for _, s in ipairs({ "CasDone", "RoadDone", "MeasureDone", "ZoneDone", "MaskDone", "SafetyDone", "CoverDone", "GasTechHere", "ValveDone" }) do
 				if model:GetAttribute(s) ~= true then
 					all = false
 					break
