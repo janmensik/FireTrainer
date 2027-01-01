@@ -146,7 +146,7 @@ local function bindScenarioPrompts()
 				end
 				prompt.Enabled = false
 				-- Servisní odpojovač elektromobilu a 12 V akumulátor jsou přístupné až po otevření kapoty
-				local car = part:FindFirstAncestor("ScenarioCar")
+				local car = part:FindFirstAncestor("ScenarioCar") or part:FindFirstAncestor("ScenarioCrash")
 				local hv = car and car:FindFirstChild("HvDisconnect")
 				local hvPrompt = hv and hv:FindFirstChildOfClass("ProximityPrompt")
 				if hvPrompt then
@@ -296,10 +296,11 @@ local function bindScenarioPrompts()
 		if prompt and not prompt:GetAttribute("Bound") then
 			prompt:SetAttribute("Bound", true)
 			prompt.Triggered:Connect(function()
-				local car = bat:FindFirstAncestor("ScenarioCar")
+				local car = bat:FindFirstAncestor("ScenarioCar") or bat:FindFirstAncestor("ScenarioCrash")
 				if car then
 					car:SetAttribute("Battery12vOff", true)
 				end
+				bat:SetAttribute("Disconnected", true)
 				prompt.Enabled = false
 				InstructorService.LogEvent("Akumulátor 12 V odpojen.")
 			end)

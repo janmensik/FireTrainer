@@ -7,7 +7,7 @@ local ModelKit = require(script.Parent:WaitForChild("ModelKit"))
 
 local VictimBuilder = {}
 
-export type Pose = "Lying" | "Carried" | "Dragged" | "Stretcher"
+export type Pose = "Lying" | "Carried" | "Dragged" | "Stretcher" | "Seated"
 export type Look = "Man" | "Woman"
 
 type Style = {
@@ -57,6 +57,7 @@ local FRAMES: { [Pose]: CFrame } = {
 	Carried = CFrame.Angles(math.rad(30), 0, 0) * CFrame.fromMatrix(Vector3.zero, -Vector3.xAxis, -Vector3.zAxis, -Vector3.yAxis),
 	Stretcher = CFrame.fromMatrix(Vector3.new(0, -0.12, 0.1), -Vector3.xAxis, -Vector3.zAxis, -Vector3.yAxis),
 	Dragged = CFrame.Angles(math.rad(20), 0, 0) * CFrame.fromMatrix(Vector3.zero, -Vector3.xAxis, -Vector3.zAxis, -Vector3.yAxis),
+	Seated = CFrame.Angles(math.rad(-14), 0, 0),
 }
 
 type Limb = { Vector3 }
@@ -79,6 +80,10 @@ local ARMS: { [Pose]: { Limb } } = {
 		{ Vector3.new(-0.74, 1.4, 0), Vector3.new(-0.74, 2.0, -0.55), Vector3.new(-0.66, 2.5, -1.12) },
 		{ Vector3.new(0.74, 1.4, 0), Vector3.new(0.74, 2.0, -0.55), Vector3.new(0.66, 2.5, -1.12) },
 	},
+	Seated = {
+		{ Vector3.new(-0.74, 1.32, 0), Vector3.new(-0.72, 0.78, -0.52), Vector3.new(-0.34, 0.62, -0.96) },
+		{ Vector3.new(0.74, 1.32, 0), Vector3.new(0.72, 0.78, -0.52), Vector3.new(0.32, 0.58, -0.92) },
+	},
 }
 local LEGS: { [Pose]: { Limb } } = {
 	Lying = {
@@ -97,6 +102,10 @@ local LEGS: { [Pose]: { Limb } } = {
 		{ Vector3.new(-0.32, -0.1, 0), Vector3.new(-0.38, -1.12, -0.42), Vector3.new(-0.5, -2.1, -0.72) },
 		{ Vector3.new(0.32, -0.1, 0), Vector3.new(0.42, -1.12, -0.4), Vector3.new(0.6, -2.08, -0.7) },
 	},
+	Seated = {
+		{ Vector3.new(-0.32, -0.05, 0), Vector3.new(-0.34, -0.18, -1.12), Vector3.new(-0.36, -1.24, -1.22) },
+		{ Vector3.new(0.32, -0.05, 0), Vector3.new(0.34, -0.18, -1.12), Vector3.new(0.36, -1.24, -1.22) },
+	},
 }
 -- Kam míří špičky nohou
 local TOES: { [Pose]: { Vector3 } } = {
@@ -104,6 +113,7 @@ local TOES: { [Pose]: { Vector3 } } = {
 	Carried = { Vector3.new(0, -1, 0.3), Vector3.new(0, -1, 0.3) },
 	Stretcher = { Vector3.new(-0.3, 0, -0.95), Vector3.new(0.3, 0, -0.95) },
 	Dragged = { Vector3.new(-0.4, 0.2, -0.9), Vector3.new(0.5, 0.2, -0.85) },
+	Seated = { Vector3.new(0, 0, -1), Vector3.new(0, 0, -1) },
 }
 
 local function buildHead(k: ModelKit.Kit, base: CFrame, s: Style)
@@ -169,6 +179,7 @@ local function buildBody(k: ModelKit.Kit, pose: Pose, s: Style)
 	-- Hlava bezvládně skloněná na stranu
 	local tilt = if pose == "Lying" or pose == "Stretcher" then CFrame.Angles(0, math.rad(-26), math.rad(7))
 		elseif pose == "Carried" then CFrame.Angles(math.rad(14), 0, math.rad(16))
+		elseif pose == "Seated" then CFrame.Angles(math.rad(-22), math.rad(12), math.rad(-14))
 		else CFrame.Angles(math.rad(18), 0, math.rad(8))
 	buildHead(k, c(0, 1.76, -0.04) * tilt * CFrame.new(0, 0.5, -0.02), s)
 

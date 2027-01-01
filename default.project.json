@@ -45,6 +45,9 @@
     "ReplicatedStorage": {
       "Shared": {
         "$path": "src/shared"
+      },
+      "Assets": {
+        "$path": "src/assets"
       }
     },
     "ServerScriptService": {

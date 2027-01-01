@@ -106,7 +106,7 @@ RadioCatalog.Situations = {
 	{ Id = "Chlorine", Text = "Únik chloru (Cl2) v úpravně vody" },
 	{ Id = "DustFire", Text = "Požár hořlavých prachů v průmyslové hale" },
 	{ Id = "FalseAlarm", Text = "Planý poplach EPS — vadné čidlo" },
-	{ Id = "Crash", Text = "Dopravní nehoda bez požáru a úniku" },
+	{ Id = "Crash", Text = "Dopravní nehoda osobního vozu s únikem kapalin" },
 } :: { Situation }
 
 RadioCatalog.Profiles = {
@@ -122,6 +122,7 @@ RadioCatalog.Profiles = {
 	{ Id = "Factory", Variant = "Chlor", Model = "ScenarioFactory", Situation = "Chlorine", Survey = "SurveyDone" },
 	{ Id = "Factory", Variant = "Prach", Model = "ScenarioFactory", Situation = "DustFire", Survey = "SurveyDone" },
 	{ Id = "Factory", Variant = "FalesnyPoplach", Model = "ScenarioFactory", Situation = "FalseAlarm", Survey = "SurveyDone", HandedToUnit = true, HandoverText = "Planý poplach EPS vyřešen, místo předáno uživateli objektu (58).", HandoverStep = "Předání uživateli objektu (58)" },
+	{ Id = "Crash", Model = "ScenarioCrash", Situation = "Crash", Survey = "SurveyDone", HandedToUnit = true, HandoverText = "Dopravní nehoda vyřešena, místo předáno Policii ČR (59).", HandoverStep = "Předání Policii ČR (59)" },
 } :: { Profile }
 
 local FIRE_STEPS: { Step } = {

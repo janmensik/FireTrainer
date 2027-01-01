@@ -40,6 +40,7 @@ local WHITE = Color3.new(1, 1, 1)
 local TITLES: { [string]: string } = {
 	Left = "CAS, LEVÁ STRANA: hadice, armatury, hasicí přístroje",
 	Right = "CAS, PRAVÁ STRANA: technické vybavení",
+	RoofBox = "CAS, STŘEŠNÍ BEDNA: sorbent, smeták, nosítka",
 }
 
 type Tile = {
@@ -61,6 +62,10 @@ local function stockOf(item: EquipmentCatalog.Item): number
 end
 
 local function carriedCount(id: string): number
+	if id == "Nositka" then
+		local mode = player.Character and player.Character:GetAttribute("CarryMode")
+		return if mode == "StretcherSide" then 1 else 0
+	end
 	local n = 0
 	for _, holder in ipairs({ (player.Character :: any) or false, (player:FindFirstChildOfClass("Backpack") :: any) or false }) do
 		if holder then
@@ -112,8 +117,20 @@ local function modelView(parent: Instance, id: string): ViewportFrame
 		local box, size = model:GetBoundingBox()
 		local cam = Instance.new("Camera")
 		cam.FieldOfView = 30
-		-- Kotouč hadice se ukazuje ze strany, kde má půlspojky
-		local dir = (if string.sub(id, 1, 6) == "Hadice" then Vector3.new(1, 0.3, -0.65) elseif string.sub(id, 1, 6) == "Hasici" then Vector3.new(1, 0.3, -0.5) else Vector3.new(0.85, 0.55, 0.75)).Unit
+		local VIEW_DIRS: { [string]: Vector3 } = {
+			Klin = Vector3.new(1.0, 0.5, -0.7),
+			TesniciKlin = Vector3.new(0.95, 0.55, 0.8),
+			Termokamera = Vector3.new(0.8, 0.35, 0.9),
+			DetektorPlynu = Vector3.new(0.35, 0.2, 1.0),
+			Dalekohled = Vector3.new(0.65, 0.4, -0.85),
+			Sorbent = Vector3.new(0.45, 0.25, 1.0),
+			Smetak = Vector3.new(0.5, 0.2, 1.0),
+			Nositka = Vector3.new(0.9, 0.6, 0.7),
+			Ucpavka = Vector3.new(0.6, 0.9, 0.7),
+			Dekontaminace = Vector3.new(0.75, 0.45, 0.9),
+			Kuzel = Vector3.new(0.8, 0.45, 0.8),
+		}
+		local dir = (VIEW_DIRS[id] or (if string.sub(id, 1, 6) == "Hadice" then Vector3.new(1, 0.3, -0.65) elseif string.sub(id, 1, 6) == "Hasici" then Vector3.new(1, 0.3, -0.5) else Vector3.new(0.85, 0.55, 0.75))).Unit
 		cam.CFrame = CFrame.lookAt(box.Position + dir * (size.Magnitude * 1.75 + 0.4), box.Position)
 		cam.Parent = view
 		view.CurrentCamera = cam
@@ -341,6 +358,12 @@ function EquipmentController.Init()
 		if openShutter == shutter then
 			close()
 		else
+			local side = shutter:GetAttribute("Side")
+			local cas = Workspace:FindFirstChild("CAS")
+			local root = player.Character and player.Character.PrimaryPart
+			if side == "RoofBox" and cas and root and cas:GetPivot():PointToObjectSpace(root.Position).Y < 8.5 then
+				return
+			end
 			open(shutter)
 		end
 	end)

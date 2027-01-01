@@ -2,7 +2,7 @@
 -- Co se veze v CAS: na které straně a kolik kusů. Hasič nese vždy jen jednu věc.
 -- Stav skladu drží server (EquipmentService) v ReplicatedStorage.CasStock, jeden atribut na druh vybavení.
 
-export type Side = "Left" | "Right" | "Roof"
+export type Side = "Left" | "Right" | "Roof" | "RoofBox"
 
 export type Item = {
 	Id: string, -- jméno nástroje (Tool)
@@ -33,6 +33,9 @@ EquipmentCatalog.Items = {
 	{ Id = "Klin", Title = "Zakládací klíny", Side = "Right" },
 	{ Id = "Paska", Title = "Vytyčovací páska", Side = "Right" },
 	{ Id = "Zebrik", Title = "Nastavovací žebřík", Side = "Roof", Count = 1 },
+	{ Id = "Sorbent", Title = "Sorbent", Side = "RoofBox", Count = 2 },
+	{ Id = "Smetak", Title = "Smeták a lopata", Side = "RoofBox", Count = 1 },
+	{ Id = "Nositka", Title = "Zdravotnická nosítka", Side = "RoofBox", Count = 1 },
 	{ Id = "Ucpavka", Title = "Rychloucpávka", Side = "Right", Count = 1 },
 	{ Id = "TesniciKlin", Title = "Těsnicí klín / bandáž", Side = "Right", Count = 1 },
 	{ Id = "Dekontaminace", Title = "Dekontaminační souprava", Side = "Right", Count = 1 },

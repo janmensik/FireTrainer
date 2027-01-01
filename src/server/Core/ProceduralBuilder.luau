@@ -17,6 +17,7 @@ local IncidentBuilder = require(script.Parent:WaitForChild("IncidentBuilder"))
 local TrafoBuilder = require(script.Parent:WaitForChild("TrafoBuilder"))
 local GasPipeBuilder = require(script.Parent:WaitForChild("GasPipeBuilder"))
 local FactoryBuilder = require(script.Parent:WaitForChild("FactoryBuilder"))
+local CrashBuilder = require(script.Parent:WaitForChild("CrashBuilder"))
 local VictimBuilder = require(script.Parent:WaitForChild("VictimBuilder"))
 
 local ProceduralBuilder = {}
@@ -741,6 +742,12 @@ end
 function ProceduralBuilder.BuildFactoryScenario(container: Instance, variant: string?): Model
 	ProceduralBuilder.BuildEnvironment(container)
 	return FactoryBuilder.Build(container, CFrame.new(38, 0, -36), variant, addFireNode)
+end
+
+-- Scénář H: automobilová dopravní nehoda (BŘ ML D.1 + D.2 + D.4) — BezZraneni / SeZranenim
+function ProceduralBuilder.BuildCrashScenario(container: Instance, variant: string?): Model
+	ProceduralBuilder.BuildEnvironment(container)
+	return CrashBuilder.Build(container, variant or "BezZraneni", addVictim)
 end
 
 return ProceduralBuilder

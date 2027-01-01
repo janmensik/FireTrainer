@@ -2,6 +2,8 @@
 -- Dodávky složek, které přivolá velitel: sanitka (zaparkovaná má otevřenou záď a vystavená nosítka), policie a technici.
 -- Místní souřadnice: vpředu -Z, y = 0 na zemi.
 
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
 local ModelKit = require(script.Parent:WaitForChild("ModelKit"))
 local VehicleParts = require(script.Parent:WaitForChild("VehicleParts"))
 
@@ -197,9 +199,48 @@ local function back(k: ModelKit.Kit, style: Style, open: boolean?)
 	light.Parent = lamp
 end
 
+local ASSET_FOR_SIGN: { [string]: { Name: string, Hull: Vector3, HullY: number } } = {
+	["POLICIE"] = { Name = "PoliceCar", Hull = Vector3.new(6.4, 4.7, 14.4), HullY = 2.4 },
+	["ZDRAVOTNICKÁ ZÁCHRANNÁ SLUŽBA"] = { Name = "AmbulanceVan", Hull = Vector3.new(6.9, 7.2, 15.9), HullY = 3.6 },
+	["ELEKTŘINA - PORUCHOVÁ SLUŽBA"] = { Name = "UtilityVan", Hull = Vector3.new(6.0, 6.5, 16.4), HullY = 3.3 },
+	["PLYN - POHOTOVOSTNÍ SLUŽBA"] = { Name = "UtilityVan", Hull = Vector3.new(6.0, 6.5, 16.4), HullY = 3.3 },
+}
+
 local function build(parent: Instance, name: string, base: CFrame, style: Style, open: boolean?): BasePart
 	local van = Instance.new("Model")
 	van.Name = name
+	local assets = ReplicatedStorage:FindFirstChild("Assets")
+	local spec = ASSET_FOR_SIGN[style.Sign]
+	local template = spec and assets and assets:FindFirstChild(spec.Name)
+	if template and template:IsA("Model") then
+		-- Jedna pevná neviditelná kolizní obálka: do sanitky ani jiného vozu nejde vlézt dovnitř a uvíznout
+		local body = Instance.new("Part")
+		body.Name = "Obalka"
+		body.Size = spec.Hull
+		body.CFrame = base * CFrame.new(0, spec.HullY, 0)
+		body.Transparency = 1
+		body.Anchored = true
+		body.CanCollide = true
+		body.CanQuery = true
+		body.CanTouch = false
+		body.Parent = van
+		van.PrimaryPart = body
+
+		local cloned = template:Clone()
+		for _, d in ipairs(cloned:GetDescendants()) do
+			if d:IsA("BasePart") then
+				d.CFrame = base * d.CFrame
+				d.Anchored = true
+				d.CanCollide = false
+				d.CanQuery = false
+				d.CanTouch = false
+			end
+		end
+		cloned.Parent = van
+		van.Parent = parent
+		return body
+	end
+
 	local k = ModelKit.new(van, base)
 	-- Neviditelné obálky pro kolize
 	local body = k:block("Obalka", Vector3.new(HALF * 2, 6.2, BACK + 4.6), CFrame.new(0, 4.1, (BACK - 4.6) / 2), style.Paint, nil, HULL)

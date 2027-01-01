@@ -3,7 +3,7 @@
 
 export type RoleId = "VZ" | "S" | "H1" | "H2" | "H3" | "H4"
 
-export type ScenarioId = "Car" | "Garage" | "House" | "Incident" | "Trafo" | "GasPipe" | "Factory"
+export type ScenarioId = "Car" | "Garage" | "House" | "Incident" | "Trafo" | "GasPipe" | "Factory" | "Crash"
 export type CarDriveType = "ICE" | "LPG" | "EV"
 
 export type NozzlePattern = "Compact" | "Fog" | "Shield"

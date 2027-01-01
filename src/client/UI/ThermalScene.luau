@@ -67,7 +67,7 @@ local COLD: { [Enum.Material]: number } = {
 local BODY, SUIT = 35, 27
 local PERSON_MAX: { [number]: number } = { [BODY] = 45, [SUIT] = 60 }
 
-type Source = { Part: BasePart, Temp: number }
+type Source = { Part: BasePart, Temp: number, Factor: number }
 type Found = { Part: BasePart, Score: number }
 type Entry = { Clone: BasePart, Cold: number, Temp: number }
 
@@ -104,11 +104,11 @@ end
 
 local function heatSources(): { Source }
 	local list: { Source } = {}
-	for _, tag in ipairs({ "FireNode", "LpgValve" }) do
+	for _, tag in ipairs({ "FireNode", "LpgValve", "ThermalHeatSource" }) do
 		for _, part in ipairs(CollectionService:GetTagged(tag)) do
 			local temp = num(part, "Heat") or num(part, "SurfaceTemp") or 22
 			if part:IsA("BasePart") and temp > 40 then
-				table.insert(list, { Part = part, Temp = temp })
+				table.insert(list, { Part = part, Temp = temp, Factor = num(part, "HeatFactor") or 0.36 })
 			end
 		end
 	end
@@ -128,7 +128,7 @@ local function apparentTemp(part: BasePart, cold: number, sources: { Source }, e
 		local target = at or closest(part, s.Part.Position)
 		local d = (closest(s.Part, target) - target).Magnitude
 		if d < 16 then
-			temp = math.max(temp, cold + (s.Temp - 22) * 0.36 * share / (1 + (d / 2.4) ^ 2))
+			temp = math.max(temp, cold + (s.Temp - 22) * s.Factor * share / (1 + (d / 2.4) ^ 2))
 		end
 	end
 	-- Horká vrstva pod stropem ohřívá horní část místnosti, zvenku je to na zdi sotva znát
@@ -294,6 +294,18 @@ local function drawGases(self: Scene, eye: Vector3, now: number)
 				put(self, CFrame.new(node.Position + Vector3.new(math.noise(now * 0.6, i, n) * 4, 1 + phase * 7, math.noise(now * 0.6, i + 9, n) * 4)),
 					Vector3.new(w, w * 0.8, w), 95 - 60 * phase, 0.5 + 0.45 * phase)
 			end
+		end
+	end
+	for n, node in ipairs(CollectionService:GetTagged("ThermalHeatSource")) do
+		local steamTemp = num(node, "SteamTemp") or 0
+		if not node:IsA("BasePart") or steamTemp < 40 then
+			continue
+		end
+		for i = 1, 3 do
+			local phase = (now * 0.55 + i / 3 + n * 0.17) % 1
+			local w = 1.6 + 3.2 * phase
+			put(self, CFrame.new(node.Position + Vector3.new(math.noise(now * 0.6, i, n) * 1.4, 0.8 + phase * 5.0, math.noise(now * 0.6, i + 9, n) * 1.4)),
+				Vector3.new(w, w * 0.75, w), steamTemp * (1 - 0.55 * phase), 0.55 + 0.4 * phase)
 		end
 	end
 	for _, zone in ipairs(CollectionService:GetTagged("CompartmentZone")) do

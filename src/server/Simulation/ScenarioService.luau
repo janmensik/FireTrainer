@@ -25,6 +25,7 @@ local HouseService = require(script.Parent:WaitForChild("HouseService"))
 local IncidentService = require(script.Parent:WaitForChild("IncidentService"))
 local GasPipeService = require(script.Parent:WaitForChild("GasPipeService"))
 local FactoryService = require(script.Parent:WaitForChild("FactoryService"))
+local CrashService = require(script.Parent:WaitForChild("CrashService"))
 local CasualtyService = require(script.Parent:WaitForChild("CasualtyService"))
 
 local ScenarioService = {}
@@ -56,6 +57,8 @@ function ScenarioService.LoadScenario(scenarioId: Types.ScenarioId, variant: str
 		GasPipeService.Bind(ProceduralBuilder.BuildGasPipeScenario(container))
 	elseif scenarioId == "Factory" then
 		FactoryService.Bind(ProceduralBuilder.BuildFactoryScenario(container, variant))
+	elseif scenarioId == "Crash" then
+		CrashService.Bind(ProceduralBuilder.BuildCrashScenario(container, variant))
 	elseif scenarioId == "Trafo" then
 		ProceduralBuilder.BuildTrafoScenario(container)
 	else

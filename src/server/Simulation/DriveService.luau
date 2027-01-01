@@ -83,7 +83,16 @@ local function freeSeat(preferDriver: boolean): Seat?
 		return nil
 	end
 	local fallback: Seat? = nil
-	for _, info in ipairs(SEATS) do
+	local hasFt = ReplicatedStorage:FindFirstChild("Assets") and ReplicatedStorage.Assets:FindFirstChild("FiretruckCAS") ~= nil
+	local FT_SEATS = {
+		{ Name = DRIVER, At = Vector3.new(-2.36, 5.39, -9.46) },
+		{ Name = "SedadloVelitel", At = Vector3.new(2.36, 5.39, -9.46) },
+		{ Name = "Sedadlo3", At = Vector3.new(-2.53, 5.39, -6.05) },
+		{ Name = "Sedadlo4", At = Vector3.new(-0.88, 5.39, -6.05) },
+		{ Name = "Sedadlo5", At = Vector3.new(0.88, 5.39, -6.05) },
+		{ Name = "Sedadlo6", At = Vector3.new(2.53, 5.39, -6.05) },
+	}
+	for _, info in ipairs(if hasFt then FT_SEATS else SEATS) do
 		local seat = model:FindFirstChild(info.Name)
 		if seat and seat:IsA("Seat") and not occupant(seat) then
 			if info.Name ~= DRIVER or preferDriver then
@@ -379,7 +388,16 @@ local function bind(model: Model)
 	if not chassis then
 		return
 	end
-	for _, info in ipairs(SEATS) do
+	local hasFt = ReplicatedStorage:FindFirstChild("Assets") and ReplicatedStorage.Assets:FindFirstChild("FiretruckCAS") ~= nil
+	local FT_SEATS = {
+		{ Name = DRIVER, At = Vector3.new(-2.36, 5.39, -9.46) },
+		{ Name = "SedadloVelitel", At = Vector3.new(2.36, 5.39, -9.46) },
+		{ Name = "Sedadlo3", At = Vector3.new(-2.53, 5.39, -6.05) },
+		{ Name = "Sedadlo4", At = Vector3.new(-0.88, 5.39, -6.05) },
+		{ Name = "Sedadlo5", At = Vector3.new(0.88, 5.39, -6.05) },
+		{ Name = "Sedadlo6", At = Vector3.new(2.53, 5.39, -6.05) },
+	}
+	for _, info in ipairs(if hasFt then FT_SEATS else SEATS) do
 		local seat = Instance.new("Seat")
 		seat.Name = info.Name
 		seat.Size = Vector3.new(1.1, 0.4, 1.4)
@@ -391,8 +409,8 @@ local function bind(model: Model)
 		seat.CFrame = groundPivot(model) * CFrame.new(info.At)
 		seat.Parent = model
 	end
-	addDoor(model, "DvereRidic", -3.8, true)
-	addDoor(model, "DvereVelitel", 3.8, false)
+	addDoor(model, "DvereRidic", if hasFt then -5.17 else -3.8, true)
+	addDoor(model, "DvereVelitel", if hasFt then 5.17 else 3.8, false)
 	chassis.RootPriority = 127
 	local center = Instance.new("Attachment")
 	center.Name = "Teziste"

@@ -428,6 +428,46 @@ local FACTORY_FALSE_ALARM_STEPS: { Step } = {
 	{ Attribute = "AllDone", Text = function() return "5. Objekt předán uživateli (58)" end },
 }
 
+local function crashRoadText(s: Instance): string
+	if s:GetAttribute("RoadDone") == true then
+		return "1. Pravý pruh uzavřen (CAS + kužely)"
+	elseif s:GetAttribute("CasDone") ~= true then
+		return "1. Přehradit pravý pruh CAS (klíny, brzda, majáky)"
+	elseif s:GetAttribute("ClosedRight") ~= true then
+		return "1. Uzavřít pravý pruh kužely před CAS"
+	end
+	return "1. Přehradit pravý pruh CAS nebo uzavřít oba směry"
+end
+
+local CRASH_NO_INJURY_STEPS: { Step } = {
+	{ Attribute = "RoadDone", Text = crashRoadText },
+	{ Attribute = "SurveyDone", Text = function() return "2. Průzkum u havarovaného vozu" end },
+	{ Attribute = "ChockDone", Text = function() return "3. Založit klíny pod kola (U)" end },
+	{ Attribute = "BatteryDone", Text = function() return "4. Otevřít kapotu a odpojit 12 V" end },
+	{ Attribute = "CoverDone", Text = function() return "5. Zasypat únik sorbentem (střešní bedna)" end },
+	{ Attribute = "CleanupDone", Text = function() return "6. Smést sorbent smetákem (střešní bedna)" end },
+	{ Attribute = "AllDone", Text = function() return "7. Předat místo Policii ČR (59)" end },
+}
+
+local CRASH_INJURY_STEPS: { Step } = {
+	{ Attribute = "RoadDone", Text = crashRoadText },
+	{ Attribute = "SurveyDone", Text = function() return "2. Průzkum u havarovaného vozu" end },
+	{ Attribute = "ChockDone", Text = function() return "3. Stabilizovat vůz klíny (U)" end },
+	{ Attribute = "BatteryDone", Text = function() return "4. Otevřít kapotu a odpojit 12 V" end },
+	{ Attribute = "DoorBreached", Text = function() return "5. Otevřít dveře řidiče (Halligan)" end },
+	{ Attribute = "RescueDone", Text = function(s)
+		if s:GetAttribute("RescueDone") == true then
+			return "6. Záchrana: osoba předána záchrance"
+		elseif s:GetAttribute("Extricated") ~= true then
+			return "6. Vyprostit osobu z vozidla"
+		end
+		return "6. " .. handOverText()
+	end },
+	{ Attribute = "CoverDone", Text = function() return "7. Zasypat únik sorbentem (střešní bedna)" end },
+	{ Attribute = "CleanupDone", Text = function() return "8. Smést sorbent smetákem (střešní bedna)" end },
+	{ Attribute = "AllDone", Text = function() return "9. Předat místo Policii ČR (59)" end },
+}
+
 type Panel = { Model: string, Drive: string?, Variant: string?, Title: string, Done: string, Steps: { Step } }
 
 local PANELS: { Panel } = {
@@ -439,6 +479,8 @@ local PANELS: { Panel } = {
 	{ Model = "ScenarioFactory", Variant = "Chlor", Title = "TOVÁRNA: ÚNIK CHLORU", Done = "ÚNIK CHLORU ZLIKVIDOVÁN", Steps = FACTORY_CHLORINE_STEPS },
 	{ Model = "ScenarioFactory", Variant = "Prach", Title = "TOVÁRNA: HOŘLAVÉ PRACHY", Done = "POŽÁR PRACHŮ ZLIKVIDOVÁN", Steps = FACTORY_DUST_STEPS },
 	{ Model = "ScenarioFactory", Title = "TOVÁRNA: ÚNIK AMONIAKU", Done = "ÚNIK ZLIKVIDOVÁN", Steps = FACTORY_AMMONIA_STEPS },
+	{ Model = "ScenarioCrash", Variant = "SeZranenim", Title = "NEHODA: SE ZRANĚNÍM", Done = "MÍSTO PŘEDÁNO POLICII ČR", Steps = CRASH_INJURY_STEPS },
+	{ Model = "ScenarioCrash", Title = "NEHODA: BEZ ZRANĚNÍ", Done = "MÍSTO PŘEDÁNO POLICII ČR", Steps = CRASH_NO_INJURY_STEPS },
 	{ Model = "ScenarioCar", Drive = "ICE", Title = "POŽÁR AUTA: BENZIN", Done = "ZÁSAH SPLNĚN", Steps = ICE_STEPS },
 	{ Model = "ScenarioCar", Drive = "LPG", Title = "POŽÁR AUTA: LPG", Done = "ZÁSAH SPLNĚN", Steps = LPG_STEPS },
 	{ Model = "ScenarioCar", Drive = "EV", Title = "POŽÁR AUTA: ELEKTROMOBIL", Done = "ZÁSAH SPLNĚN", Steps = EV_STEPS },

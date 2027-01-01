@@ -224,6 +224,7 @@ local function refuse(code: string, profile: RadioCatalog.Profile, model: Model)
 		local msg = if profile.Id == "GasPipe"
 			then "U úniku plynu přebírá místo distributor plynu, lokalizaci a likvidaci ohlásí po uzavření."
 			elseif profile.Id == "Factory" then "U planého poplachu EPS se lokalizace ani likvidace požáru nehlásí — předejte objekt (58) a ohlaste odjezd (05)."
+			elseif profile.Id == "Crash" then "U dopravní nehody bez požáru se lokalizace ani likvidace požáru nehlásí — předejte místo Policii ČR (59) a ohlaste odjezd (05)."
 			else "U úniku látky přebírá místo předurčená jednotka, likvidaci ohlásí ona."
 		return msg, nil
 	elseif code == "03" then
@@ -298,6 +299,8 @@ local function onSurvey(player: Player, situationId: any, persons: any, profile:
 			reply = "Velitel zásahu, KOPIS rozumí. Požár hořlavých prachů (ML P.34). Vypněte odsávání (CENTRAL STOP), zákaz plného proudu, hasicích přístrojů i PPV — hrozí výbuch prachu! Haste jen roztříštěným / mlhovým proudem. Konec."
 		elseif profile.Id == "Factory" and model:GetAttribute("Variant") == "FalesnyPoplach" then
 			reply = "Velitel zásahu, KOPIS rozumí. Planý poplach EPS potvrzen, zaznamenáváme vadné čidlo. Konec."
+		elseif profile.Id == "Crash" then
+			reply = "Velitel zásahu, KOPIS rozumí. Dopravní nehoda osobního vozu s únikem kapalin. Zajistěte místo, stabilizujte vozidlo klíny, odpojte 12 V baterii, zasypejte únik sorbentem ze střešní bedny a předejte místo Policii ČR (59). Konec."
 		elseif profile.Id == "Garage" and model:GetAttribute("Variant") == "Acetylen" then
 			reply = "Velitel zásahu, KOPIS rozumí. Pozor na acetylen (UN 1001, třída 2.1 — extrémně hořlavý plyn): hrozí tepelný rozklad a výbuch i po uhašení ohně! Láhev chlaďte z krytu a hlídejte teplotu termokamerou. Konec."
 		end

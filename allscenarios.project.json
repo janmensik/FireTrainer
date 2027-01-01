@@ -46,6 +46,9 @@
       "Shared": {
         "$path": "src/shared"
       },
+      "Assets": {
+        "$path": "src/assets"
+      },
       "TestPlan": {
         "$className": "StringValue",
         "$properties": {

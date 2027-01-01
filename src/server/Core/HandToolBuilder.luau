@@ -34,6 +34,13 @@ HandToolBuilder.Grips = {
 	-- Hasicí přístroj visí z ruky za madlo na ventilu
 	HasiciPrasek = CFrame.new(0, 0.68 * BOTTLE_SCALE, 0.2 * BOTTLE_SCALE),
 	HasiciCO2 = CFrame.new(0, 0.8 * BOTTLE_SCALE, 0.2 * BOTTLE_SCALE),
+	Klin = CFrame.new(0, 0.24, 0.25) * CFrame.Angles(0, math.rad(15), 0),
+	TesniciKlin = CFrame.new(0, 0.1, 0.15) * CFrame.Angles(0, math.rad(90), 0),
+	Termokamera = CFrame.new(0, -0.32, 0.12),
+	DetektorPlynu = CFrame.new(0, -0.08, 0.08),
+	Dalekohled = CFrame.new(0, 0.0, 0.18),
+	Sorbent = CFrame.new(0, 0.2, 0.25),
+	Smetak = CFrame.new(0, 0.35, 0.1) * CFrame.Angles(math.rad(-15), 0, 0),
 } :: { [string]: CFrame }
 
 local function axial(k: ModelKit.Kit, name: string, z0: number, z1: number, dia: number, color: Color3, material: Enum.Material?, opts: ModelKit.Opts?)
@@ -282,6 +289,198 @@ function HandToolBuilder.HasiciPristroj(handle: BasePart, co2: boolean)
 	tip.Name = "Usti"
 	tip.CFrame = usti.Rotation + usti.Position * BOTTLE_SCALE
 	tip.Parent = handle
+end
+
+-- Zakládací klín podle skutečného modelu na CAS (obloukový žlutý klín s gumovou základnou a madlem)
+function HandToolBuilder.ZakladaciKlin(handle: BasePart)
+	local k = ModelKit.new(handle, nil, handle)
+	local chockYellow = Color3.fromRGB(240, 205, 30)
+	local face = { -0.42, -0.22, -0.06, 0.08, 0.18 }
+	local heights = { 0.04, 0.18, 0.34, 0.50, 0.62 }
+	local w = 0.52
+	for i = 1, #face - 1 do
+		local z0, z1 = face[i], face[i + 1]
+		local h0, h1 = heights[i], heights[i + 1]
+		k:block("Klin", Vector3.new(w, h0, z1 - z0), CFrame.new(0, -0.26 + h0 / 2, (z0 + z1) / 2), chockYellow, SMOOTH)
+		k:wedge("Klin", Vector3.new(w, h1 - h0, z1 - z0), CFrame.new(0, -0.26 + h0 + (h1 - h0) / 2, (z0 + z1) / 2) * CFrame.Angles(0, math.pi, 0), chockYellow, SMOOTH)
+		k:block("Zebro", Vector3.new(w * 0.9, 0.03, 0.035), CFrame.new(0, -0.26 + h1 - 0.005, z0 + 0.015), BLACK, Enum.Material.Rubber, FLAT)
+	end
+	local topZ = face[#face]
+	local topH = heights[#heights]
+	k:block("KlinZad", Vector3.new(w, topH, 0.12), CFrame.new(0, -0.26 + topH / 2, topZ + 0.06), chockYellow, SMOOTH)
+	k:wedge("Vyztuha", Vector3.new(w * 0.78, topH * 0.92, 0.34), CFrame.new(0, -0.26 + topH * 0.46, topZ + 0.29), chockYellow:Lerp(BLACK, 0.22), SMOOTH)
+	for _, s in ipairs({ -1, 1 }) do
+		k:wedge("Bocnice", Vector3.new(0.065, topH, 0.38), CFrame.new(s * (w / 2 - 0.032), -0.26 + topH / 2, topZ + 0.31), chockYellow, SMOOTH)
+		k:cyl("Otvor", 0.015, 0.22, CFrame.new(s * (w / 2 + 0.002), -0.26 + topH * 0.36, topZ + 0.02), BLACK, SMOOTH, FLAT)
+	end
+	k:block("Pata", Vector3.new(w + 0.02, 0.055, 1.02), CFrame.new(0, -0.285, 0.05), BLACK, Enum.Material.Rubber, FLAT)
+	k:cyl("Madlo", w * 0.72, 0.055, CFrame.new(0, -0.26 + topH * 0.72, topZ + 0.34), ALU, METAL, FLAT)
+end
+
+-- Těsnicí klín: hladký zkosený gumový klín s upínacím popruhem, ráčnou a kuželovou ucpávkou
+function HandToolBuilder.TesniciKlin(handle: BasePart)
+	local k = ModelKit.new(handle, nil, handle)
+	local rubberYellow = Color3.fromRGB(232, 182, 24)
+	-- Hladký klín (bez schodů) s černými těsnicími pásy na šikmé ploše
+	k:wedge("KlinTelo", Vector3.new(0.56, 0.38, 0.95), CFrame.new(0, -0.02, -0.02), rubberYellow, Enum.Material.Rubber)
+	k:block("Hrot", Vector3.new(0.56, 0.06, 0.14), CFrame.new(0, -0.18, -0.54), BLACK, Enum.Material.Rubber, FLAT)
+	k:block("ZadHlava", Vector3.new(0.56, 0.38, 0.12), CFrame.new(0, -0.02, 0.50), BLACK, Enum.Material.Rubber, FLAT)
+	k:cyl("Oko", 0.06, 0.18, CFrame.new(0, 0.0, 0.62), ALU, METAL, FLAT)
+	for _, z in ipairs({ -0.32, -0.06, 0.20 }) do
+		k:block("TesniciZebro", Vector3.new(0.58, 0.028, 0.06), CFrame.new(0, -0.12 + (z + 0.32) * 0.4, z) * CFrame.Angles(math.rad(-22), 0, 0), BLACK, Enum.Material.Rubber, FLAT)
+	end
+	-- Červený upínací popruh s kovovou ráčnou
+	k:block("Popruh", Vector3.new(0.62, 0.28, 0.14), CFrame.new(0, -0.02, 0.14), RED, Enum.Material.Fabric, FLAT)
+	k:block("Racna", Vector3.new(0.12, 0.16, 0.22), CFrame.new(0.32, 0.02, 0.14), ALU, METAL, FLAT)
+	k:block("RacnaPaka", Vector3.new(0.06, 0.05, 0.18), CFrame.new(0.38, 0.09, 0.14) * CFrame.Angles(0, 0, math.rad(20)), BLACK, METAL, FLAT)
+	-- Malý kuželový gumový špunt vedle klínu
+	for i = 0, 4 do
+		local r = 0.06 + i * 0.028
+		k:cyl("Spunt", 0.075, r * 2, CFrame.new(-0.46, -0.12 + i * 0.07, -0.15) * CFrame.Angles(0, 0, math.rad(90)), if i % 2 == 0 then rubberYellow else BLACK, Enum.Material.Rubber, FLAT)
+	end
+end
+
+-- Ruční termokamera s pogumovanými rohy, zapuštěnou čočkou a barevným displejem
+function HandToolBuilder.Termokamera(handle: BasePart)
+	local k = ModelKit.new(handle, nil, handle)
+	local ticOrange = Color3.fromRGB(235, 118, 22)
+	k:block("Telo", Vector3.new(0.56, 0.46, 0.56), CFrame.new(0, 0.18, -0.02), ticOrange, SMOOTH)
+	k:block("KrytHor", Vector3.new(0.58, 0.09, 0.58), CFrame.new(0, 0.40, -0.02), RUBBER, Enum.Material.Rubber, FLAT)
+	k:block("KrytPredu", Vector3.new(0.50, 0.38, 0.12), CFrame.new(0, 0.18, -0.32), BLACK, Enum.Material.Rubber, FLAT)
+	axial(k, "Clona", -0.44, -0.32, 0.34, BLACK, Enum.Material.Rubber)
+	axial(k, "Objektiv", -0.45, -0.42, 0.25, Color3.fromRGB(40, 56, 72), Enum.Material.Glass, FLAT)
+	-- Zadní displej s náhledem tepelného spektra
+	k:block("RamDispleje", Vector3.new(0.50, 0.40, 0.06), CFrame.new(0, 0.19, 0.27), BLACK, SMOOTH, FLAT)
+	k:block("Displej", Vector3.new(0.42, 0.30, 0.03), CFrame.new(0, 0.20, 0.30), Color3.fromRGB(28, 36, 52), Enum.Material.Neon, FLAT)
+	k:block("TeploStred", Vector3.new(0.16, 0.14, 0.032), CFrame.new(0.02, 0.21, 0.302), Color3.fromRGB(255, 168, 30), Enum.Material.Neon, FLAT)
+	k:block("TeploJadro", Vector3.new(0.08, 0.07, 0.034), CFrame.new(0.02, 0.21, 0.304), Color3.fromRGB(255, 240, 120), Enum.Material.Neon, FLAT)
+	k:cyl("Tlacitko", 0.04, 0.06, CFrame.new(0, 0.02, 0.30) * CFrame.Angles(0, math.rad(90), 0), RED, SMOOTH, FLAT)
+	-- Pistolová rukojeť se spouští
+	local grip = CFrame.new(0, -0.26, 0.12) * CFrame.Angles(math.rad(-16), 0, 0)
+	k:block("Rukojet", Vector3.new(0.24, 0.56, 0.28), grip, RUBBER, Enum.Material.Rubber)
+	k:block("Spoust", Vector3.new(0.1, 0.16, 0.08), CFrame.new(0, -0.1, -0.04) * CFrame.Angles(math.rad(18), 0, 0), ticOrange, SMOOTH, FLAT)
+end
+
+-- Detektor plynů (% DMV / LEL / ppm) s podsvíceným displejem
+function HandToolBuilder.DetektorPlynu(handle: BasePart)
+	local k = ModelKit.new(handle, nil, handle)
+	local detYellow = Color3.fromRGB(240, 195, 25)
+	k:block("Ram", Vector3.new(0.48, 0.86, 0.24), CFrame.identity, RUBBER, Enum.Material.Rubber)
+	k:block("Telo", Vector3.new(0.42, 0.78, 0.26), CFrame.identity, detYellow, SMOOTH)
+	k:block("Mrizka", Vector3.new(0.36, 0.16, 0.28), CFrame.new(0, 0.41, 0), ANODISED, METAL, FLAT)
+	local screen = k:block("LCD", Vector3.new(0.32, 0.24, 0.03), CFrame.new(0, 0.12, 0.135), Color3.fromRGB(36, 76, 52), Enum.Material.Neon, FLAT)
+	ModelKit.label(screen, Enum.NormalId.Back, "0% LEL", Color3.fromRGB(210, 255, 195), Enum.Font.Code, true)
+	k:cyl("TlacitkoL", 0.05, 0.09, CFrame.new(-0.09, -0.14, 0.13) * CFrame.Angles(0, math.rad(90), 0), BLACK, SMOOTH, FLAT)
+	k:cyl("TlacitkoP", 0.05, 0.09, CFrame.new(0.09, -0.14, 0.13) * CFrame.Angles(0, math.rad(90), 0), RED, SMOOTH, FLAT)
+	k:block("Klips", Vector3.new(0.18, 0.42, 0.05), CFrame.new(0, 0.05, -0.15), ALU, METAL, FLAT)
+end
+
+-- Dalekohled s pogumovaným tělem a modrými čočkami
+function HandToolBuilder.Dalekohled(handle: BasePart)
+	local k = ModelKit.new(handle, nil, handle)
+	local lens = Color3.fromRGB(58, 128, 172)
+	for _, s in ipairs({ -1, 1 }) do
+		local x = s * 0.25
+		k:cyl("Tubus", 0.56, 0.26, CFrame.new(x, 0, -0.02) * CFrame.Angles(0, math.rad(90), 0), RUBBER, Enum.Material.Rubber)
+		k:cyl("ObjektivRam", 0.16, 0.34, CFrame.new(x, 0, -0.32) * CFrame.Angles(0, math.rad(90), 0), BLACK, Enum.Material.Rubber, FLAT)
+		k:cyl("Cocka", 0.04, 0.28, CFrame.new(x, 0, -0.40) * CFrame.Angles(0, math.rad(90), 0), lens, Enum.Material.Glass, FLAT)
+		k:cyl("Okular", 0.12, 0.20, CFrame.new(x, 0, 0.30) * CFrame.Angles(0, math.rad(90), 0), BLACK, Enum.Material.Rubber, FLAT)
+	end
+	k:block("Mustek", Vector3.new(0.32, 0.10, 0.18), CFrame.new(0, 0.02, 0.02), BLACK, METAL, FLAT)
+	k:cyl("Ostreni", 0.14, 0.16, CFrame.new(0, 0.08, 0.06) * CFrame.Angles(0, math.rad(90), 0), ANODISED, METAL, FLAT)
+end
+
+-- Pytel sorbentu
+function HandToolBuilder.Sorbent(handle: BasePart)
+	local k = ModelKit.new(handle, nil, handle)
+	local sack = Color3.fromRGB(234, 230, 220)
+	local orange = Color3.fromRGB(232, 118, 28)
+	k:ell("Pytel", Vector3.new(1.08, 1.38, 0.56), CFrame.identity, sack, Enum.Material.Fabric)
+	k:block("Pruh", Vector3.new(1.04, 0.30, 0.54), CFrame.new(0, 0.08, 0), orange, SMOOTH, FLAT)
+	for _, s in ipairs({ -1, 1 }) do
+		local lbl = k:block("Stitek", Vector3.new(0.86, 0.24, 0.02), CFrame.new(0, 0.08, s * 0.28), orange, SMOOTH, FLAT)
+		ModelKit.label(lbl, if s > 0 then Enum.NormalId.Back else Enum.NormalId.Front, "SORBENT", Color3.new(1, 1, 1))
+	end
+	k:block("Svazani", Vector3.new(0.76, 0.12, 0.16), CFrame.new(0, 0.68, 0), Color3.fromRGB(185, 180, 170), Enum.Material.Fabric, FLAT)
+	k:block("SvyDole", Vector3.new(0.88, 0.08, 0.20), CFrame.new(0, -0.66, 0), Color3.fromRGB(185, 180, 170), Enum.Material.Fabric, FLAT)
+end
+
+-- Smeták s dřevěnou násadou a hustými štětinami
+function HandToolBuilder.Smetak(handle: BasePart)
+	local k = ModelKit.new(handle, nil, handle)
+	k:post("Nasada", 3.15, 0.14, CFrame.new(0, 0.22, 0), Color3.fromRGB(178, 134, 80), Enum.Material.Wood)
+	k:block("Koncovka", Vector3.new(0.16, 0.16, 0.16), CFrame.new(0, 1.82, 0), RED, SMOOTH, FLAT)
+	k:block("Objimka", Vector3.new(0.32, 0.16, 0.22), CFrame.new(0, -1.32, 0), ALU, METAL, FLAT)
+	k:block("Hlava", Vector3.new(1.12, 0.20, 0.30), CFrame.new(0, -1.44, 0), Color3.fromRGB(196, 48, 36), Enum.Material.Wood)
+	k:block("Stetiny", Vector3.new(1.18, 0.34, 0.26), CFrame.new(0, -1.70, 0), Color3.fromRGB(224, 198, 118), Enum.Material.Fabric)
+	for i = -4, 4 do
+		k:block("StetinaRada", Vector3.new(0.06, 0.35, 0.28), CFrame.new(i * 0.13, -1.70, 0), Color3.fromRGB(188, 160, 88), Enum.Material.Fabric, FLAT)
+	end
+end
+
+-- Složená zdravotnická nosítka pro náhled v bedně
+function HandToolBuilder.Nositka(handle: BasePart)
+	local k = ModelKit.new(handle, nil, handle)
+	local orange = Color3.fromRGB(226, 98, 28)
+	for _, s in ipairs({ -1, 1 }) do
+		axial(k, "Tyce", -1.12, 1.12, 0.12, ALU, METAL)
+		k:block("MadloP", Vector3.new(0.15, 0.15, 0.34), CFrame.new(s * 0.26, 0, -0.96), BLACK, Enum.Material.Rubber, FLAT)
+		k:block("MadloZ", Vector3.new(0.15, 0.15, 0.34), CFrame.new(s * 0.26, 0, 0.96), BLACK, Enum.Material.Rubber, FLAT)
+	end
+	k:cyl("Plachta", 1.72, 0.42, CFrame.Angles(0, math.rad(90), 0), orange, Enum.Material.Fabric)
+	for _, z in ipairs({ -0.58, 0, 0.58 }) do
+		k:cyl("Popruh", 0.08, 0.45, CFrame.new(0, 0, z) * CFrame.Angles(0, math.rad(90), 0), BLACK, Enum.Material.Fabric, FLAT)
+		k:block("Spona", Vector3.new(0.14, 0.06, 0.10), CFrame.new(0, 0.23, z), ALU, METAL, FLAT)
+	end
+end
+
+-- Rychloucpávka kanálové vpusti
+function HandToolBuilder.Ucpavka(handle: BasePart)
+	local k = ModelKit.new(handle, nil, handle)
+	k:block("Deska", Vector3.new(1.8, 0.14, 1.35), CFrame.identity, Color3.fromRGB(198, 42, 34), Enum.Material.Rubber)
+	k:block("Lem", Vector3.new(1.86, 0.08, 1.41), CFrame.new(0, -0.04, 0), Color3.fromRGB(240, 200, 30), Enum.Material.Rubber, FLAT)
+	k:block("Madlo", Vector3.new(0.75, 0.12, 0.12), CFrame.new(0, 0.16, 0), BLACK, Enum.Material.Rubber, FLAT)
+	for _, s in ipairs({ -1, 1 }) do
+		k:block("MadloNozka", Vector3.new(0.12, 0.14, 0.12), CFrame.new(s * 0.32, 0.09, 0), BLACK, Enum.Material.Rubber, FLAT)
+	end
+end
+
+-- Výstražný dopravní kužel se dvěma reflexními pruhy
+function HandToolBuilder.Kuzel(handle: BasePart)
+	local k = ModelKit.new(handle, nil, handle)
+	local coneOrange = Color3.fromRGB(255, 96, 18)
+	local white = Color3.fromRGB(246, 248, 252)
+	k:block("Podstava", Vector3.new(1.06, 0.12, 1.06), CFrame.new(0, -0.68, 0), BLACK, Enum.Material.Rubber)
+	local tiers = {
+		{ -0.52, 0.22, 0.80, coneOrange },
+		{ -0.32, 0.20, 0.70, coneOrange },
+		{ -0.14, 0.18, 0.60, white },
+		{ 0.04, 0.20, 0.50, coneOrange },
+		{ 0.24, 0.20, 0.42, white },
+		{ 0.44, 0.22, 0.32, coneOrange },
+		{ 0.60, 0.14, 0.22, coneOrange },
+	}
+	for _, t in ipairs(tiers) do
+		local isWhite = t[4] == white
+		k:cyl("KuzelPatro", t[2], t[3], CFrame.new(0, t[1], 0) * CFrame.Angles(0, 0, math.rad(90)), t[4], if isWhite then Enum.Material.Neon else SMOOTH, FLAT)
+	end
+end
+
+-- Dekontaminační bedna
+function HandToolBuilder.Dekontaminace(handle: BasePart)
+	local k = ModelKit.new(handle, nil, handle)
+	local yellow = Color3.fromRGB(238, 196, 24)
+	k:block("Bedna", Vector3.new(2.2, 0.96, 1.44), CFrame.new(0, -0.14, 0), yellow, SMOOTH)
+	k:block("Viko", Vector3.new(2.32, 0.26, 1.56), CFrame.new(0, 0.44, 0), RED, SMOOTH)
+	for _, x in ipairs({ -0.72, 0.72 }) do
+		k:block("Pruh", Vector3.new(0.18, 0.98, 1.48), CFrame.new(x, -0.14, 0), RED, SMOOTH, FLAT)
+		k:block("Zamek", Vector3.new(0.14, 0.24, 0.08), CFrame.new(x, 0.32, 0.78), ALU, METAL, FLAT)
+	end
+	for _, s in ipairs({ -1, 1 }) do
+		k:block("Madlo", Vector3.new(0.12, 0.18, 0.56), CFrame.new(s * 1.15, 0.04, 0), BLACK, METAL, FLAT)
+	end
+	local lbl = k:block("Stitek", Vector3.new(0.86, 0.28, 0.04), CFrame.new(0, -0.06, 0.74), RED, SMOOTH, FLAT)
+	ModelKit.label(lbl, Enum.NormalId.Back, "DEKON", Color3.new(1, 1, 1))
 end
 
 return HandToolBuilder

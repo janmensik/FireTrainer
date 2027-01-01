@@ -171,6 +171,26 @@ ScenarioCatalog.List = {
 		LogTitle = "planý poplach EPS v továrně",
 		Color = Color3.fromRGB(85, 145, 200),
 	},
+	{
+		Id = "Crash",
+		Variant = "BezZraneni",
+		GroupTitle = "Dopravní nehoda",
+		VariantLabel = "Bez zranění",
+		Title = "Dopravní nehoda bez zranění",
+		Desc = "Náraz osobního auta do stromu. Zajištění místa, klíny, odpojení 12 V baterie, zasypání a úklid kapalin (ML D.1 / D.4).",
+		LogTitle = "dopravní nehoda bez zranění",
+		Color = Color3.fromRGB(220, 120, 50),
+	},
+	{
+		Id = "Crash",
+		Variant = "SeZranenim",
+		GroupTitle = "Dopravní nehoda",
+		VariantLabel = "Se zraněním",
+		Title = "Dopravní nehoda se zraněním",
+		Desc = "Náraz do stromu se zaklíněnou osobou. Stabilizace, otevření dveří Halliganem, záchrana k ZZS a úklid (ML D.1 / D.2 / D.4).",
+		LogTitle = "dopravní nehoda se zraněním",
+		Color = Color3.fromRGB(220, 120, 50),
+	},
 } :: { ScenarioInfo }
 
 function ScenarioCatalog.Find(id: any, variant: any): ScenarioInfo?

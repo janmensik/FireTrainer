@@ -21,6 +21,10 @@ local EquipmentService = {}
 -- Nese hráč konec hadice? Doplní HoseService, i konec hadice je jedna věc v rukou
 EquipmentService.CarriesHose = nil :: ((player: Player) -> boolean)?
 
+-- Nosítka jsou ve střešní bedně, ale nefungují jako obyčejný Tool (obsluhuje StretcherService)
+EquipmentService.TakeStretcher = nil :: ((player: Player) -> boolean)?
+EquipmentService.ReturnStretcher = nil :: ((player: Player) -> boolean)?
+
 -- Vybavení, které na zemi hned funguje (rozdělovač se spojkami, ventilátor s vypínačem).
 -- Doplní ho služba, která ho staví; ostatní kusy leží jako obyčejný předmět
 EquipmentService.Placers = {} :: { [string]: (cf: CFrame) -> () }
@@ -48,6 +52,9 @@ local TOOL_DEFS: { [string]: { Color: Color3, Size: Vector3, Desc: string } } = 
 	TesniciKlin = { Color = Color3.fromRGB(220, 160, 25), Size = Vector3.new(0.9, 0.5, 0.6), Desc = "Těsnicí klín / bandáž (provizorní zastavení úniku)" },
 	Dekontaminace = { Color = Color3.fromRGB(235, 195, 25), Size = Vector3.new(2.2, 1.3, 1.5), Desc = "Improvizované dekontaminační stanoviště (klikněte na zem na hranici zóny)" },
 	Zebrik = { Color = Color3.fromRGB(200, 204, 210), Size = Vector3.new(0.3, 0.3, 1.0), Desc = "Nastavovací žebřík (klikněte na zem pod oknem v patře)" },
+	Sorbent = { Color = Color3.fromRGB(228, 224, 214), Size = Vector3.new(1.1, 1.4, 0.55), Desc = "Pytel sorbentu na únik provozních kapalin" },
+	Smetak = { Color = Color3.fromRGB(168, 124, 72), Size = Vector3.new(0.35, 3.6, 0.35), Desc = "Smeták a lopata na úklid nasyceného sorbentu" },
+	Nositka = { Color = Color3.fromRGB(226, 98, 28), Size = Vector3.new(0.6, 0.6, 2.2), Desc = "Zdravotnická nosítka (záchrana osoby ve dvou)" },
 }
 
 local function addToolPart(
@@ -84,21 +91,10 @@ local function decorateTool(toolName: string, handle: BasePart)
 		HandToolBuilder.HadiceVKotouci(handle, if toolName == "HadiceB" then 0.27 else 0.2)
 	elseif toolName == "Kuzel" then
 		handle.Transparency = 1
-		addToolPart(handle, Vector3.new(1.0, 0.12, 1.0), CFrame.new(0, -0.68, 0), Color3.fromRGB(26, 26, 28), Enum.Material.Rubber)
-		addToolPart(handle, Vector3.new(0.5, 0.75, 0.75), CFrame.new(0, -0.35, 0) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(255, 98, 15), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder)
-		addToolPart(handle, Vector3.new(0.32, 0.56, 0.56), CFrame.new(0, 0.05, 0) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(245, 248, 255), Enum.Material.Neon, Enum.PartType.Cylinder)
-		addToolPart(handle, Vector3.new(0.45, 0.38, 0.38), CFrame.new(0, 0.42, 0) * CFrame.Angles(0, 0, math.rad(90)), Color3.fromRGB(255, 98, 15), Enum.Material.SmoothPlastic, Enum.PartType.Cylinder)
+		HandToolBuilder.Kuzel(handle)
 	elseif toolName == "Klin" then
-		-- Dva žluté zakládací klíny s černou gumovou základnou
 		handle.Transparency = 1
-		local yellow = Color3.fromRGB(240, 195, 25)
-		local dark = Color3.fromRGB(26, 27, 30)
-		for _, x in ipairs({ -0.24, 0.24 }) do
-			addToolPart(handle, Vector3.new(0.36, 0.08, 0.72), CFrame.new(x, -0.18, 0), dark, Enum.Material.Rubber)
-			addToolPart(handle, Vector3.new(0.34, 0.16, 0.52), CFrame.new(x, -0.06, -0.08), yellow, Enum.Material.SmoothPlastic)
-			addToolPart(handle, Vector3.new(0.34, 0.16, 0.30), CFrame.new(x, 0.08, -0.18), yellow, Enum.Material.SmoothPlastic)
-		end
-		addToolPart(handle, Vector3.new(0.56, 0.08, 0.08), CFrame.new(0, 0.2, -0.22), dark, Enum.Material.Metal)
+		HandToolBuilder.ZakladaciKlin(handle)
 	elseif toolName == "Rozdelovac" then
 		handle.Transparency = 1
 		DistributorBuilder.Build(handle, CFrame.new(), handle)
@@ -126,23 +122,11 @@ local function decorateTool(toolName: string, handle: BasePart)
 			addToolPart(handle, Vector3.new(1.2, 0.12, 0.12), CFrame.new(0, 0, z), alu, Enum.Material.Metal, Enum.PartType.Cylinder)
 		end
 	elseif toolName == "Ucpavka" then
-		-- Pružná deska s madlem
-		handle.Material = Enum.Material.Rubber
-		addToolPart(handle, Vector3.new(0.8, 0.12, 0.12), CFrame.new(0, 0.2, 0), Color3.fromRGB(30, 31, 34), Enum.Material.SmoothPlastic)
-	elseif toolName == "Dekontaminace" then
-		-- Velká žlutočervená bedna dekontaminační soupravy
 		handle.Transparency = 1
-		local yellow = Color3.fromRGB(235, 195, 25)
-		local red = Color3.fromRGB(205, 34, 30)
-		local dark = Color3.fromRGB(34, 36, 40)
-		addToolPart(handle, Vector3.new(2.2, 0.95, 1.45), CFrame.new(0, -0.15, 0), yellow, Enum.Material.SmoothPlastic)
-		addToolPart(handle, Vector3.new(2.3, 0.28, 1.55), CFrame.new(0, 0.45, 0), red, Enum.Material.SmoothPlastic)
-		for _, x in ipairs({ -0.7, 0.7 }) do
-			addToolPart(handle, Vector3.new(0.18, 0.96, 1.5), CFrame.new(x, -0.15, 0), red, Enum.Material.SmoothPlastic)
-		end
-		for _, s in ipairs({ -1, 1 }) do
-			addToolPart(handle, Vector3.new(0.1, 0.2, 0.6), CFrame.new(s * 1.15, 0.05, 0), dark, Enum.Material.Metal)
-		end
+		HandToolBuilder.Ucpavka(handle)
+	elseif toolName == "Dekontaminace" then
+		handle.Transparency = 1
+		HandToolBuilder.Dekontaminace(handle)
 	elseif toolName == "Prechod" then
 		-- Hliníková redukce Storz: vzadu spojka B, vpředu (-Z) menší spojka C
 		handle.Transparency = 1
@@ -163,40 +147,26 @@ local function decorateTool(toolName: string, handle: BasePart)
 			addToolPart(handle, Vector3.new(0.1, 1.5, 0.12), CFrame.new(x, 0, 0), frame, Enum.Material.Metal)
 		end
 	elseif toolName == "Termokamera" then
-		-- Ruční termokamera s pistolovou rukojetí
 		handle.Transparency = 1
-		local body = Color3.fromRGB(230, 115, 22)
-		local dark = Color3.fromRGB(28, 30, 34)
-		addToolPart(handle, Vector3.new(0.52, 0.44, 0.58), CFrame.new(0, 0.18, 0), body, Enum.Material.SmoothPlastic)
-		addToolPart(handle, Vector3.new(0.46, 0.36, 0.04), CFrame.new(0, 0.18, 0.31), dark, Enum.Material.SmoothPlastic)
-		addToolPart(handle, Vector3.new(0.38, 0.28, 0.03), CFrame.new(0, 0.18, 0.33), Color3.fromRGB(40, 88, 130), Enum.Material.Neon)
-		addToolPart(handle, Vector3.new(0.24, 0.32, 0.32), CFrame.new(0, 0.18, -0.36) * CFrame.Angles(0, math.rad(90), 0), dark, Enum.Material.Metal, Enum.PartType.Cylinder)
-		addToolPart(handle, Vector3.new(0.22, 0.52, 0.26), CFrame.new(0, -0.24, 0.12) * CFrame.Angles(math.rad(-15), 0, 0), dark, Enum.Material.Rubber)
+		HandToolBuilder.Termokamera(handle)
 	elseif toolName == "Dalekohled" then
 		handle.Transparency = 1
-		local dark, lens = Color3.fromRGB(30, 32, 36), Color3.fromRGB(60, 120, 160)
-		local axis = CFrame.Angles(0, math.rad(90), 0)
-		for _, x in ipairs({ -0.24, 0.24 }) do
-			addToolPart(handle, Vector3.new(0.65, 0.28, 0.28), CFrame.new(x, 0, 0) * axis, dark, Enum.Material.Metal, Enum.PartType.Cylinder)
-			addToolPart(handle, Vector3.new(0.06, 0.24, 0.24), CFrame.new(x, 0, -0.34) * axis, lens, Enum.Material.Glass, Enum.PartType.Cylinder)
-		end
-		addToolPart(handle, Vector3.new(0.28, 0.1, 0.14), CFrame.new(0, 0.04, 0.05), dark, Enum.Material.Metal)
+		HandToolBuilder.Dalekohled(handle)
 	elseif toolName == "DetektorPlynu" then
 		handle.Transparency = 1
-		addToolPart(handle, Vector3.new(0.44, 0.82, 0.24), CFrame.identity, Color3.fromRGB(235, 190, 25), Enum.Material.SmoothPlastic)
-		addToolPart(handle, Vector3.new(0.32, 0.28, 0.04), CFrame.new(0, 0.16, 0.13), Color3.fromRGB(30, 52, 42), Enum.Material.Neon)
-		addToolPart(handle, Vector3.new(0.34, 0.14, 0.26), CFrame.new(0, 0.46, 0), Color3.fromRGB(32, 34, 38), Enum.Material.Metal)
+		HandToolBuilder.DetektorPlynu(handle)
 	elseif toolName == "TesniciKlin" then
-		-- Zkosený gumový těsnicí klín s červeným upínacím popruhem (bez překrývajících se ploch)
 		handle.Transparency = 1
-		local yellow = Color3.fromRGB(228, 178, 28)
-		local red = Color3.fromRGB(196, 32, 28)
-		local dark = Color3.fromRGB(30, 32, 36)
-		addToolPart(handle, Vector3.new(0.9, 0.16, 0.68), CFrame.new(0, -0.08, 0), yellow, Enum.Material.Rubber)
-		addToolPart(handle, Vector3.new(0.62, 0.14, 0.68), CFrame.new(-0.14, 0.07, 0), yellow, Enum.Material.Rubber)
-		addToolPart(handle, Vector3.new(0.32, 0.12, 0.68), CFrame.new(-0.29, 0.20, 0), yellow, Enum.Material.Rubber)
-		addToolPart(handle, Vector3.new(0.18, 0.44, 0.76), CFrame.new(-0.1, 0.02, 0), red, Enum.Material.Fabric)
-		addToolPart(handle, Vector3.new(0.12, 0.14, 0.44), CFrame.new(-0.52, 0.05, 0), dark, Enum.Material.Metal)
+		HandToolBuilder.TesniciKlin(handle)
+	elseif toolName == "Sorbent" then
+		handle.Transparency = 1
+		HandToolBuilder.Sorbent(handle)
+	elseif toolName == "Smetak" then
+		handle.Transparency = 1
+		HandToolBuilder.Smetak(handle)
+	elseif toolName == "Nositka" then
+		handle.Transparency = 1
+		HandToolBuilder.Nositka(handle)
 	end
 end
 
@@ -334,6 +304,13 @@ local function changeStock(toolName: string, by: number)
 	if item and item.Count then
 		local now = (stockFolder():GetAttribute(toolName) or 0) :: number
 		stockFolder():SetAttribute(toolName, math.clamp(now + by, 0, item.Count))
+	end
+end
+
+function EquipmentService.SetStockValue(toolName: string, value: number)
+	local item = EquipmentCatalog.Find(toolName)
+	if item and item.Count then
+		stockFolder():SetAttribute(toolName, math.clamp(value, 0, item.Count))
 	end
 end
 
@@ -522,9 +499,13 @@ local function nearShutter(player: Player, side: EquipmentCatalog.Side): boolean
 	if not cas or not root then
 		return false
 	end
-	-- Přes vůz se nebere: hráč musí stát na té straně CAS, kde je roleta
-	local x = cas:GetPivot():PointToObjectSpace(root.Position).X
-	if (side == "Left" and x > 0) or (side == "Right" and x < 0) then
+	-- Přes vůz se nebere: hráč musí stát na té straně CAS, kde je roleta; střešní bedna jen ze střechy
+	local localPos = cas:GetPivot():PointToObjectSpace(root.Position)
+	if side == "RoofBox" then
+		if localPos.Y < ROOF_HEIGHT - 1.0 then
+			return false
+		end
+	elseif (side == "Left" and localPos.X > 0) or (side == "Right" and localPos.X < 0) then
 		return false
 	end
 	for _, desc in ipairs(cas:GetDescendants()) do
@@ -681,6 +662,14 @@ function EquipmentService.Init()
 	Remotes.Get("CasLocker").OnServerEvent:Connect(function(player, action, toolName)
 		local item = if typeof(toolName) == "string" then EquipmentCatalog.Find(toolName) else nil
 		if not item or not nearShutter(player, item.Side) then
+			return
+		end
+		if item.Id == "Nositka" then
+			if action == "Take" and EquipmentService.TakeStretcher then
+				EquipmentService.TakeStretcher(player)
+			elseif action == "Return" and EquipmentService.ReturnStretcher then
+				EquipmentService.ReturnStretcher(player)
+			end
 			return
 		end
 		if action == "Take" then

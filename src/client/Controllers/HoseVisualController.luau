@@ -5,6 +5,7 @@
 local Workspace = game:GetService("Workspace")
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
+local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -25,7 +26,9 @@ type Visual = {
 	Used: number,
 	Signature: string,
 	HeldAdapter: { Part }, -- přechod B-C na neseném konci
-	Tail: Part?, -- úsek od země k ruce hasiče, posouvá se každý snímek
+	Tail: Part?, -- úsek od země k ruce/proudnici, posouvá se každý snímek
+	TailElbow: Part?, -- krátký rovný úsek napojený souose do zadní spojky proudnice
+	TailKnee: Part?, -- koleno mezi Tail a TailElbow
 	TailFrom: Vector3?,
 	Hose: Types.HoseRecord,
 	Diameter: number,
@@ -89,23 +92,37 @@ local function adapterParts(v: Visual): { Part }
 	return parts
 end
 
--- Hasič, který drží konec hadice nebo proudnici na něm
-local function holderPoint(hose: Types.HoseRecord): Vector3?
+-- Směr, kterým výtlak / hrdlo míří ven z vozu nebo rozdělovače
+local function socketOutDir(socketId: string?): Vector3?
+	if not socketId or socketId == "" then
+		return nil
+	end
+	for _, part in ipairs(CollectionService:GetTagged("WaterSocket")) do
+		if part:IsA("BasePart") and part:GetAttribute("SocketId") == socketId then
+			local axis = (part:GetAttribute("SpillAxis") :: Vector3?) or -Vector3.xAxis
+			return part.CFrame:VectorToWorldSpace(axis).Unit
+		end
+	end
+	return nil
+end
+
+-- Hasič, který drží konec hadice nebo proudnici na něm (poloha + směr dozadu z proudnice)
+local function holderPose(hose: Types.HoseRecord): (Vector3?, Vector3?)
 	if hose.CarrierUserId then
 		local carrier = Players:GetPlayerByUserId(hose.CarrierUserId)
 		local root = carrier and carrier.Character and carrier.Character.PrimaryPart
-		return if root then root.Position - Vector3.new(0, 0.9, 0) + root.CFrame.RightVector * 1.2 else nil
+		return if root then root.Position - Vector3.new(0, 0.9, 0) + root.CFrame.RightVector * 1.2 else nil, nil
 	end
 	for _, p in ipairs(Players:GetPlayers()) do
 		local nozzle = p.Character and p.Character:FindFirstChild("Proudnice")
 		if nozzle and nozzle:GetAttribute("AttachedSocketId") == hose.EndSocketId then
 			local handle = nozzle:FindFirstChild("Handle")
 			if handle and handle:IsA("BasePart") then
-				return (handle.CFrame * CFrame.new(0, 0.1, 0.8)).Position
+				return (handle.CFrame * CFrame.new(0, 0, 0.98)).Position, -handle.CFrame.LookVector
 			end
 		end
 	end
-	return nil
+	return nil, nil
 end
 
 -- Bod ve vzdálenosti s po lomené čáře
@@ -145,7 +162,8 @@ local function draw(v: Visual)
 		else Color3.fromRGB(245, 210, 55)
 	local first = hose.ControlPoints[1]
 	local last = hose.ControlPoints[#hose.ControlPoints]
-	local held = holderPoint(hose) ~= nil
+	local heldPos = holderPose(hose)
+	local held = heldPos ~= nil
 	v.TailFrom = nil
 
 	-- Volná délka položené hadice: vlny kolem trasy (natažená hadice je rovná)
@@ -161,9 +179,13 @@ local function draw(v: Visual)
 
 	local line: { Vector3 } = { first }
 	local rise = first.Y - Ground.Snap(first, params).Y
+	local startOut = socketOutDir(hose.StartSocketId)
 	local from = math.clamp(rise * 0.7, 0.4, 2)
-	if rise > 1 and length > from then
-		-- Od výtlaku hadice nejdřív kousek pokračuje rovně, pak klesá k zemi
+	if rise > 0.6 and startOut then
+		-- Od výtlaku hadice vychází rovně kolmo na bok vozu a teprve potom klesá k zemi
+		table.insert(line, first + startOut * 0.65)
+		table.insert(line, first + startOut * 1.35 - Vector3.new(0, rise * 0.35, 0))
+	elseif rise > 1 and length > from then
 		local _, dir = walkPath(flat, 0)
 		table.insert(line, first + dir * 0.45 - Vector3.new(0, 0.05, 0))
 	end
@@ -189,7 +211,7 @@ local function draw(v: Visual)
 		end
 	end
 	if #line > 1 then
-		coupling(v, line[1], (line[2] - line[1]).Unit, dia, false)
+		coupling(v, line[1], startOut or (line[2] - line[1]).Unit, dia, false)
 		local tip = line[#line] - line[#line - 1]
 		if not held and tip.Magnitude > 0.01 then
 			coupling(v, line[#line], tip.Unit, dia, false)
@@ -210,10 +232,14 @@ local function draw(v: Visual)
 	if held then
 		v.TailFrom = line[#line]
 		v.Tail = takePart(v, Enum.PartType.Cylinder, color, Enum.Material.Fabric)
+		v.TailKnee = takePart(v, Enum.PartType.Ball, color, Enum.Material.Fabric)
+		v.TailElbow = takePart(v, Enum.PartType.Cylinder, color, Enum.Material.Fabric)
 		v.HeldAdapter = if hose.Adapter then adapterParts(v) else {}
 	else
 		v.HeldAdapter = {}
 		v.Tail = nil
+		v.TailKnee = nil
+		v.TailElbow = nil
 	end
 
 	local spray = v.Model:FindFirstChild("Trhlina")
@@ -247,7 +273,7 @@ local function sync(list: { Types.HoseRecord })
 			local model = Instance.new("Model")
 			model.Name = hose.Id
 			model.Parent = visualFolder
-			v = { Model = model, Pool = {}, Used = 0, Signature = "", HeldAdapter = {}, Tail = nil, TailFrom = nil, Hose = hose, Diameter = 0 }
+			v = { Model = model, Pool = {}, Used = 0, Signature = "", HeldAdapter = {}, Tail = nil, TailElbow = nil, TailKnee = nil, TailFrom = nil, Hose = hose, Diameter = 0 }
 			visuals[hose.Id] = v
 		end
 		v.Hose = hose
@@ -256,7 +282,7 @@ local function sync(list: { Types.HoseRecord })
 		local signature = string.format(
 			"%d|%s|%s|%d|%.2f|%s|%s|%s|%s",
 			#pts, tostring(pts[2]), tostring(pts[#pts]), hose.Sections, v.Diameter,
-			tostring(hose.Burst), tostring(hose.EndSocketId), tostring(holderPoint(hose) ~= nil), tostring(hose.Adapter)
+			tostring(hose.Burst), tostring(hose.EndSocketId), tostring(holderPose(hose) ~= nil), tostring(hose.Adapter)
 		)
 		if signature ~= v.Signature then
 			v.Signature = signature
@@ -284,12 +310,24 @@ function HoseVisualController.Init()
 
 	RunService.RenderStepped:Connect(function()
 		for _, v in pairs(visuals) do
-			local held = holderPoint(v.Hose)
+			local held, backDir = holderPose(v.Hose)
 			if v.Tail and v.TailFrom and held then
-				cylinderBetween(v.Tail, v.TailFrom, held, v.Diameter)
+				if backDir and v.TailElbow and v.TailKnee then
+					local knee = held + backDir * 0.85 - Vector3.new(0, 0.25, 0)
+					cylinderBetween(v.Tail, v.TailFrom, knee, v.Diameter)
+					v.TailKnee.Size = Vector3.one * v.Diameter
+					v.TailKnee.CFrame = CFrame.new(knee)
+					v.TailKnee.Transparency = 0
+					cylinderBetween(v.TailElbow, knee, held, v.Diameter)
+					v.TailElbow.Transparency = 0
+				else
+					cylinderBetween(v.Tail, v.TailFrom, held, v.Diameter)
+					if v.TailKnee then v.TailKnee.Transparency = 1 end
+					if v.TailElbow then v.TailElbow.Transparency = 1 end
+				end
 				local along = held - v.TailFrom
 				if #v.HeldAdapter > 0 and along.Magnitude > 0.05 then
-					placeAdapter(v.HeldAdapter, held - along.Unit * 0.62, along.Unit)
+					placeAdapter(v.HeldAdapter, held - along.Unit * 0.62, backDir and -backDir or along.Unit)
 				end
 			elseif (held ~= nil) ~= (v.Tail ~= nil) then
 				-- Proudnici někdo zvedl nebo schoval, aniž by se trasa změnila

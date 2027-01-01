@@ -19,16 +19,28 @@ local function setLamp(part: Instance, on: boolean)
 	part.Color = if on then color else color:Lerp(BLACK, 0.45)
 end
 
+local function findVehicleAttr(lamp: Instance, attr: string): any
+	local cur: Instance? = lamp.Parent
+	while cur do
+		if cur:IsA("Model") then
+			local value = cur:GetAttribute(attr)
+			if value ~= nil then
+				return value
+			end
+		end
+		cur = cur.Parent
+	end
+	return nil
+end
+
 local function isActive(lamp: Instance): boolean
-	local vehicle = lamp:FindFirstAncestorOfClass("Model")
-	return vehicle ~= nil and vehicle:GetAttribute("BeaconsOn") == true
+	return findVehicleAttr(lamp, "BeaconsOn") == true
 end
 
 -- Sváděcí rampa: světlo postupně doběhne k šipce (<<, >>) nebo od středu na obě strany (||).
 -- Lampa 1 je vlevo a lampa 6 vpravo při pohledu zezadu; step běží 0 až 8, poslední kroky drží rampu rozsvícenou.
 local function alleyLit(lamp: Instance, step: number): boolean
-	local vehicle = lamp:FindFirstAncestorOfClass("Model")
-	local mode = vehicle and vehicle:GetAttribute("AlleyMode")
+	local mode = findVehicleAttr(lamp, "AlleyMode")
 	local index = lamp:GetAttribute("Index") :: number
 	if mode == "Left" then
 		return 7 - index <= step
@@ -60,7 +72,9 @@ function VehicleLightsController.Init()
 		local bar = cas:FindFirstChild("BeaconBar")
 		local light = bar and bar:FindFirstChild("BeaconLight")
 		if light and light:IsA("PointLight") then
-			light.Brightness = if flash then 0.5 else 0
+			local on = cas:GetAttribute("BeaconsOn") == true and flash
+			light.Enabled = on
+			light.Brightness = if on then 0.6 else 0
 		end
 	end)
 end

@@ -70,20 +70,35 @@ end
 local function buildTemplates()
 	local store = Instance.new("Folder")
 	store.Name = "TrafficCars"
+	local assets = ReplicatedStorage:FindFirstChild("Assets")
+	local skodaTemplate = assets and assets:FindFirstChild("SkodaOctaviaIntact")
+	local BODY_PAINT_TEX = "rbxassetid://15102144520"
 	for i, paint in ipairs(PAINTS) do
 		local model = Instance.new("Model")
 		model.Name = "Auto" .. i
-		local body = CarBuilder.Build(model, CFrame.new(), paint, "ICE")
-		for _, d in ipairs(model:GetDescendants()) do
-			if d:IsA("BasePart") then
-				d.CanCollide = false
-				d.CanQuery = false
-				if d.Name == "Ohorelina" then
-					d.Transparency = 1 -- projíždějící auto neshořelo
-				elseif d.Name == "Hood" then
-					d.Color = paint
-				end
-				if d ~= body then
+		if skodaTemplate and skodaTemplate:IsA("Model") then
+			local body = Instance.new("Part")
+			body.Name = "CarBody"
+			body.Size = Vector3.new(5.7, 2.4, 13.8)
+			body.CFrame = CFrame.new(0, 1.8, 0)
+			body.Transparency = 1
+			body.Anchored = true
+			body.CanCollide = false
+			body.CanQuery = false
+			body.Parent = model
+			model.PrimaryPart = body
+			local cloned = skodaTemplate:Clone()
+			for _, d in ipairs(cloned:GetDescendants()) do
+				if d:IsA("MeshPart") then
+					d.CanCollide = false
+					d.CanQuery = false
+					if d.TextureID == BODY_PAINT_TEX then
+						d.TextureID = ""
+						d.Color = paint
+						d.Reflectance = 0.08
+						d.Material = Enum.Material.SmoothPlastic
+					end
+					d.Parent = model
 					local weld = Instance.new("Weld")
 					weld.Part0 = body
 					weld.Part1 = d
@@ -91,6 +106,29 @@ local function buildTemplates()
 					weld.Parent = d
 					d.Anchored = false
 					d.Massless = true
+				end
+			end
+			cloned:Destroy()
+		else
+			local body = CarBuilder.Build(model, CFrame.new(), paint, "ICE")
+			for _, d in ipairs(model:GetDescendants()) do
+				if d:IsA("BasePart") then
+					d.CanCollide = false
+					d.CanQuery = false
+					if d.Name == "Ohorelina" then
+						d.Transparency = 1 -- projíždějící auto neshořelo
+					elseif d.Name == "Hood" then
+						d.Color = paint
+					end
+					if d ~= body then
+						local weld = Instance.new("Weld")
+						weld.Part0 = body
+						weld.Part1 = d
+						weld.C0 = body.CFrame:ToObjectSpace(d.CFrame)
+						weld.Parent = d
+						d.Anchored = false
+						d.Massless = true
+					end
 				end
 			end
 		end
@@ -140,6 +178,11 @@ local function sceneStart(dir: number, cas: Obstacle?): number
 	local car = scenario and scenario:FindFirstChild("ScenarioCar")
 	if car and car:IsA("Model") and car.PrimaryPart then
 		start = car.PrimaryPart.Position.Z * dir - HALF_LENGTH
+	end
+	local crash = scenario and scenario:FindFirstChild("ScenarioCrash")
+	local crashCar = crash and crash:FindFirstChild("CrashCar")
+	if crashCar and crashCar:IsA("Model") and crashCar.PrimaryPart then
+		start = crashCar.PrimaryPart.Position.Z * dir - HALF_LENGTH
 	end
 	local incident = scenario and scenario:FindFirstChild("ScenarioIncident")
 	if incident and incident:IsA("Model") and incident.PrimaryPart then
@@ -380,6 +423,10 @@ local function stepDirection(dir: number, cas: Obstacle?, beacons: boolean)
 			line = math.min(line, cas.S)
 		end
 	end
+	-- U dopravní nehody stačí přehradit pravý pruh (+X) pomocí CAS
+	if cas and scenario and scenario:FindFirstChild("ScenarioCrash") and lane > 0 and cas.X1 > 0 then
+		cas = { S = cas.S, X0 = math.min(cas.X0, lane), X1 = math.max(cas.X1, lane) }
+	end
 	local obstacles = obstaclesFor(dir, lane, cas)
 	local cruise = if beacons then cfg.SPEED_BEACONS else cfg.SPEED
 	local sight = if beacons then cfg.SIGHT * 2 else cfg.SIGHT
@@ -450,9 +497,10 @@ local function stepDirection(dir: number, cas: Obstacle?, beacons: boolean)
 
 			-- Varování: hasič na vozovce, auto přijíždí a směr není uzavřený
 			if not line and car.V > 6 then
+				local isCrash = scenario ~= nil and scenario:FindFirstChild("ScenarioCrash") ~= nil
 				for _, player in ipairs(Players:GetPlayers()) do
 					local root = onFoot(player)
-					if root and math.abs(root.Position.X) < 13.8 then
+					if root and math.abs(root.Position.X) < 13.8 and (not isCrash or root.Position.X * lane > -1.5) then
 						local ds = root.Position.Z * dir - car.S
 						if ds > 0 and ds < 75 then
 							InstructorService.TriggerRule("NO_PERIMETER_CONES", player)

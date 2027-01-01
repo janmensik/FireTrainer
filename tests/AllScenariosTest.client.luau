@@ -139,7 +139,7 @@ local function run()
 				table.insert(missing, info.Id .. "_" .. info.Variant)
 			end
 		end
-		check("menu: vsech 15 variant ma tlacitko", #missing == 0, table.concat(missing, ", "))
+		check("menu: vsech 17 variant ma tlacitko", #ScenarioCatalog.List == 17 and #missing == 0, string.format("%d/%d %s", #ScenarioCatalog.List - #missing, #ScenarioCatalog.List, table.concat(missing, ", ")))
 
 		local radioGui = player.PlayerGui:WaitForChild("RadioGui")
 		check("radio: Displej je ScrollingFrame", radioGui:FindFirstChild("Displej", true) ~= nil and radioGui:FindFirstChild("Displej", true):IsA("ScrollingFrame"))
@@ -605,6 +605,105 @@ local function run()
 		report("Status", "03")
 		report("Status", "04")
 		check("prach: radio 02 -> Survey -> 03 -> 04 funguje", heard("Reported_02") and heard("Reported_Survey") and heard("Reported_03") and heard("Reported_04"))
+	end)
+
+	-- 17. Crash / BezZraneni + RoofBox
+	runSection("CRASH BEZ ZRANENI", function()
+		local ok, site = loadScenario("Crash", "BezZraneni", "ScenarioCrash")
+		check("crash bez zraneni: nacten s autem, stromem a olejem", ok and site ~= nil and site:FindFirstChild("CrashCar") ~= nil and site:FindFirstChild("CrashTree") ~= nil and site:FindFirstChild("OilSpill") ~= nil)
+		if not site then return end
+		local cas = workspace:FindFirstChild("CAS")
+		local roofBox = cas and cas:FindFirstChild("RoofBox")
+		check("roofbox: CAS ma stresni bednu s tagem CAS_Shutter", roofBox ~= nil and roofBox:HasTag("CAS_Shutter") and roofBox:GetAttribute("Side") == "RoofBox")
+		check("roofbox: Sorbent, Smetak a Nositka jsou v EquipmentCatalog pod RoofBox",
+			EquipmentCatalog.Find("Sorbent") ~= nil and EquipmentCatalog.Find("Sorbent").Side == "RoofBox"
+			and EquipmentCatalog.Find("Smetak") ~= nil and EquipmentCatalog.Find("Smetak").Side == "RoofBox"
+			and EquipmentCatalog.Find("Nositka") ~= nil and EquipmentCatalog.Find("Nositka").Side == "RoofBox")
+		secureCas(CFrame.new(6, 0, 12), true)
+		srv:InvokeServer("hold", "Kuzel")
+		task.wait(0.25)
+		for _, spot in ipairs({ { 6, 40 }, { 10, 40 } }) do
+			tp(spot[1], spot[2])
+			remotes.PlaceEquipment:FireServer("Kuzel", CFrame.new(spot[1], 0, spot[2]))
+			task.wait(0.25)
+		end
+		srv:InvokeServer("hold", nil)
+		local traffic = RS:FindFirstChild("Traffic")
+		check("crash bez zraneni: RoadDone jen s pravym pruhem a CAS", waitFor(2, function()
+			return site:GetAttribute("RoadDone") == true
+				and traffic ~= nil
+				and traffic:GetAttribute("ClosedMinus") == true
+				and traffic:GetAttribute("ClosedPlus") ~= true
+		end))
+		local steamPart = site:FindFirstChild("RadiatorSteam")
+		local carForTemp = site:FindFirstChild("CrashCar")
+		local hoodForTemp = carForTemp and carForTemp:FindFirstChild("Hood")
+		check("crash bez zraneni: tepelna stopa chladice a kapoty pro termokameru",
+			steamPart ~= nil and steamPart:HasTag("ThermalHeatSource") and (steamPart:GetAttribute("SurfaceTemp") or 0) >= 90
+			and hoodForTemp ~= nil and (hoodForTemp:GetAttribute("SurfaceTemp") or 0) >= 60)
+		local car = site:FindFirstChild("CrashCar")
+		if car then
+			tp(car:GetPivot().Position.X - 4, car:GetPivot().Position.Z) task.wait(0.5)
+			check("crash bez zraneni: SurveyDone", waitFor(2, function() return site:GetAttribute("SurveyDone") == true end))
+			set(car, "VehicleChocked", true)
+			check("crash bez zraneni: ChockDone", waitFor(2, function() return site:GetAttribute("ChockDone") == true end))
+		end
+		local batt = site:FindFirstChild("CarBattery12v")
+		if batt then set(batt, "Disconnected", true) end
+		check("crash bez zraneni: BatteryDone", waitFor(2, function() return site:GetAttribute("BatteryDone") == true end))
+		local spill = site:FindFirstChild("OilSpill")
+		local spillCore = spill and spill:FindFirstChild("OilSpillCore")
+		if spillCore then
+			local pr = spillCore:FindFirstChildOfClass("ProximityPrompt")
+			srv:InvokeServer("hold", "Sorbent") task.wait(0.2)
+			tp(spillCore.Position.X, spillCore.Position.Z + 3.2)
+			press(pr)
+			check("crash bez zraneni: CoverDone sorbentem", waitFor(2, function() return site:GetAttribute("CoverDone") == true end))
+			srv:InvokeServer("hold", "Smetak") task.wait(0.2)
+			press(pr)
+			check("crash bez zraneni: CleanupDone smetakem", waitFor(2, function() return site:GetAttribute("CleanupDone") == true end))
+		end
+		check("crash bez zraneni: AllDone", waitFor(2, function() return site:GetAttribute("AllDone") == true end))
+		report("Status", "02")
+		report("Survey", "Crash", false)
+		report("Status", "03")
+		check("crash bez zraneni: radio 03 odmitnuto (predava se PČR 59)", not heard("Reported_03"))
+	end)
+
+	-- 18. Crash / SeZranenim
+	runSection("CRASH SE ZRANENIM", function()
+		local ok, site = loadScenario("Crash", "SeZranenim", "ScenarioCrash")
+		check("crash se zranenim: nacten s dvermi a zranenym", ok and site ~= nil and site:FindFirstChild("CrashDoor") ~= nil and site:FindFirstChild("Victim") ~= nil)
+		if not site then return end
+		local car = site:FindFirstChild("CrashCar")
+		local hasInterior = car ~= nil and (car:FindFirstChild("Volant") ~= nil or car:FindFirstChild("interior", true) ~= nil)
+		check("crash se zranenim: kabina ma interier", hasInterior)
+		local hoodPart = car and car:FindFirstChild("Hood")
+		local bonnetMain = hoodPart and hoodPart:FindFirstChild("bonnet_dam.004")
+		check("crash se zranenim: kapota neni pruhledna", not bonnetMain or bonnetMain.Transparency == 0)
+		local victim = site:FindFirstChild("Victim")
+		local vyprostit = victim and victim:FindFirstChild("Vyprostit")
+		local nest = victim and victim:FindFirstChild("Nest")
+		check("crash se zranenim: osoba je uvnitr zaklinena (Nest vypnuty)",
+			victim ~= nil and victim:GetAttribute("Trapped") == true and nest ~= nil and not nest.Enabled)
+		local door = site:FindFirstChild("CrashDoor")
+		local doorPrompt = door and door:FindFirstChildOfClass("ProximityPrompt")
+		if doorPrompt then
+			srv:InvokeServer("hold", "Halligan") task.wait(0.2)
+			tp(door.Position.X - 3, door.Position.Z)
+			press(doorPrompt)
+			check("crash se zranenim: varovani CRASH_UNSTABILIZED bez klinu", rule("CRASH_UNSTABILIZED"))
+			check("crash se zranenim: DoorBreached Halliganem", waitFor(2, function() return site:GetAttribute("DoorBreached") == true end))
+			check("crash se zranenim: po vypaceni jde jen Vyprostit (Nest jeste vypnuty)",
+				vyprostit ~= nil and vyprostit.Enabled and nest ~= nil and not nest.Enabled)
+		end
+		if vyprostit and victim then
+			srv:InvokeServer("hold", nil) task.wait(0.2)
+			tp(victim.Position.X, victim.Position.Z + 3)
+			press(vyprostit)
+			check("crash se zranenim: osoba vyprostena a lze ji nest/tahnout",
+				waitFor(2, function() return site:GetAttribute("Extricated") == true and victim:GetAttribute("Trapped") == false and nest ~= nil and nest.Enabled end))
+		end
 	end)
 
 	log(string.format("SOUHRN: %d / %d OK (%d FAIL)", passed, passed + failed, failed))

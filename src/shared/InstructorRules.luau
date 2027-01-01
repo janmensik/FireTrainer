@@ -377,6 +377,20 @@ InstructorRules.Rules = {
 		Severity = "Warning",
 		CooldownSec = 20,
 	},
+	CRASH_UNSTABILIZED = {
+		Id = "CRASH_UNSTABILIZED",
+		MlCode = "BŘ ML D.1 / D.2",
+		Message = "Vozidlo není stabilizováno zakládacími klíny! Před otevřením dveří a vyproštěním osoby založte kola (U).",
+		Severity = "Warning",
+		CooldownSec = 15,
+	},
+	CRASH_CLEANUP_EARLY = {
+		Id = "CRASH_CLEANUP_EARLY",
+		MlCode = "BŘ ML D.4 odst. 10",
+		Message = "Nejdřív zasypejte únik provozních kapalin sorbentem ze střešní bedny CAS, teprve potom smetejte smetákem.",
+		Severity = "Info",
+		CooldownSec = 10,
+	},
 	GASPIPE_CAS_CLOSE = {
 		Id = "GASPIPE_CAS_CLOSE",
 		MlCode = "BŘ ML P.45 / N.16",

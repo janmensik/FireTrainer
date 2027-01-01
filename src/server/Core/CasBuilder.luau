@@ -6,7 +6,8 @@
 
 local Workspace = game:GetService("Workspace")
 local CollectionService = game:GetService("CollectionService")
-local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local ModelKit = require(script.Parent:WaitForChild("ModelKit"))
 local VehicleParts = require(script.Parent:WaitForChild("VehicleParts"))
@@ -224,7 +225,15 @@ local function buildBody(k: ModelKit.Kit)
 			k:post("ZabradliSloupek", 0.42, 0.09, CFrame.new(s * 3.3, 8.66, z), ALU, METAL, FLAT)
 		end
 	end
-	k:block("RoofBox", Vector3.new(1.7, 0.8, 7.4), CFrame.new(-2.05, 8.88, 3.6), ALU, METAL)
+	local roofBox = k:block("RoofBox", Vector3.new(1.7, 0.8, 7.4), CFrame.new(-2.05, 8.88, 3.6), ALU, METAL)
+	roofBox:SetAttribute("Side", "RoofBox")
+	CollectionService:AddTag(roofBox, "CAS_Shutter")
+	addPrompt(roofBox, "Otevřít bednu", "Střešní bedna (sorbent, smeták, nosítka)")
+	local roofBoxPrompt = roofBox:FindFirstChildOfClass("ProximityPrompt")
+	if roofBoxPrompt then
+		roofBoxPrompt.HoldDuration = 0.2
+		roofBoxPrompt.MaxActivationDistance = 7
+	end
 	k:block("RoofBoxViko", Vector3.new(1.8, 0.1, 7.5), CFrame.new(-2.05, 9.31, 3.6), Color3.fromRGB(205, 209, 215), Enum.Material.DiamondPlate)
 	for layer = 0, 1 do
 		local y = 8.82 + layer * 0.3
@@ -244,25 +253,7 @@ local function buildBody(k: ModelKit.Kit)
 		ladderPrompt.HoldDuration = 0.6
 		ladderPrompt.MaxActivationDistance = 6
 	end
-	-- Zdravotnická nosítka složená vedle žebříku: obě tyče u sebe a mezi nimi srolovaná plachta
-	for _, s in ipairs({ -1, 1 }) do
-		k:tube("NositkaSlozena", Vector3.new(0.56 + s * 0.3, 8.72, -0.6), Vector3.new(0.56 + s * 0.3, 8.72, 6.4), 0.15, Color3.fromRGB(205, 210, 216), METAL)
-		for _, z in ipairs({ -0.65, 5.85 }) do
-			k:tube("NositkaSlozena", Vector3.new(0.56 + s * 0.3, 8.72, z), Vector3.new(0.56 + s * 0.3, 8.72, z + 0.6), 0.2, BLACK, Enum.Material.Rubber, FLAT)
-		end
-	end
-	k:tube("NositkaSlozena", Vector3.new(0.56, 8.75, 0.1), Vector3.new(0.56, 8.75, 5.7), 0.46, Color3.fromRGB(226, 98, 28), Enum.Material.Fabric)
-	for _, z in ipairs({ 0.9, 2.9, 4.9 }) do
-		k:tube("NositkaSlozena", Vector3.new(0.56, 8.75, z - 0.09), Vector3.new(0.56, 8.75, z + 0.09), 0.5, BLACK, Enum.Material.Fabric, FLAT)
-	end
-	-- Výzvu obsluhuje StretcherService; vlastní klávesa, protože E patří vedle ležícímu žebříku
-	local stretcherSpot = k:block("NositkaStrecha", Vector3.new(1, 0.4, 1), CFrame.new(0.56, 9.8, 3.4), ALU, nil, { Trans = 1, Shadow = false })
-	local stretcherPrompt = addPrompt(stretcherSpot, "Vzít / vrátit nosítka", "Zdravotnická nosítka")
-	stretcherPrompt.KeyboardKeyCode = Enum.KeyCode.R
-	stretcherPrompt.HoldDuration = 0.6
-	stretcherPrompt.MaxActivationDistance = 6
-	stretcherPrompt.UIOffset = Vector2.new(0, 80)
-	CollectionService:AddTag(stretcherSpot, "CAS_Stretcher")
+	-- Zdravotnická nosítka jsou nově uložena ve střešní bedně (RoofBox)
 	for _, x in ipairs({ -0.75, -0.3 }) do
 		k:tube("Savice", Vector3.new(x, 8.78, -1.6), Vector3.new(x, 8.78, 7.8), 0.42, BLACK, Enum.Material.Rubber)
 		for _, z in ipairs({ -1.6, 7.8 }) do
@@ -450,6 +441,151 @@ function CasBuilder.Build(pivot: CFrame, addSocket: AddSocket): Model
 	local k = ModelKit.new(cas, pivot)
 	local chassis = k:block("Chassis", Vector3.new(3.0, 0.7, 19.6), CFrame.new(0, 1.6, -1.4), DARK, METAL, { Collide = true })
 	cas.PrimaryPart = chassis
+
+	local assets = ReplicatedStorage:FindFirstChild("Assets")
+	local ftTemplate = assets and assets:FindFirstChild("FiretruckCAS")
+	if ftTemplate and ftTemplate:IsA("Model") then
+		-- Vizuální model z FiretruckCAS (Cand_Firetruck1) včetně kol/pneumatik, otočený předkem k -Z
+		local ftClone = ftTemplate:Clone()
+		local ftPivot = pivot * CFrame.Angles(0, math.rad(90), 0)
+		local BEACON_PHASE: { [string]: number } = { P1 = 0, F1 = 0, D1 = 0, P2 = 1, F2 = 1, D2 = 1 }
+		for _, d in ipairs(ftClone:GetDescendants()) do
+			if d:IsA("BasePart") then
+				d.CFrame = ftPivot * d.CFrame
+				d.Anchored = true
+				d.CanCollide = false
+				d.CanQuery = false
+				d.CanTouch = false
+				local phase = BEACON_PHASE[d.Name]
+				if phase ~= nil then
+					if d:IsA("UnionOperation") then
+						d.UsePartColor = true
+					end
+					d:SetAttribute("OnColor", BLUE_LAMP)
+					d:SetAttribute("Phase", phase)
+					CollectionService:AddTag(d, "CAS_Beacon")
+				elseif d.Name == "G1" or d.Name == "G2" then
+					-- Skrýt statickou zadní lištu a nahradit ji 6 funkčními segmenty světelné aleje
+					d.Transparency = 1
+				elseif d.Name == "skel_mesh.037" then
+					d.Transparency = 0.62
+					d.Material = Enum.Material.Glass
+					d.Color = Color3.fromRGB(40, 110, 220)
+				end
+			end
+		end
+		ftClone.Parent = cas
+
+		-- Kolizní obálky, pochozí střecha a zadní žebřík (+32 % velikost)
+		k:block("CabKolize", Vector3.new(9.8, 8.7, 9.0), CFrame.new(0, 5.7, -9.46), DARK, nil, { Trans = 1, Collide = true, Shadow = false })
+		k:block("BodyKolize", Vector3.new(10.0, 9.2, 17.9), CFrame.new(0, 5.7, 3.96), DARK, nil, { Trans = 1, Collide = true, Shadow = false })
+		k:block("RoofDeck", Vector3.new(9.5, 0.25, 16.9), CFrame.new(0, 10.45, 3.74), ALU, nil, { Trans = 1, Collide = true, Shadow = false })
+
+		local climb = Instance.new("TrussPart")
+		climb.Name = "ZebrikZadSplh"
+		climb.Size = Vector3.new(2.4, 10.56, 2.4)
+		climb.CFrame = pivot * CFrame.new(3.69, 5.5, 13.97)
+		climb.Transparency = 1
+		climb.CastShadow = false
+		climb.CanQuery = false
+		climb.Anchored = true
+		climb.Parent = cas
+
+		-- Neviditelný držák pro světelný efekt majáků na pozici skutečné rampy (+32 %)
+		local bar = k:block("BeaconBar", Vector3.new(0.4, 0.4, 0.4), CFrame.new(0, 10.30, -11.35), DARK, nil, { Trans = 1, Shadow = false })
+		local light = Instance.new("PointLight")
+		light.Name = "BeaconLight"
+		light.Color = BLUE_LAMP
+		light.Range = 18
+		light.Brightness = 0
+		light.Enabled = false
+		light.Parent = bar
+
+		-- Výrazné modré majáky uvnitř rampy, v masce a na zadních rozích (+32 %)
+		for _, s in ipairs({ -1, 1 }) do
+			local phase = if s < 0 then 0 else 1
+			beacon(k, Vector3.new(1.70, 0.46, 0.97), CFrame.new(s * 1.87, 10.29, -11.39), BLUE_LAMP, phase)
+			beacon(k, Vector3.new(0.77, 0.29, 0.15), CFrame.new(s * 1.87, 4.42, -13.73), BLUE_LAMP, phase)
+			beacon(k, Vector3.new(0.55, 0.40, 0.26), CFrame.new(s * 4.47, 8.14, 13.86), BLUE_LAMP, phase)
+		end
+
+		-- Funkční oranžová světelná alej přesně v místě vestavěné lišty G1/G2 (+32 %)
+		for i = 1, 6 do
+			local lamp = k:block("AlejSvetlo", Vector3.new(0.90, 0.31, 0.11), CFrame.new(-2.77 + (i - 1) * 1.109, 9.24, 13.79), AMBER:Lerp(BLACK, 0.5), Enum.Material.Glass, GLOSS)
+			lamp:SetAttribute("OnColor", AMBER)
+			lamp:SetAttribute("Index", i)
+			CollectionService:AddTag(lamp, "CAS_Alley")
+		end
+
+		-- Rolety, výstrojní skříň IDP, střešní bedna, žebřík a ovládací panel čerpadla (+32 %)
+		for _, s in ipairs({ -1, 1 }) do
+			local sideName = if s < 0 then "Left" else "Right"
+			local shutter = k:block("Shutter_" .. sideName, Vector3.new(0.3, 6.05, 14.0), CFrame.new(s * 5.15, 5.68, 3.43), ALU, nil, { Trans = 1, Shadow = false, Query = true })
+			shutter:SetAttribute("Side", sideName)
+			CollectionService:AddTag(shutter, "CAS_Shutter")
+			addPrompt(shutter, "Otevřít roletu", if s < 0 then "Levá roleta (hadice, přístroje)" else "Pravá roleta (nářadí, klíny, kužely)")
+
+			local cabDoor = k:block(if s < 0 then "CabDoor" else "CabDoor_R", Vector3.new(0.3, 5.5, 5.5), CFrame.new(s * 5.15, 5.81, -9.50), RED, nil, { Trans = 1, Shadow = false, Query = true })
+			CollectionService:AddTag(cabDoor, "CAS_LockerPPE")
+			addPrompt(cabDoor, "Vybavit se (IDP)", "Výstrojní skříň kabiny")
+		end
+
+		local roofBox = k:block("RoofBox", Vector3.new(2.6, 1.0, 9.2), CFrame.new(-2.64, 10.96, 4.22), ALU, nil, { Trans = 1, Shadow = false, Query = true })
+		roofBox:SetAttribute("Side", "RoofBox")
+		CollectionService:AddTag(roofBox, "CAS_Shutter")
+		local rbp = addPrompt(roofBox, "Otevřít bednu", "Střešní bedna (sorbent, smeták, nosítka)")
+		rbp.HoldDuration = 0.2
+		rbp.MaxActivationDistance = 7
+
+		local ladderSpot = k:block("ZebrikStrecha", Vector3.new(1.2, 0.5, 1.2), CFrame.new(2.64, 11.35, 6.34), ALU, nil, { Trans = 1, Shadow = false })
+		local lp = addPrompt(ladderSpot, "Vzít / vrátit žebřík", "Nastavovací žebřík")
+		lp.HoldDuration = 0.6
+		lp.MaxActivationDistance = 6
+
+		local panel = k:block("PumpPanel", Vector3.new(5.5, 2.86, 0.3), CFrame.new(0, 5.54, 14.06), DARK, nil, { Trans = 1, Shadow = false, Query = true })
+		CollectionService:AddTag(panel, "CAS_PumpPanel")
+		local pp = addPrompt(panel, "Ovládání čerpadla", "Čerpadlo CAS")
+		pp.KeyboardKeyCode = Enum.KeyCode.F
+		pp.UIOffset = Vector2.new(0, -135)
+
+		-- Výtlaky B a plnicí hrdlo (neviditelné, model už má vlastní armatury)
+		local function ftOutlet(name: string, c: CFrame, id: string, kind: string)
+			local p = k:cyl(name, 0.7, 0.62, c, Color3.fromRGB(195, 200, 210), METAL, { Trans = 1, Collide = false, Shadow = false, Query = true })
+			addSocket(p, id, kind, "CAS", false)
+			p:SetAttribute("SpillAxis", -Vector3.xAxis)
+		end
+		ftOutlet("Outlet_B1", CFrame.new(-5.21, 3.17, 10.56), "CAS_B1", "B_Out")
+		ftOutlet("Outlet_B2", CFrame.new(5.21, 3.17, 10.56) * CFrame.Angles(0, math.pi, 0), "CAS_B2", "B_Out")
+		ftOutlet("Intake_TankFill", CFrame.new(0, 3.10, 14.19) * CFrame.Angles(0, math.rad(90), 0), "CAS_FILL", "B_In")
+
+		-- Zakládací klíny k oběma zadním kolům (+32 %)
+		local spotPrompts: { ProximityPrompt } = {}
+		for _, s in ipairs({ -1, 1 }) do
+			local spot = k:block(if s < 0 then "WheelChockSpot" else "WheelChockSpot_R", Vector3.new(1.6, 0.14, 6.0), CFrame.new(s * 5.68, 0.30, REAR_AXLE.Z * 1.32), YELLOW, nil, { Trans = 1, Shadow = false, Query = true })
+			CollectionService:AddTag(spot, "CAS_ChockSpot")
+			local sp = addPrompt(spot, "", "Zajištění CAS (ML O.5)")
+			sp.KeyboardKeyCode = Enum.KeyCode.U
+			sp.MaxActivationDistance = 7
+			table.insert(spotPrompts, sp)
+		end
+		local function describeChocks()
+			local placed = cas:GetAttribute("ChocksPlaced") == true
+			for _, sp in ipairs(spotPrompts) do
+				sp.ActionText = if placed then "Odebrat klíny a vypnout majáky" else "Založit klíny a zapnout majáky"
+				sp.HoldDuration = if placed then 1.2 else 0.4
+			end
+		end
+		describeChocks()
+		cas:GetAttributeChangedSignal("ChocksPlaced"):Connect(describeChocks)
+		for _, s in ipairs({ -1, 1 }) do
+			for _, dir in ipairs({ -1, 1 }) do
+				wheelChock(k, "ZakladaciKlin", CFrame.new(s * 4.09, 0, REAR_AXLE.Z * 1.32) * CFrame.Angles(0, if dir > 0 then 0 else math.pi, 0), 1)
+			end
+		end
+
+		cas.Parent = Workspace
+		return cas
+	end
 
 	-- Neviditelné kolizní obálky; viditelné detaily nekolidují
 	k:block("CabKolize", Vector3.new(7.0, 6.2, 7.0), CFrame.new(0, 5.05, -8.2), DARK, nil, { Trans = 1, Collide = true, Shadow = false })

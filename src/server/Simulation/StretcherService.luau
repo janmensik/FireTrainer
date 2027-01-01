@@ -76,14 +76,10 @@ local function notify(player: Player, text: string)
 	InstructorService.Notify(player, TITLE, text)
 end
 
--- Složená nosítka na střeše jsou vidět, jen když je nikdo nemá venku
+-- Stav nosítek ve skladu střešní bedny CAS (CasStock.Nositka: 1 = v bedně, 0 = venku)
 local function showOnRoof()
-	for _, spot in ipairs(CollectionService:GetTagged("CAS_Stretcher")) do
-		for _, part in ipairs(if spot.Parent then spot.Parent:GetChildren() else {}) do
-			if part:IsA("BasePart") and part.Name == "NositkaSlozena" then
-				part.Transparency = if current then 1 else 0
-			end
-		end
+	if EquipmentService.SetStockValue then
+		EquipmentService.SetStockValue("Nositka", if current then 0 else 1)
 	end
 end
 
@@ -196,7 +192,7 @@ local function nearestVictim(s: Stretcher): BasePart?
 	local best: BasePart? = nil
 	local bestDist = LOAD_REACH
 	for _, victim in ipairs(CollectionService:GetTagged("RescueVictim")) do
-		if victim:IsA("BasePart") and victim:IsDescendantOf(Workspace) and victim:GetAttribute("Rescued") ~= true and not victim:FindFirstChild("CarryWeld") then
+		if victim:IsA("BasePart") and victim:IsDescendantOf(Workspace) and victim:GetAttribute("Rescued") ~= true and victim:GetAttribute("Trapped") ~= true and not victim:FindFirstChild("CarryWeld") then
 			local dist = (victim.Position - s.Root.Position).Magnitude
 			if dist < bestDist then
 				best, bestDist = victim, dist
@@ -684,7 +680,36 @@ local function step(s: Stretcher, dt: number)
 	end
 end
 
+local function takeFromBox(player: Player): boolean
+	if current then
+		notify(player, "Nosítka už jsou venku u zásahu.")
+		return false
+	end
+	local holder = newHolder(player)
+	if not holder then
+		return false
+	end
+	local new = build(holder.Root.CFrame)
+	current = new
+	attachSide(new, holder)
+	showOnRoof()
+	InstructorService.LogEvent(string.format("%s vzal ze střešní bedny CAS zdravotnická nosítka.", player.Name))
+	return true
+end
+
+local function returnToBox(player: Player): boolean
+	local s = current
+	if not s or not s.Side or s.Side.Player ~= player then
+		return false
+	end
+	forget(s)
+	notify(player, "Nosítka jsou zpátky ve střešní bedně CAS.")
+	return true
+end
+
 function StretcherService.Init()
+	EquipmentService.TakeStretcher = takeFromBox
+	EquipmentService.ReturnStretcher = returnToBox
 	GarageService.PatientFromStretcher = patientFor
 	CollectionService:GetInstanceAddedSignal("CAS_Stretcher"):Connect(bindRoof)
 	for _, spot in ipairs(CollectionService:GetTagged("CAS_Stretcher")) do
