@@ -103,6 +103,8 @@ RadioCatalog.Situations = {
 	{ Id = "Trafo", Text = "Požár trafostanice, spadlé vedení" },
 	{ Id = "GasPipe", Text = "Únik plynu z poškozeného plynovodu" },
 	{ Id = "Ammonia", Text = "Únik amoniaku (čpavku) v továrně" },
+	{ Id = "Chlorine", Text = "Únik chloru (Cl2) v úpravně vody" },
+	{ Id = "DustFire", Text = "Požár hořlavých prachů v průmyslové hale" },
 	{ Id = "FalseAlarm", Text = "Planý poplach EPS — vadné čidlo" },
 	{ Id = "Crash", Text = "Dopravní nehoda bez požáru a úniku" },
 } :: { Situation }
@@ -117,6 +119,8 @@ RadioCatalog.Profiles = {
 	{ Id = "Trafo", Model = "ScenarioTrafo", Situation = "Trafo", Survey = "SurveyDone" },
 	{ Id = "GasPipe", Model = "ScenarioGasPipe", Situation = "GasPipe", Survey = "MeasureDone", HandedToUnit = true, HandoverText = "Místo zásahu předáno distributorovi plynu.", HandoverStep = "Předání distributorovi plynu" },
 	{ Id = "Factory", Variant = "Amoniak", Model = "ScenarioFactory", Situation = "Ammonia", Survey = "SurveyDone" },
+	{ Id = "Factory", Variant = "Chlor", Model = "ScenarioFactory", Situation = "Chlorine", Survey = "SurveyDone" },
+	{ Id = "Factory", Variant = "Prach", Model = "ScenarioFactory", Situation = "DustFire", Survey = "SurveyDone" },
 	{ Id = "Factory", Variant = "FalesnyPoplach", Model = "ScenarioFactory", Situation = "FalseAlarm", Survey = "SurveyDone", HandedToUnit = true, HandoverText = "Planý poplach EPS vyřešen, místo předáno uživateli objektu (58).", HandoverStep = "Předání uživateli objektu (58)" },
 } :: { Profile }
 

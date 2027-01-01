@@ -17,7 +17,9 @@ local Remotes = require(Shared:WaitForChild("Net"):WaitForChild("Remotes"))
 local Core = script.Parent.Parent:WaitForChild("Core")
 local InstructorService = require(Core:WaitForChild("InstructorService"))
 local DeconBuilder = require(Core:WaitForChild("DeconBuilder"))
+local FireService = require(script.Parent:WaitForChild("FireService"))
 local HoseService = require(script.Parent:WaitForChild("HoseService"))
+local NozzleServerService = require(script.Parent:WaitForChild("NozzleServerService"))
 
 local FactoryService = {}
 
@@ -36,6 +38,22 @@ end
 
 local function flatDist(a: Vector3, b: Vector3): number
 	return ((a - b) * Vector3.new(1, 0, 1)).Magnitude
+end
+
+local function updateChlorineSurvey(model: Model)
+	local count = (if model:GetAttribute("PlacardSeen") == true then 1 else 0) + (if model:GetAttribute("GasMeasured") == true then 1 else 0)
+	model:SetAttribute("SurveyCount", count)
+	setStep(model, "SurveyDone", count == 2, "Průzkum úniku chloru dokončen (štítek 265/1017 + detektor Cl2).")
+end
+
+local function markChlorinePlacard(model: Model, player: Player)
+	if model:GetAttribute("PlacardSeen") == true then
+		return
+	end
+	model:SetAttribute("PlacardSeen", true)
+	InstructorService.Notify(player, "Identifikace látky", "ADR 265 / UN 1017 — jedovatý chlor (Cl2), 2,5× těžší než vzduch.")
+	InstructorService.LogEvent(string.format("%s přečetl štítek 265 / 1017 (chlor, Cl2).", player.Name))
+	updateChlorineSurvey(model)
 end
 
 local function bindPrompt(model: Model, name: string, fn: (Player, BasePart) -> boolean)
@@ -63,7 +81,11 @@ end
 local function placeDecon(player: Player, target: Vector3)
 	local active = Workspace:FindFirstChild("ActiveScenario")
 	local model = active and active:FindFirstChild("ScenarioFactory")
-	if not model or not model:IsA("Model") or not model.PrimaryPart or model:GetAttribute("Variant") ~= "Amoniak" then
+	if not model or not model:IsA("Model") or not model.PrimaryPart then
+		return
+	end
+	local mode = model:GetAttribute("Variant")
+	if mode ~= "Amoniak" and mode ~= "Chlor" then
 		return
 	end
 	local char = player.Character
@@ -74,7 +96,7 @@ local function placeDecon(player: Player, target: Vector3)
 	local center = model.PrimaryPart.Position
 	local out = (target - center) * Vector3.new(1, 0, 1)
 	local metres = out.Magnitude / Config.STUDS_PER_METER
-	local zMin = Config.Factory.ZONE_RADIUS
+	local zMin = if mode == "Chlor" then Config.Factory.CHLORINE_ZONE_RADIUS else Config.Factory.ZONE_RADIUS
 	local zMax = zMin + 10
 	if metres < zMin or metres > zMax then
 		InstructorService.Notify(player, "Dekontaminace", string.format("Stanoviště patří na hranici zóny, %d až %d m od haly. Tady je to %d m.", zMin, zMax, math.floor(metres)))
@@ -224,6 +246,32 @@ function FactoryService.Bind(model: Model)
 				end
 			end)
 		end
+	elseif mode == "Chlor" then
+		bindPrompt(model, "ChlorinePlacard", function(player)
+			markChlorinePlacard(model, player)
+			return true
+		end)
+		bindPrompt(model, "AdminDoor", function(player)
+			setStep(model, "ShelterDone", true, "Osoby v provozní budově varovány: zavřít okna a přesunout se do horních pater (ML L.16).")
+			InstructorService.Notify(player, "Varování osob (ML L.16)", "Chlor je těžší než vzduch — osoby se přesouvají do horních pater se zavřenými okny.")
+			return true
+		end)
+		bindPrompt(model, "ChlorineLeak", function(player, leak)
+			local wedge = player.Character and player.Character:FindFirstChild("TesniciKlin")
+			if not wedge then
+				InstructorService.Notify(player, "Vybavení", "K utěsnění úniku chloru vezměte těsnicí klín / bandáž z pravé rolety CAS.")
+				return false
+			end
+			wedge:Destroy()
+			local jet = leak:FindFirstChild("ChlorJet")
+			if jet and jet:IsA("ParticleEmitter") then
+				jet.Enabled = false
+			end
+			setStep(model, "LeakStopped", true, "Únik chloru ze sudu byl provizorně utěsněn těsnicím klínem.")
+			return true
+		end)
+	elseif mode == "Prach" then
+		-- Zásah probíhá pomocí CENTRAL STOP, mlhového proudu a termokamery
 	else
 		bindPrompt(model, "EpsPanel", function(player)
 			if model:GetAttribute("EpsChecked") ~= true then
@@ -256,6 +304,13 @@ function FactoryService.Init()
 			placeDecon(player, cf.Position)
 		end
 	end)
+	Remotes.Get("BinocularsSpot").OnServerEvent:Connect(function(player, target)
+		local active = Workspace:FindFirstChild("ActiveScenario")
+		local model = active and active:FindFirstChild("ScenarioFactory")
+		if model and model:IsA("Model") and model:GetAttribute("Variant") == "Chlor" and typeof(target) == "Instance" and target.Name == "ChlorinePlacard" and target:IsDescendantOf(model) then
+			markChlorinePlacard(model, player)
+		end
+	end)
 	Players.PlayerRemoving:Connect(function(player)
 		exposed[player] = nil
 	end)
@@ -282,10 +337,13 @@ function FactoryService.Init()
 		model:SetAttribute("CasDistance", math.floor(distM))
 		local placed = not Arrival.EnRoute() and cas ~= nil and cas:GetAttribute("Gear") == "P"
 		local secured = cas ~= nil and cas:GetAttribute("ChocksPlaced") == true and cas:GetAttribute("HandbrakeSet") == true and cas:GetAttribute("BeaconsOn") == true
-		local minCasDist = if mode == "FalesnyPoplach" then Config.Tactics.CAS_MIN_SAFE_DISTANCE else Config.Factory.CAS_DISTANCE
+		local minCasDist = if mode == "FalesnyPoplach"
+			then Config.Tactics.CAS_MIN_SAFE_DISTANCE
+			elseif mode == "Prach" then Config.Factory.DUST_CAS_DISTANCE
+			else Config.Factory.CAS_DISTANCE
 		local wind = active:GetAttribute("WindDirection")
 		local upwind = true
-		if mode == "Amoniak" and chassis and typeof(wind) == "Vector3" then
+		if (mode == "Amoniak" or mode == "Chlor") and chassis and typeof(wind) == "Vector3" then
 			local toCas = (chassis.Position - center) * Vector3.new(1, 0, 1)
 			upwind = toCas.Magnitude > 1 and toCas.Unit:Dot(wind) < 0
 			model:SetAttribute("CasUpwind", upwind)
@@ -293,7 +351,7 @@ function FactoryService.Init()
 				InstructorService.TriggerRule("FACTORY_CAS_DOWNWIND")
 			end
 		end
-		setStep(model, "CasDone", placed and secured and upwind and distM >= minCasDist, if mode == "Amoniak" then "CAS stojí na návětrné straně v bezpečném odstupu ≥ 50 m." else string.format("CAS stojí v bezpečném odstupu ≥ %d m.", minCasDist))
+		setStep(model, "CasDone", placed and secured and upwind and distM >= minCasDist, if mode == "Amoniak" or mode == "Chlor" then "CAS stojí na návětrné straně v bezpečném odstupu ≥ 50 m." else string.format("CAS stojí v bezpečném odstupu ≥ %d m.", minCasDist))
 
 		if mode == "Amoniak" then
 			local sock = model:FindFirstChild("Rukav")
@@ -384,6 +442,150 @@ function FactoryService.Init()
 				end
 				if all then
 					setStep(model, "AllDone", true, "Únik amoniaku je zlikvidován.")
+				end
+			end
+		elseif mode == "Chlor" then
+			local sock = model:FindFirstChild("Rukav")
+			if sock and sock:IsA("Model") and typeof(wind) == "Vector3" then
+				local at = sock:GetPivot().Position
+				sock:PivotTo(CFrame.lookAt(at, at + wind))
+			end
+			local spans: { Cordon.Span } = {}
+			for _, tape in ipairs(active:GetChildren()) do
+				local a, b = tape:GetAttribute("From"), tape:GetAttribute("To")
+				if tape.Name == "DeployedTape" and typeof(a) == "Vector3" and typeof(b) == "Vector3" then
+					table.insert(spans, { A = a, B = b })
+				end
+			end
+			local covered = Cordon.Covered(center, spans, Config.Factory.CHLORINE_ZONE_RADIUS * Config.STUDS_PER_METER, 72)
+			local zoneDone = covered >= 70
+			model:SetAttribute("ZonePercent", if zoneDone then 100 else math.floor(covered / 72 * 100))
+			setStep(model, "ZoneDone", zoneDone, "Nebezpečná zóna 30 m pro chlor je vytyčená páskou.")
+
+			local cloud = model:FindFirstChild("ChlorineCloud")
+			local conc = if cloud then ((cloud:GetAttribute("Concentration") or 0) :: number) else 0
+			if model:GetAttribute("LeakStopped") ~= true and cloud and conc < 100 then
+				conc = math.min(100, conc + 6 * stepDt)
+				cloud:SetAttribute("Concentration", conc)
+			end
+			model:SetAttribute("ChlorinePercent", math.max(0, math.round(conc)))
+			if cloud then
+				local vapor = cloud:FindFirstChild("ChlorPary")
+				if vapor and vapor:IsA("ParticleEmitter") then
+					vapor.Enabled = conc > 1
+					vapor.Rate = math.max(0, conc * 0.6)
+				end
+			end
+			if conc <= 5 then
+				setStep(model, "KnockdownDone", true, "Mrak plynného chloru byl zředěn vodní mlhou.")
+			elseif model:GetAttribute("KnockdownDone") == true then
+				model:SetAttribute("KnockdownDone", false)
+			end
+			local cloudPos = if cloud and cloud:IsA("BasePart") then cloud.Position else center
+			local detRadius = Config.Factory.CHLORINE_RADIUS * 1.4
+			for _, p in ipairs(Players:GetPlayers()) do
+				local char = p.Character
+				local root = char and char.PrimaryPart
+				local hum = char and char:FindFirstChildOfClass("Humanoid")
+				local lel = 0
+				if root and conc > 0 then
+					local detDist = flatDist(root.Position, cloudPos) / Config.STUDS_PER_METER
+					if detDist < detRadius then
+						lel = math.clamp(math.round((1 - detDist / detRadius) * conc * 0.6), 0, 100)
+					end
+				end
+				p:SetAttribute("GasUnit", "ppm Cl2")
+				p:SetAttribute("GasLel", lel)
+				if root and lel >= 1 and char:FindFirstChild("DetektorPlynu") and model:GetAttribute("GasMeasured") ~= true then
+					model:SetAttribute("GasMeasured", true)
+					InstructorService.LogEvent("Detektor plynů naměřil koncentraci chloru (ppm Cl2).")
+					updateChlorineSurvey(model)
+				end
+				if root and hum and hum.Health > 0 and conc > 5 then
+					local dM = flatDist(root.Position, center) / Config.STUDS_PER_METER
+					if dM < Config.Factory.CHLORINE_RADIUS then
+						exposed[p] = true
+						local masked = p:GetAttribute("ScbaMaskOn") == true and ((p:GetAttribute("ScbaAirBar") or 0) :: number) > 0
+						if masked then
+							setStep(model, "MaskDone", true, "Hasič zasahuje v mraku chloru s maskou IDP.")
+						else
+							InstructorService.TriggerRule("CHLORINE_NO_MASK", p)
+							hum:TakeDamage(Config.Factory.CHLORINE_DAMAGE * stepDt)
+						end
+					end
+				end
+				if p:GetAttribute("Down") == true then
+					exposed[p] = nil
+				end
+			end
+			local deconWater = hasDeconWater(model)
+			model:SetAttribute("DeconWater", deconWater)
+			local deconLeft = 0
+			for _ in pairs(exposed) do
+				deconLeft += 1
+			end
+			model:SetAttribute("DeconLeft", deconLeft)
+			setStep(model, "DeconDone", model:GetAttribute("DeconBuilt") == true and deconWater and rinsed > 0 and deconLeft == 0, "Hasiči, kteří byli v zóně, prošli dekontaminačním stanovištěm.")
+			if model:GetAttribute("AllDone") ~= true then
+				local all = true
+				for _, s in ipairs({ "CasDone", "SurveyDone", "ZoneDone", "DrainsDone", "ShelterDone", "MaskDone", "LeakStopped", "KnockdownDone", "DeconDone" }) do
+					if model:GetAttribute(s) ~= true then
+						all = false
+						break
+					end
+				end
+				if all then
+					setStep(model, "AllDone", true, "Únik chloru (UN 1017) je zlikvidován.")
+				end
+			end
+		elseif mode == "Prach" then
+			local left = 0
+			for _, child in ipairs(model:GetChildren()) do
+				if child:GetAttribute("IsDust") == true and FireService.IsBurning(child) then
+					left += 1
+				end
+			end
+			model:SetAttribute("FiresLeft", left)
+			setStep(model, "FiresDone", left == 0, "Všechna ohniska hořlavého prachu jsou uhašená.")
+			if model:GetAttribute("WaterDone") ~= true and NozzleServerService.IsChargedLineNear(center, 35) then
+				setStep(model, "WaterDone", true, "Mlhový proud je připravený u haly.")
+			end
+			local silo = model:FindFirstChild("DustSilo")
+			local duct = model:FindFirstChild("ExtractionDuct")
+			for _, p in ipairs(Players:GetPlayers()) do
+				p:SetAttribute("GasLel", 0)
+				local char = p.Character
+				local root = char and char.PrimaryPart
+				if root then
+					local dM = flatDist(root.Position, center) / Config.STUDS_PER_METER
+					if dM < 30 then
+						setStep(model, "SurveyDone", true, "Průzkum požáru hořlavých prachů dokončen.")
+					end
+					if dM < 18 then
+						local masked = p:GetAttribute("ScbaMaskOn") == true and ((p:GetAttribute("ScbaAirBar") or 0) :: number) > 0
+						if masked then
+							setStep(model, "MaskDone", true, "Hasič zasahuje v hale s maskou IDP.")
+						end
+					end
+					if model:GetAttribute("FiresDone") == true and char:FindFirstChild("Termokamera") then
+						local nearSilo = silo and silo:IsA("BasePart") and (root.Position - silo.Position).Magnitude < 22
+						local nearDuct = duct and duct:IsA("BasePart") and (root.Position - duct.Position).Magnitude < 22
+						if nearSilo or nearDuct then
+							setStep(model, "ThermalDone", true, "Silo i odsávací potrubí zkontrolováno termokamerou (ML P.34).")
+						end
+					end
+				end
+			end
+			if model:GetAttribute("AllDone") ~= true then
+				local all = true
+				for _, s in ipairs({ "CasDone", "SurveyDone", "PowerDone", "MaskDone", "WaterDone", "FiresDone", "ThermalDone" }) do
+					if model:GetAttribute(s) ~= true then
+						all = false
+						break
+					end
+				end
+				if all then
+					setStep(model, "AllDone", true, "Požár hořlavých prachů je zlikvidován.")
 				end
 			end
 		else

@@ -203,6 +203,11 @@ local function applyJet(
 			FireService.ApplyWaterToPart(bottle, pattern, flow, stepDt, player)
 		end
 	end
+	for _, pool in ipairs(CollectionService:GetTagged("ChlorinePool")) do
+		if pool:IsA("BasePart") and WaterJet.HitsPool(trace, pool, hitDist) then
+			FireService.ApplyWaterToPart(pool, pattern, flow, stepDt, player)
+		end
+	end
 	for _, zone in ipairs(CollectionService:GetTagged("CompartmentZone")) do
 		if zone:IsA("BasePart") then
 			for i = 2, #trace.Points do
@@ -315,6 +320,32 @@ function NozzleServerService.ApplyStream(
 				or (toCloud.Magnitude > 0.1 and toCloud.Unit:Dot(dir) >= math.cos(halfAngleRad + 0.35))
 			if dist <= maxDist and aimed then
 				FireService.ApplyWaterToPart(cloud, pattern, flowAt(pattern, flow, dist), stepDt, player)
+			end
+		end
+	end
+
+	-- Mrak plynného chloru lze ředit mlhou / clonou; louže zkapalněného chloru ale reaguje s vodou!
+	for _, cloud in ipairs(CollectionService:GetTagged("ChlorineCloud")) do
+		if cloud:IsA("BasePart") then
+			local dist = zoneDistance(cloud, origin)
+			local toCloud = cloud.Position - origin
+			local aimed = dist <= 1.0
+				or rayEntersPart(origin, dir, maxDist, cloud)
+				or (toCloud.Magnitude > 0.1 and toCloud.Unit:Dot(dir) >= math.cos(halfAngleRad + 0.35))
+			if dist <= maxDist and aimed then
+				FireService.ApplyWaterToPart(cloud, pattern, flowAt(pattern, flow, dist), stepDt, player)
+			end
+		end
+	end
+	for _, pool in ipairs(CollectionService:GetTagged("ChlorinePool")) do
+		if pool:IsA("BasePart") then
+			local dist = zoneDistance(pool, origin)
+			local toPool = pool.Position - origin
+			local aimed = dist <= 1.0
+				or rayEntersPart(origin, dir, maxDist, pool)
+				or (toPool.Magnitude > 0.1 and toPool.Unit:Dot(dir) >= math.cos(halfAngleRad + 0.15))
+			if dist <= maxDist and aimed then
+				FireService.ApplyWaterToPart(pool, pattern, flowAt(pattern, flow, dist), stepDt, player)
 			end
 		end
 	end

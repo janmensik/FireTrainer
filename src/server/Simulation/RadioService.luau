@@ -169,6 +169,13 @@ end
 
 local function isLocalized(model: Model): boolean
 	if model.Name == "ScenarioFactory" then
+		local v = model:GetAttribute("Variant")
+		if v == "Chlor" then
+			return model:GetAttribute("LeakStopped") == true or model:GetAttribute("KnockdownDone") == true
+		elseif v == "Prach" then
+			local left = firesLeft(model)
+			return model:GetAttribute("FiresDone") == true or (left ~= nil and left <= 1)
+		end
 		return model:GetAttribute("ValveDone") == true or model:GetAttribute("KnockdownDone") == true
 	end
 	local left = firesLeft(model)
@@ -182,6 +189,12 @@ end
 -- GasDone a BatteryDone mají jen některé scénáře, jinde atribut chybí
 local function isLiquidated(model: Model): boolean
 	if model.Name == "ScenarioFactory" then
+		local v = model:GetAttribute("Variant")
+		if v == "Chlor" then
+			return model:GetAttribute("LeakStopped") == true and model:GetAttribute("KnockdownDone") == true
+		elseif v == "Prach" then
+			return model:GetAttribute("FiresDone") == true
+		end
 		return model:GetAttribute("ValveDone") == true and model:GetAttribute("KnockdownDone") == true
 	end
 	return model:GetAttribute("FiresDone") == true
@@ -279,6 +292,10 @@ local function onSurvey(player: Player, situationId: any, persons: any, profile:
 			reply = "Velitel zásahu, KOPIS rozumí. Zemní plyn (UN 1971, výbušný se vzduchem). Nehaste, vylučte zdroje zapálení, měřte % DMV a přivolejte technika plynu (24). Konec."
 		elseif profile.Id == "Factory" and model:GetAttribute("Variant") == "Amoniak" then
 			reply = "Velitel zásahu, KOPIS rozumí. Amoniak (UN 1005, Kemler 268 — toxický žíravý plyn lehčí než vzduch). Utěsněte kanalizaci, použijte CENTRAL STOP, srážejte páry mlhou a pracujte v IDP. Konec."
+		elseif profile.Id == "Factory" and model:GetAttribute("Variant") == "Chlor" then
+			reply = "Velitel zásahu, KOPIS rozumí. Chlor (UN 1017, Kemler 265 — jedovatý plyn 2,5× těžší než vzduch). Vytyčte zónu 30 m, nestříkejte vodu na kapalnou louži, přesuňte osoby do horních pater a utěsněte únik i kanalizaci. Konec."
+		elseif profile.Id == "Factory" and model:GetAttribute("Variant") == "Prach" then
+			reply = "Velitel zásahu, KOPIS rozumí. Požár hořlavých prachů (ML P.34). Vypněte odsávání (CENTRAL STOP), zákaz plného proudu, hasicích přístrojů i PPV — hrozí výbuch prachu! Haste jen roztříštěným / mlhovým proudem. Konec."
 		elseif profile.Id == "Factory" and model:GetAttribute("Variant") == "FalesnyPoplach" then
 			reply = "Velitel zásahu, KOPIS rozumí. Planý poplach EPS potvrzen, zaznamenáváme vadné čidlo. Konec."
 		elseif profile.Id == "Garage" and model:GetAttribute("Variant") == "Acetylen" then

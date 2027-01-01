@@ -106,6 +106,23 @@ function VentilationService.Init()
 		end
 		local fanRunning = ppv and ppv:GetAttribute("FanRunning") == true
 
+		-- BŘ ML P.34 odst. 7f: nasazení PPV při požáru hořlavých prachů rozvíří prach a způsobí výbuch
+		local factory = active:FindFirstChild("ScenarioFactory")
+		if fanRunning and ppv and ppv.PrimaryPart and factory and factory:IsA("Model") and factory.PrimaryPart and factory:GetAttribute("Variant") == "Prach" and factory:GetAttribute("FiresDone") ~= true then
+			if (ppv.PrimaryPart.Position - factory.PrimaryPart.Position).Magnitude < 45 then
+				InstructorService.TriggerRule("DUST_EXPLOSION_PPV")
+				local exp = Instance.new("Explosion")
+				exp.Position = factory.PrimaryPart.Position + Vector3.new(0, 2, 0)
+				exp.BlastRadius = 14
+				exp.BlastPressure = 0
+				exp.DestroyJointRadiusPercent = 0
+				exp.ExplosionType = Enum.ExplosionType.NoCraters
+				exp.Parent = Workspace
+				ppv:SetAttribute("FanRunning", false)
+				fanRunning = false
+			end
+		end
+
 		for _, zone in ipairs(CollectionService:GetTagged("CompartmentZone")) do
 			if not zone:IsA("BasePart") then
 				continue

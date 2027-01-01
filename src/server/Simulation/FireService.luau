@@ -131,7 +131,7 @@ function FireService.ApplyWaterToPart(
 		return
 	end
 	local flowScale = flowLpm / Config.Water.DEFAULT_FLOW
-	if hitPart:GetAttribute("SurfaceTemp") ~= nil or CollectionService:HasTag(hitPart, "CompartmentZone") or CollectionService:HasTag(hitPart, "AmmoniaCloud") then
+	if hitPart:GetAttribute("SurfaceTemp") ~= nil or CollectionService:HasTag(hitPart, "CompartmentZone") or CollectionService:HasTag(hitPart, "AmmoniaCloud") or CollectionService:HasTag(hitPart, "ChlorineCloud") then
 		markHit(hitPart, pattern, flowLpm)
 	end
 
@@ -183,6 +183,31 @@ function FireService.ApplyWaterToPart(
 		return
 	end
 
+	-- 2d. Louže zkapalněného chloru reaguje s vodou — zrychluje odpařování (BŘ ML L.16 odst. 10c)
+	if CollectionService:HasTag(hitPart, "ChlorinePool") then
+		InstructorService.TriggerRule("CHLORINE_WATER_POOL", shooter)
+		local factory = hitPart:FindFirstAncestor("ScenarioFactory")
+		local cloud = factory and factory:FindFirstChild("ChlorineCloud")
+		if cloud then
+			local conc = (cloud:GetAttribute("Concentration") or 0) :: number
+			cloud:SetAttribute("Concentration", math.min(100, conc + 25.0 * dt))
+		end
+		return
+	end
+
+	-- 2e. Ředění mraku plynného chloru vodní mlhou / clonou (BŘ ML L.16 odst. 9b)
+	if CollectionService:HasTag(hitPart, "ChlorineCloud") then
+		if pattern == Config.NozzlePatterns.FOG or pattern == Config.NozzlePatterns.SHIELD then
+			local conc = (hitPart:GetAttribute("Concentration") or 0) :: number
+			hitPart:SetAttribute("Concentration", math.max(0, conc - 24.0 * flowScale * dt))
+		end
+		local factory = hitPart:FindFirstAncestor("ScenarioFactory")
+		if factory and factory:GetAttribute("DrainsDone") ~= true then
+			InstructorService.TriggerRule("CHLORINE_DRAIN_POLLUTION", shooter)
+		end
+		return
+	end
+
 	-- 3. Přímý zásah ohniska FireNode
 	if not CollectionService:HasTag(hitPart, "FireNode") then
 		return
@@ -200,6 +225,26 @@ function FireService.ApplyWaterToPart(
 	local trafo = hitPart:FindFirstAncestor("ScenarioTrafo")
 	if trafo and trafo:GetAttribute("PowerOn") == true and shooter then
 		shock(shooter, "TRAFO_WATER_LIVE", Config.Trafo.WATER_DAMAGE, dt)
+	end
+
+	-- Speciální nebezpečí: požár hořlavých prachů + kompaktní proud = výbuch prachovzdušné směsi (BŘ ML P.34)
+	if hitPart:GetAttribute("IsDust") == true and pattern == Config.NozzlePatterns.COMPACT then
+		InstructorService.TriggerRule("DUST_EXPLOSION_STREAM", shooter)
+		hitPart:SetAttribute("Heat", math.min(900, heat + 140 * dt))
+		local exp = Instance.new("Explosion")
+		exp.Position = hitPart.Position
+		exp.BlastRadius = 10
+		exp.BlastPressure = 0
+		exp.DestroyJointRadiusPercent = 0
+		exp.ExplosionType = Enum.ExplosionType.NoCraters
+		exp.Parent = Workspace
+		if shooter and shooter.Character then
+			local hum = shooter.Character:FindFirstChildOfClass("Humanoid")
+			if hum then
+				hum:TakeDamage(18 * dt)
+			end
+		end
+		return
 	end
 
 	-- Speciální nebezpečí: vzkypění horkého kapalného paliva kompaktním proudem
@@ -290,6 +335,11 @@ function FireService.ApplyAgentToPart(node: BasePart, agentId: string, dt: numbe
 		return
 	end
 	if node:GetAttribute("Active") ~= true then
+		return
+	end
+	if node:GetAttribute("IsDust") == true then
+		InstructorService.TriggerRule("DUST_EXPLOSION_EXT", shooter)
+		node:SetAttribute("Heat", math.min(900, (node:GetAttribute("Heat") or 400) :: number + 60 * dt))
 		return
 	end
 	lastHosing[shooter] = os.clock()

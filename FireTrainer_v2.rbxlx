@@ -351,12 +351,16 @@ Config.GasPipe = {
 	LEL_RADIUS = 32.0, -- m, dosah měřitelné koncentrace % DMV
 }
 
--- Průmyslový komplex (továrna): únik amoniaku (ML L.15) a planý poplach EPS
+-- Průmyslový komplex (továrna): únik amoniaku (ML L.15), chloru (ML L.16), hořlavých prachů (ML P.34) a planý poplach EPS
 Config.Factory = {
 	CAS_DISTANCE = 50.0, -- m
 	ZONE_RADIUS = 20.0, -- m, nebezpečná zóna při úniku amoniaku
 	AMMONIA_RADIUS = 22.0, -- m, dosah čpavkového mraku
 	AMMONIA_DAMAGE = 7.0, -- poškození/s bez masky IDP v mraku
+	CHLORINE_ZONE_RADIUS = 30.0, -- m, předběžná nebezpečná zóna chloru (ML L.16)
+	CHLORINE_RADIUS = 26.0, -- m, dosah chlorového mraku (těžší než vzduch)
+	CHLORINE_DAMAGE = 9.0, -- poškození/s bez masky IDP v mraku chloru
+	DUST_CAS_DISTANCE = 25.0, -- m, odstup CAS u požáru hořlavých prachů (ML P.34)
 }
 
 -- Požár trafostanice a spadlý vodič vn 22 kV (BŘ ML N.14). Vzdálenosti v metrech, časy jsou zkrácené
@@ -1113,6 +1117,48 @@ InstructorRules.Rules = {
 		Severity = "Warning",
 		CooldownSec = 18,
 	},
+	CHLORINE_NO_MASK = {
+		Id = "CHLORINE_NO_MASK",
+		MlCode = "BŘ ML L.16 / N.3",
+		Message = "Jste v mraku jedovatého chloru (UN 1017) bez masky IDP — poleptání dýchacích cest!",
+		Severity = "Danger",
+		CooldownSec = 8,
+	},
+	CHLORINE_WATER_POOL = {
+		Id = "CHLORINE_WATER_POOL",
+		MlCode = "BŘ ML L.16 odst. 10c",
+		Message = "Stříkáte vodu na louži zkapalněného chloru! Voda prudce zrychluje odpařování jedovatého plynu — mlhou řeďte jen plynný mrak.",
+		Severity = "Danger",
+		CooldownSec = 8,
+	},
+	CHLORINE_DRAIN_POLLUTION = {
+		Id = "CHLORINE_DRAIN_POLLUTION",
+		MlCode = "BŘ ML L.16 odst. 8d",
+		Message = "Kyselá chlorová voda odtéká do neutěsněné kanalizace! Nejdřív utěsněte kanálovou vpusť rychloucpávkou.",
+		Severity = "Danger",
+		CooldownSec = 10,
+	},
+	DUST_EXPLOSION_STREAM = {
+		Id = "DUST_EXPLOSION_STREAM",
+		MlCode = "BŘ ML P.34 odst. 6b / 7d",
+		Message = "Kompaktní proud rozvířil hořlavý prach — nastal výbuch prachovzdušné směsi! Haste výhradně roztříštěným / mlhovým proudem.",
+		Severity = "Danger",
+		CooldownSec = 8,
+	},
+	DUST_EXPLOSION_EXT = {
+		Id = "DUST_EXPLOSION_EXT",
+		MlCode = "BŘ ML P.34 odst. 7d",
+		Message = "Hasicí přístroj (prášek/CO2) rozvířil usazený hořlavý prach — hrozí výbuch! Použijte jemný mlhový proud.",
+		Severity = "Danger",
+		CooldownSec = 8,
+	},
+	DUST_EXPLOSION_PPV = {
+		Id = "DUST_EXPLOSION_PPV",
+		MlCode = "BŘ ML P.34 odst. 7f",
+		Message = "Přetlakový ventilátor (PPV) rozvířil hořlavý prach — nastal sekundární výbuch! Při požáru prachů PPV nenasazujte.",
+		Severity = "Danger",
+		CooldownSec = 10,
+	},
 	HOUSE_FVE_SHOCK = {
 		Id = "HOUSE_FVE_SHOCK",
 		MlCode = "BŘ ML P.47 / P.25",
@@ -1440,6 +1486,8 @@ RadioCatalog.Situations = {
 	{ Id = "Trafo", Text = "Požár trafostanice, spadlé vedení" },
 	{ Id = "GasPipe", Text = "Únik plynu z poškozeného plynovodu" },
 	{ Id = "Ammonia", Text = "Únik amoniaku (čpavku) v továrně" },
+	{ Id = "Chlorine", Text = "Únik chloru (Cl2) v úpravně vody" },
+	{ Id = "DustFire", Text = "Požár hořlavých prachů v průmyslové hale" },
 	{ Id = "FalseAlarm", Text = "Planý poplach EPS — vadné čidlo" },
 	{ Id = "Crash", Text = "Dopravní nehoda bez požáru a úniku" },
 } :: { Situation }
@@ -1454,6 +1502,8 @@ RadioCatalog.Profiles = {
 	{ Id = "Trafo", Model = "ScenarioTrafo", Situation = "Trafo", Survey = "SurveyDone" },
 	{ Id = "GasPipe", Model = "ScenarioGasPipe", Situation = "GasPipe", Survey = "MeasureDone", HandedToUnit = true, HandoverText = "Místo zásahu předáno distributorovi plynu.", HandoverStep = "Předání distributorovi plynu" },
 	{ Id = "Factory", Variant = "Amoniak", Model = "ScenarioFactory", Situation = "Ammonia", Survey = "SurveyDone" },
+	{ Id = "Factory", Variant = "Chlor", Model = "ScenarioFactory", Situation = "Chlorine", Survey = "SurveyDone" },
+	{ Id = "Factory", Variant = "Prach", Model = "ScenarioFactory", Situation = "DustFire", Survey = "SurveyDone" },
 	{ Id = "Factory", Variant = "FalesnyPoplach", Model = "ScenarioFactory", Situation = "FalseAlarm", Survey = "SurveyDone", HandedToUnit = true, HandoverText = "Planý poplach EPS vyřešen, místo předáno uživateli objektu (58).", HandoverStep = "Předání uživateli objektu (58)" },
 } :: { Profile }
 
@@ -1785,7 +1835,7 @@ ScenarioCatalog.List = {
 		Id = "Factory",
 		Variant = "Amoniak",
 		GroupTitle = "Průmyslový komplex",
-		VariantLabel = "Únik amoniaku",
+		VariantLabel = "Amoniak",
 		Title = "Továrna: únik amoniaku",
 		Desc = "Únik čpavku (ML L.15): utěsnit vpusti, CENTRAL STOP, srážení par mlhou a uzavření ventilu.",
 		LogTitle = "únik amoniaku v továrně",
@@ -1793,9 +1843,29 @@ ScenarioCatalog.List = {
 	},
 	{
 		Id = "Factory",
+		Variant = "Chlor",
+		GroupTitle = "Průmyslový komplex",
+		VariantLabel = "Chlor",
+		Title = "Továrna: únik chloru",
+		Desc = "Únik chloru (ML L.16): těžší než vzduch, zóna 30 m, zákaz vody na louži, přesun do horních pater a utěsnění.",
+		LogTitle = "únik chloru v úpravně vody",
+		Color = Color3.fromRGB(85, 145, 200),
+	},
+	{
+		Id = "Factory",
+		Variant = "Prach",
+		GroupTitle = "Průmyslový komplex",
+		VariantLabel = "Prachy",
+		Title = "Továrna: požár prachů",
+		Desc = "Hořlavé prachy (ML P.34): zákaz plného proudu, přístrojů a PPV (výbuch!), vypnout odsávání a hasit jen mlhou.",
+		LogTitle = "požár hořlavých prachů",
+		Color = Color3.fromRGB(85, 145, 200),
+	},
+	{
+		Id = "Factory",
 		Variant = "FalesnyPoplach",
 		GroupTitle = "Průmyslový komplex",
-		VariantLabel = "Planý poplach EPS",
+		VariantLabel = "EPS",
 		Title = "Továrna: planý poplach EPS",
 		Desc = "Houká siréna EPS. Kontrola ústředny, průzkum místa vadného čidla a potvrzení planého poplachu.",
 		LogTitle = "planý poplach EPS v továrně",
@@ -4353,9 +4423,9 @@ return EquipmentService
           <Properties>
             <string name="Name">FactoryBuilder</string>
             <string name="Source"><![CDATA[--!strict
--- Průmyslový komplex (továrna / chladírna):
--- Varianta Amoniak (BŘ ML L.15) a varianta FalesnyPoplach (vadné čidlo EPS).
--- Obsahuje tlačítka TOTAL STOP (PBZ běží) a CENTRAL STOP (vypne vše) dle vyhl. č. 246/2001 Sb. od 1. 1. 2026.
+-- Průmyslový komplex (továrna / chladírna / úpravna vody / mlýn):
+-- Varianty: Amoniak (BŘ ML L.15), Chlor (BŘ ML L.16), Prach (BŘ ML P.34) a FalesnyPoplach (vadné čidlo EPS).
+-- Obsahuje tlačítka CENTRAL STOP (zachová PBZ) a TOTAL STOP (vypne vše vč. PBZ) dle vyhl. č. 246/2001 Sb. od 1. 1. 2026.
 
 local CollectionService = game:GetService("CollectionService")
 
@@ -4385,8 +4455,10 @@ local function prompt(part: BasePart, action: string, object: string, hold: numb
 	return p
 end
 
-function FactoryBuilder.Build(container: Instance, origin: CFrame, variant: string?): Model
-	local mode = if variant == "FalesnyPoplach" then "FalesnyPoplach" else "Amoniak"
+type AddFire = (name: string, size: Vector3, cframe: CFrame, fuelClass: any, heat: number, fuel: number, blockedBy: string?, parent: Instance) -> Part
+
+function FactoryBuilder.Build(container: Instance, origin: CFrame, variant: string?, addFire: AddFire?): Model
+	local mode = if variant == "FalesnyPoplach" or variant == "Chlor" or variant == "Prach" then variant else "Amoniak"
 	local model = Instance.new("Model")
 	model.Name = "ScenarioFactory"
 	model:SetAttribute("Variant", mode)
@@ -4399,6 +4471,17 @@ function FactoryBuilder.Build(container: Instance, origin: CFrame, variant: stri
 	model:SetAttribute("DeconBuilt", false)
 	model:SetAttribute("DeconWater", false)
 	model:SetAttribute("DeconLeft", 0)
+	if mode == "Chlor" then
+		model:SetAttribute("LeakStopped", false)
+		model:SetAttribute("ShelterDone", false)
+		model:SetAttribute("PlacardSeen", false)
+		model:SetAttribute("GasMeasured", false)
+		model:SetAttribute("SurveyCount", 0)
+	elseif mode == "Prach" then
+		model:SetAttribute("FiresLeft", 3)
+		model:SetAttribute("ThermalDone", false)
+		model:SetAttribute("WaterDone", false)
+	end
 
 	local k = ModelKit.new(model, origin)
 	local anchor = k:block("FactoryPoint", Vector3.one, CFrame.new(0, 0.5, 0), WALL, nil, { Trans = 1, Shadow = false })
@@ -4414,9 +4497,17 @@ function FactoryBuilder.Build(container: Instance, origin: CFrame, variant: stri
 	k:block("WallFrontL", Vector3.new(0.8, 14, 12), CFrame.new(-13.6, 7, -12), WALL, CONCRETE, SOLID)
 	k:block("WallFrontR", Vector3.new(0.8, 14, 12), CFrame.new(-13.6, 7, 12), WALL, CONCRETE, SOLID)
 	k:block("WallFrontTop", Vector3.new(0.8, 4.4, 12), CFrame.new(-13.6, 11.8, 0), WALL, CONCRETE, SOLID)
-	-- Nápis na fasádě
-	local sign = k:block("FactorySign", Vector3.new(0.15, 2.2, 14), CFrame.new(-14.1, 12.2, 0), BLUE, nil, FLAT)
-	ModelKit.label(sign, Enum.NormalId.Left, "CHLADÍRNY & POTRAVINY a.s.", Color3.new(1, 1, 1))
+	-- Nápis na fasádě podle varianty
+	local signText = if mode == "Chlor"
+		then "ÚPRAVNA VODY & CHLOROVNA"
+		elseif mode == "Prach" then "MLÝN & ZPRACOVÁNÍ DŘEVA"
+		else "CHLADÍRNY & POTRAVINY a.s."
+	local signColor = if mode == "Chlor"
+		then Color3.fromRGB(60, 128, 120)
+		elseif mode == "Prach" then Color3.fromRGB(132, 92, 52)
+		else BLUE
+	local sign = k:block("FactorySign", Vector3.new(0.15, 2.2, 16), CFrame.new(-14.1, 12.2, 0), signColor, nil, FLAT)
+	ModelKit.label(sign, Enum.NormalId.Left, signText, Color3.new(1, 1, 1))
 
 	-- Ústředna EPS a blikající maják u vstupu
 	local eps = k:block("EpsPanel", Vector3.new(0.6, 2.6, 1.8), CFrame.new(-14.2, 4.2, -9), Color3.fromRGB(220, 222, 226), METAL, SOLID)
@@ -4438,66 +4529,71 @@ function FactoryBuilder.Build(container: Instance, origin: CFrame, variant: stri
 	local drain = k:block("Drain1", Vector3.new(2.0, 0.14, 2.0), CFrame.new(-18.5, 0.12, 0), Color3.fromRGB(22, 24, 28), METAL, SOLID)
 	prompt(drain, "Utěsnit vpusť (rychloucpávka)", "Kanálová vpusť", 1.0)
 
-	-- Zásobník, chladicí agregát a potrubí čpavku uvnitř haly
-	k:cyl("AmmoniaTank", 10, 4.4, CFrame.new(6, 3.2, -7), STEEL, METAL)
-	k:block("ChillerUnit", Vector3.new(3.2, 4.6, 4.2), CFrame.new(-10.5, 2.5, -7), STEEL, METAL, SOLID)
-	k:block("ChillerGrille", Vector3.new(0.15, 2.8, 3.0), CFrame.new(-12.15, 2.7, -7), DARK, METAL, FLAT)
-	k:post("ChillerGauge", 0.16, 0.55, CFrame.new(-10.5, 5.05, -7), Color3.fromRGB(238, 240, 236), METAL, FLAT)
-	k:cyl("ChillerFlange", 0.22, 1.3, CFrame.new(-8.85, 2.8, -7), BLUE, METAL)
+	-- Zásobník, chladicí agregát, potrubí a ventil čpavku (jen v chladírně: Amoniak a EPS)
+	local valve: Part? = nil
+	if mode == "Amoniak" or mode == "FalesnyPoplach" then
+		k:cyl("AmmoniaTank", 10, 4.4, CFrame.new(6, 3.2, -7), STEEL, METAL)
+		k:block("ChillerUnit", Vector3.new(3.2, 4.6, 4.2), CFrame.new(-10.5, 2.5, -7), STEEL, METAL, SOLID)
+		k:block("ChillerGrille", Vector3.new(0.15, 2.8, 3.0), CFrame.new(-12.15, 2.7, -7), DARK, METAL, FLAT)
+		k:post("ChillerGauge", 0.16, 0.55, CFrame.new(-10.5, 5.05, -7), Color3.fromRGB(238, 240, 236), METAL, FLAT)
+		k:cyl("ChillerFlange", 0.22, 1.3, CFrame.new(-8.85, 2.8, -7), BLUE, METAL)
 
-	if mode == "Amoniak" then
-		-- Poškozené potrubí mezi ventilem a chladicím agregátem
-		k:cyl("AmmoniaPipe", 7.8, 0.6, CFrame.new(-2.9, 2.8, -7), YELLOW, METAL)
-		local pBreak = k:cyl("PipeBreak", 0.25, 0.72, CFrame.new(-6.85, 2.8, -7), DARK, METAL)
-		local jet = Instance.new("ParticleEmitter")
-		jet.Name = "UnikCpevku"
-		jet.Texture = "rbxasset://textures/particles/smoke_main.dds"
-		jet.Color = ColorSequence.new(Color3.fromRGB(240, 248, 255), Color3.fromRGB(205, 224, 238))
-		jet.Transparency = NumberSequence.new(0.35, 1)
-		jet.Size = NumberSequence.new(0.5, 3.6)
-		jet.Speed = NumberRange.new(12, 18)
-		jet.SpreadAngle = Vector2.new(25, 25)
-		jet.Lifetime = NumberRange.new(0.8, 1.6)
-		jet.Rate = 60
-		jet.Parent = pBreak
-		k:cyl("AmmoniaPipeBroken", 1.6, 0.6, CFrame.new(-8.2, 2.55, -6.9) * CFrame.Angles(0, 0, math.rad(16)), YELLOW, METAL)
-	else
-		-- Ve variantě s planým poplachem EPS je potrubí nepoškozené
-		k:cyl("AmmoniaPipe", 10, 0.6, CFrame.new(-4, 2.8, -7), YELLOW, METAL)
-	end
-
-	-- Modrý přírubový šoupátkový ventil s otáčivým ručním kolem
-	local VALVE_BLUE = Color3.fromRGB(28, 78, 178)
-	for _, fx in ipairs({ -4.65, -3.35 }) do
-		k:cyl("ValveFlange", 0.22, 1.55, CFrame.new(fx, 2.8, -7), VALVE_BLUE, METAL)
-	end
-	local valve = k:block("AmmoniaValve", Vector3.new(1.15, 1.45, 1.15), CFrame.new(-4, 3.0, -7), VALVE_BLUE, METAL, SOLID)
-	k:block("ValveBonnet", Vector3.new(0.85, 0.55, 0.85), CFrame.new(-4, 3.85, -7), VALVE_BLUE, METAL, FLAT)
-	for _, bx in ipairs({ -0.32, 0.32 }) do
-		for _, bz in ipairs({ -0.32, 0.32 }) do
-			k:post("ValveBolt", 0.1, 0.12, CFrame.new(-4 + bx, 4.17, -7 + bz), STEEL, METAL, FLAT)
+		if mode == "Amoniak" then
+			-- Poškozené potrubí mezi ventilem a chladicím agregátem
+			k:cyl("AmmoniaPipe", 7.8, 0.6, CFrame.new(-2.9, 2.8, -7), YELLOW, METAL)
+			local pBreak = k:cyl("PipeBreak", 0.25, 0.72, CFrame.new(-6.85, 2.8, -7), DARK, METAL)
+			local jet = Instance.new("ParticleEmitter")
+			jet.Name = "UnikCpevku"
+			jet.Texture = "rbxasset://textures/particles/smoke_main.dds"
+			jet.Color = ColorSequence.new(Color3.fromRGB(240, 248, 255), Color3.fromRGB(205, 224, 238))
+			jet.Transparency = NumberSequence.new(0.35, 1)
+			jet.Size = NumberSequence.new(0.5, 3.6)
+			jet.Speed = NumberRange.new(12, 18)
+			jet.SpreadAngle = Vector2.new(25, 25)
+			jet.Lifetime = NumberRange.new(0.8, 1.6)
+			jet.Rate = 60
+			jet.Parent = pBreak
+			k:cyl("AmmoniaPipeBroken", 1.6, 0.6, CFrame.new(-8.2, 2.55, -6.9) * CFrame.Angles(0, 0, math.rad(16)), YELLOW, METAL)
+		else
+			-- Ve variantě s planým poplachem EPS je potrubí nepoškozené
+			k:cyl("AmmoniaPipe", 10, 0.6, CFrame.new(-4, 2.8, -7), YELLOW, METAL)
 		end
+
+		-- Modrý přírubový šoupátkový ventil s otáčivým ručním kolem
+		local VALVE_BLUE = Color3.fromRGB(28, 78, 178)
+		for _, fx in ipairs({ -4.65, -3.35 }) do
+			k:cyl("ValveFlange", 0.22, 1.55, CFrame.new(fx, 2.8, -7), VALVE_BLUE, METAL)
+		end
+		valve = k:block("AmmoniaValve", Vector3.new(1.15, 1.45, 1.15), CFrame.new(-4, 3.0, -7), VALVE_BLUE, METAL, SOLID)
+		k:block("ValveBonnet", Vector3.new(0.85, 0.55, 0.85), CFrame.new(-4, 3.85, -7), VALVE_BLUE, METAL, FLAT)
+		for _, bx in ipairs({ -0.32, 0.32 }) do
+			for _, bz in ipairs({ -0.32, 0.32 }) do
+				k:post("ValveBolt", 0.1, 0.12, CFrame.new(-4 + bx, 4.17, -7 + bz), STEEL, METAL, FLAT)
+			end
+		end
+		k:post("ValveStem", 0.5, 0.24, CFrame.new(-4, 4.25, -7), Color3.fromRGB(165, 132, 62), METAL)
+		local wheelModel = Instance.new("Model")
+		wheelModel.Name = "ValveWheel"
+		local wk = ModelKit.new(wheelModel, origin)
+		local pivot = wk:block("WheelPivot", Vector3.new(0.1, 0.1, 0.1), CFrame.new(-4, 4.48, -7), VALVE_BLUE, METAL, { Trans = 1, Shadow = false })
+		wheelModel.PrimaryPart = pivot
+		wk:post("WheelHub", 0.2, 0.34, CFrame.new(-4, 4.48, -7), VALVE_BLUE, METAL)
+		wk:post("WheelNut", 0.12, 0.16, CFrame.new(-4, 4.6, -7), STEEL, METAL, FLAT)
+		for i = 0, 2 do
+			local a = math.rad(i * 120)
+			wk:block("WheelSpoke", Vector3.new(0.14, 0.12, 0.9), CFrame.new(-4 + math.sin(a) * 0.42, 4.48, -7 + math.cos(a) * 0.42) * CFrame.Angles(0, a, 0), VALVE_BLUE, METAL, FLAT)
+		end
+		for i = 0, 11 do
+			local a = i * (math.pi * 2 / 12)
+			wk:block("WheelRim", Vector3.new(0.48, 0.15, 0.16), CFrame.new(-4 + math.cos(a) * 0.85, 4.48, -7 + math.sin(a) * 0.85) * CFrame.Angles(0, -a + math.pi / 2, 0), VALVE_BLUE, METAL, FLAT)
+		end
+		wheelModel.Parent = model
 	end
-	k:post("ValveStem", 0.5, 0.24, CFrame.new(-4, 4.25, -7), Color3.fromRGB(165, 132, 62), METAL)
-	local wheelModel = Instance.new("Model")
-	wheelModel.Name = "ValveWheel"
-	local wk = ModelKit.new(wheelModel, origin)
-	local pivot = wk:block("WheelPivot", Vector3.new(0.1, 0.1, 0.1), CFrame.new(-4, 4.48, -7), VALVE_BLUE, METAL, { Trans = 1, Shadow = false })
-	wheelModel.PrimaryPart = pivot
-	wk:post("WheelHub", 0.2, 0.34, CFrame.new(-4, 4.48, -7), VALVE_BLUE, METAL)
-	wk:post("WheelNut", 0.12, 0.16, CFrame.new(-4, 4.6, -7), STEEL, METAL, FLAT)
-	for i = 0, 2 do
-		local a = math.rad(i * 120)
-		wk:block("WheelSpoke", Vector3.new(0.14, 0.12, 0.9), CFrame.new(-4 + math.sin(a) * 0.42, 4.48, -7 + math.cos(a) * 0.42) * CFrame.Angles(0, a, 0), VALVE_BLUE, METAL, FLAT)
-	end
-	for i = 0, 11 do
-		local a = i * (math.pi * 2 / 12)
-		wk:block("WheelRim", Vector3.new(0.48, 0.15, 0.16), CFrame.new(-4 + math.cos(a) * 0.85, 4.48, -7 + math.sin(a) * 0.85) * CFrame.Angles(0, -a + math.pi / 2, 0), VALVE_BLUE, METAL, FLAT)
-	end
-	wheelModel.Parent = model
 
 	if mode == "Amoniak" then
-		prompt(valve, "Uzavřít ventil čpavku (s IDP)", "Přívod amoniaku (NH3)", 1.2)
+		if valve then
+			prompt(valve, "Uzavřít ventil čpavku (s IDP)", "Přívod amoniaku (NH3)", 1.2)
+		end
 		-- Mrak amoniaku (lehčí než vzduch — stoupá vzhůru; sráží se vodní mlhou)
 		local cloud = k:block("AmmoniaCloud", Vector3.new(12, 7, 12), CFrame.new(-7.0, 3.2, -5.5), Color3.fromRGB(235, 245, 250), nil, { Trans = 1, Shadow = false, Query = true })
 		CollectionService:AddTag(cloud, "AmmoniaCloud")
@@ -4526,6 +4622,96 @@ function FactoryBuilder.Build(container: Instance, origin: CFrame, variant: stri
 		end
 		sock.Parent = model
 		pole.Name = "WindPole"
+	elseif mode == "Chlor" then
+		-- Větrný rukáv mimo silnici (x ≈ 17, obrubník je na 14,8)
+		local pole = k:post("WindPole", 10, 0.24, CFrame.new(-21, 5, 18), Color3.fromRGB(238, 238, 240), METAL, SOLID)
+		local sock = Instance.new("Model")
+		sock.Name = "Rukav"
+		local sk = ModelKit.new(sock, origin * CFrame.new(-21, 9.8, 18))
+		local hub = sk:block("Osa", Vector3.one * 0.3, CFrame.identity, DARK, METAL, FLAT)
+		sock.PrimaryPart = hub
+		for i = 0, 3 do
+			sk:cyl("Dil", 1.1, 1.4 - i * 0.2, CFrame.new(0, 0, -0.8 - i * 1.1) * CFrame.Angles(0, math.rad(90), 0), if i % 2 == 0 then Color3.fromRGB(200, 30, 30) else Color3.new(1, 1, 1), nil, FLAT)
+		end
+		sock.Parent = model
+		pole.Name = "WindPole"
+
+		-- Dveře do provozní budovy: varovat osoby k přesunu do horních pater (ML L.16 odst. 8c)
+		local adminDoor = k:block("AdminDoor", Vector3.new(0.35, 6.4, 3.0), CFrame.new(-14.1, 3.4, -14.2), Color3.fromRGB(96, 62, 40), Enum.Material.Wood, SOLID)
+		prompt(adminDoor, "Varovat osoby (přesun do horních pater)", "Provozní budova (ML L.16)", 1.0)
+
+		-- Šedý tlakový sud s chlorem na ocelových podložkách (žlutý a tyrkysový pruh dle ML L.16 odst. 5a, UN 1017 / 265)
+		for _, cx in ipairs({ -5.0, -2.0 }) do
+			k:block("DrumCradle", Vector3.new(0.5, 0.9, 3.4), CFrame.new(cx, 0.85, -5.0), DARK, METAL, SOLID)
+		end
+		local drum = k:cyl("ChlorineDrum", 6.2, 3.2, CFrame.new(-3.5, 2.0, -5.0), Color3.fromRGB(142, 146, 152), METAL)
+		k:cyl("ChlorineBandYellow", 0.7, 3.28, CFrame.new(-5.8, 2.0, -5.0), Color3.fromRGB(238, 202, 32), METAL, FLAT)
+		k:cyl("ChlorineBandTeal", 0.5, 3.28, CFrame.new(-6.35, 2.0, -5.0), Color3.fromRGB(48, 168, 178), METAL, FLAT)
+		k:post("ChlorineSignPost", 4.6, 0.16, CFrame.new(-7.6, 2.5, -1.6), STEEL, METAL, SOLID)
+		local placard = k:block("ChlorinePlacard", Vector3.new(0.12, 1.5, 2.2), CFrame.new(-7.75, 4.2, -1.6), Color3.fromRGB(240, 128, 22), nil, FLAT)
+		ModelKit.label(placard, Enum.NormalId.Left, "265\n1017", Color3.new(0, 0, 0))
+		local pp = prompt(placard, "Přečíst výstražný štítek (265 / 1017)", "Výstražná tabulka ADR", 0.5)
+		pp.MaxActivationDistance = 10
+		drum.Name = "ChlorineDrum"
+
+		-- Prasklá armatura na čele sudu (utěsnění těsnicím klínem)
+		local leak = k:post("ChlorineLeak", 0.9, 0.7, CFrame.new(-6.8, 1.9, -5.0), DARK, METAL, SOLID)
+		local lp = prompt(leak, "Utěsnit únik chloru (těsnicí klín)", "Armatura sudu s chlorem (Cl2)", 1.2)
+		lp.MaxActivationDistance = 9
+		local cjet = Instance.new("ParticleEmitter")
+		cjet.Name = "ChlorJet"
+		cjet.Texture = "rbxasset://textures/particles/smoke_main.dds"
+		cjet.Color = ColorSequence.new(Color3.fromRGB(186, 220, 68), Color3.fromRGB(148, 188, 52))
+		cjet.Transparency = NumberSequence.new(0.35, 1)
+		cjet.Size = NumberSequence.new(0.8, 3.8)
+		cjet.Speed = NumberRange.new(8, 13)
+		cjet.Acceleration = Vector3.new(0, -2.0, 0) -- těžší než vzduch
+		cjet.SpreadAngle = Vector2.new(25, 25)
+		cjet.Lifetime = NumberRange.new(1.0, 1.8)
+		cjet.Rate = 55
+		cjet.Parent = leak
+
+		-- Louže zkapalněného chloru pod sudem: ZÁKAZ stříkat vodu! (ML L.16 odst. 10c)
+		local pool = k:post("ChlorinePool", 0.08, 7.6, CFrame.new(-7.0, 0.44, -4.6), Color3.fromRGB(184, 212, 82), Enum.Material.SmoothPlastic, { Trans = 0.2, Refl = 0.2, Shadow = false, Query = true })
+		CollectionService:AddTag(pool, "ChlorinePool")
+
+		-- Nízký žlutozelený mrak plynného chloru (2,5× těžší než vzduch — drží se u země!)
+		local cloud = k:block("ChlorineCloud", Vector3.new(14, 4.5, 14), CFrame.new(-5.0, 1.8, -4.0), Color3.fromRGB(178, 214, 72), nil, { Trans = 1, Shadow = false, Query = true })
+		CollectionService:AddTag(cloud, "ChlorineCloud")
+		cloud:SetAttribute("Concentration", 100)
+		local vapor = Instance.new("ParticleEmitter")
+		vapor.Name = "ChlorPary"
+		vapor.Texture = "rbxasset://textures/particles/smoke_main.dds"
+		vapor.Color = ColorSequence.new(Color3.fromRGB(178, 214, 72), Color3.fromRGB(132, 168, 48))
+		vapor.Transparency = NumberSequence.new(0.4, 1)
+		vapor.Size = NumberSequence.new(4.2, 8.5)
+		vapor.Speed = NumberRange.new(2, 4.5)
+		vapor.Acceleration = Vector3.new(0, -1.5, 0) -- těžší než vzduch: klesá k zemi
+		vapor.Lifetime = NumberRange.new(2.5, 4.2)
+		vapor.Rate = 60
+		vapor.Parent = cloud
+	elseif mode == "Prach" then
+		-- Silo na piliny/mouku, dřevoobráběcí stroj, odsávací potrubí a usazená vrstva prachu
+		local silo = k:post("DustSilo", 12.0, 6.2, CFrame.new(6, 6.2, -8), STEEL, METAL, SOLID)
+		CollectionService:AddTag(silo, "ThermalTarget")
+		silo:SetAttribute("SurfaceTemp", 120)
+		local machine = k:block("WoodMachine", Vector3.new(4.6, 3.8, 5.2), CFrame.new(-4, 2.2, 6), Color3.fromRGB(64, 96, 128), METAL, SOLID)
+		machine.Name = "WoodMachine"
+		local duct = k:tube("ExtractionDuct", Vector3.new(-4, 4.2, 6), Vector3.new(5.5, 6.8, -7.5), 0.75, STEEL, METAL)
+		CollectionService:AddTag(duct, "ThermalTarget")
+		duct:SetAttribute("SurfaceTemp", 110)
+		k:block("DustLayer", Vector3.new(12, 0.12, 14), CFrame.new(-1, 0.44, 1.5), Color3.fromRGB(194, 162, 114), Enum.Material.Sand, FLAT)
+		if addFire then
+			for _, f in ipairs({
+				{ Name = "DustFloorFire", Size = Vector3.new(4.2, 1.2, 4.2), Pos = CFrame.new(-3.5, 1.1, 3.0), Heat = 540, Fuel = 65 },
+				{ Name = "DustDuctFire", Size = Vector3.new(3.0, 1.8, 3.0), Pos = CFrame.new(1.5, 5.2, -1.0), Heat = 580, Fuel = 55 },
+				{ Name = "DustSiloFire", Size = Vector3.new(3.8, 2.0, 3.8), Pos = CFrame.new(4.2, 2.2, -6.0), Heat = 600, Fuel = 60 },
+			}) do
+				local node = addFire(f.Name, f.Size, origin * f.Pos, "Solid", f.Heat, f.Fuel, nil, model)
+				node:SetAttribute("IsDust", true)
+				CollectionService:AddTag(node, "DustFire")
+			end
+		end
 	else
 		-- Planý poplach EPS: vadné čidlo č. 4 uvnitř haly
 		local sensor = k:post("FaultySensor", 0.5, 1.1, CFrame.new(2, 13.6, 4), Color3.fromRGB(240, 240, 240), nil, FLAT)
@@ -7290,10 +7476,10 @@ function ProceduralBuilder.BuildGasPipeScenario(container: Instance): Model
 	return GasPipeBuilder.Build(container, CFrame.new(26, 0, -40))
 end
 
--- Scénář G: průmyslový komplex (továrna) — únik amoniaku (ML L.15) nebo planý poplach EPS
+-- Scénář G: průmyslový komplex (továrna) — únik amoniaku (ML L.15), chloru (ML L.16), hořlavých prachů (ML P.34) nebo planý poplach EPS
 function ProceduralBuilder.BuildFactoryScenario(container: Instance, variant: string?): Model
 	ProceduralBuilder.BuildEnvironment(container)
-	return FactoryBuilder.Build(container, CFrame.new(38, 0, -36), variant)
+	return FactoryBuilder.Build(container, CFrame.new(38, 0, -36), variant, addFireNode)
 end
 
 return ProceduralBuilder
@@ -10771,7 +10957,9 @@ local Remotes = require(Shared:WaitForChild("Net"):WaitForChild("Remotes"))
 local Core = script.Parent.Parent:WaitForChild("Core")
 local InstructorService = require(Core:WaitForChild("InstructorService"))
 local DeconBuilder = require(Core:WaitForChild("DeconBuilder"))
+local FireService = require(script.Parent:WaitForChild("FireService"))
 local HoseService = require(script.Parent:WaitForChild("HoseService"))
+local NozzleServerService = require(script.Parent:WaitForChild("NozzleServerService"))
 
 local FactoryService = {}
 
@@ -10790,6 +10978,22 @@ end
 
 local function flatDist(a: Vector3, b: Vector3): number
 	return ((a - b) * Vector3.new(1, 0, 1)).Magnitude
+end
+
+local function updateChlorineSurvey(model: Model)
+	local count = (if model:GetAttribute("PlacardSeen") == true then 1 else 0) + (if model:GetAttribute("GasMeasured") == true then 1 else 0)
+	model:SetAttribute("SurveyCount", count)
+	setStep(model, "SurveyDone", count == 2, "Průzkum úniku chloru dokončen (štítek 265/1017 + detektor Cl2).")
+end
+
+local function markChlorinePlacard(model: Model, player: Player)
+	if model:GetAttribute("PlacardSeen") == true then
+		return
+	end
+	model:SetAttribute("PlacardSeen", true)
+	InstructorService.Notify(player, "Identifikace látky", "ADR 265 / UN 1017 — jedovatý chlor (Cl2), 2,5× těžší než vzduch.")
+	InstructorService.LogEvent(string.format("%s přečetl štítek 265 / 1017 (chlor, Cl2).", player.Name))
+	updateChlorineSurvey(model)
 end
 
 local function bindPrompt(model: Model, name: string, fn: (Player, BasePart) -> boolean)
@@ -10817,7 +11021,11 @@ end
 local function placeDecon(player: Player, target: Vector3)
 	local active = Workspace:FindFirstChild("ActiveScenario")
 	local model = active and active:FindFirstChild("ScenarioFactory")
-	if not model or not model:IsA("Model") or not model.PrimaryPart or model:GetAttribute("Variant") ~= "Amoniak" then
+	if not model or not model:IsA("Model") or not model.PrimaryPart then
+		return
+	end
+	local mode = model:GetAttribute("Variant")
+	if mode ~= "Amoniak" and mode ~= "Chlor" then
 		return
 	end
 	local char = player.Character
@@ -10828,7 +11036,7 @@ local function placeDecon(player: Player, target: Vector3)
 	local center = model.PrimaryPart.Position
 	local out = (target - center) * Vector3.new(1, 0, 1)
 	local metres = out.Magnitude / Config.STUDS_PER_METER
-	local zMin = Config.Factory.ZONE_RADIUS
+	local zMin = if mode == "Chlor" then Config.Factory.CHLORINE_ZONE_RADIUS else Config.Factory.ZONE_RADIUS
 	local zMax = zMin + 10
 	if metres < zMin or metres > zMax then
 		InstructorService.Notify(player, "Dekontaminace", string.format("Stanoviště patří na hranici zóny, %d až %d m od haly. Tady je to %d m.", zMin, zMax, math.floor(metres)))
@@ -10978,6 +11186,32 @@ function FactoryService.Bind(model: Model)
 				end
 			end)
 		end
+	elseif mode == "Chlor" then
+		bindPrompt(model, "ChlorinePlacard", function(player)
+			markChlorinePlacard(model, player)
+			return true
+		end)
+		bindPrompt(model, "AdminDoor", function(player)
+			setStep(model, "ShelterDone", true, "Osoby v provozní budově varovány: zavřít okna a přesunout se do horních pater (ML L.16).")
+			InstructorService.Notify(player, "Varování osob (ML L.16)", "Chlor je těžší než vzduch — osoby se přesouvají do horních pater se zavřenými okny.")
+			return true
+		end)
+		bindPrompt(model, "ChlorineLeak", function(player, leak)
+			local wedge = player.Character and player.Character:FindFirstChild("TesniciKlin")
+			if not wedge then
+				InstructorService.Notify(player, "Vybavení", "K utěsnění úniku chloru vezměte těsnicí klín / bandáž z pravé rolety CAS.")
+				return false
+			end
+			wedge:Destroy()
+			local jet = leak:FindFirstChild("ChlorJet")
+			if jet and jet:IsA("ParticleEmitter") then
+				jet.Enabled = false
+			end
+			setStep(model, "LeakStopped", true, "Únik chloru ze sudu byl provizorně utěsněn těsnicím klínem.")
+			return true
+		end)
+	elseif mode == "Prach" then
+		-- Zásah probíhá pomocí CENTRAL STOP, mlhového proudu a termokamery
 	else
 		bindPrompt(model, "EpsPanel", function(player)
 			if model:GetAttribute("EpsChecked") ~= true then
@@ -11010,6 +11244,13 @@ function FactoryService.Init()
 			placeDecon(player, cf.Position)
 		end
 	end)
+	Remotes.Get("BinocularsSpot").OnServerEvent:Connect(function(player, target)
+		local active = Workspace:FindFirstChild("ActiveScenario")
+		local model = active and active:FindFirstChild("ScenarioFactory")
+		if model and model:IsA("Model") and model:GetAttribute("Variant") == "Chlor" and typeof(target) == "Instance" and target.Name == "ChlorinePlacard" and target:IsDescendantOf(model) then
+			markChlorinePlacard(model, player)
+		end
+	end)
 	Players.PlayerRemoving:Connect(function(player)
 		exposed[player] = nil
 	end)
@@ -11036,10 +11277,13 @@ function FactoryService.Init()
 		model:SetAttribute("CasDistance", math.floor(distM))
 		local placed = not Arrival.EnRoute() and cas ~= nil and cas:GetAttribute("Gear") == "P"
 		local secured = cas ~= nil and cas:GetAttribute("ChocksPlaced") == true and cas:GetAttribute("HandbrakeSet") == true and cas:GetAttribute("BeaconsOn") == true
-		local minCasDist = if mode == "FalesnyPoplach" then Config.Tactics.CAS_MIN_SAFE_DISTANCE else Config.Factory.CAS_DISTANCE
+		local minCasDist = if mode == "FalesnyPoplach"
+			then Config.Tactics.CAS_MIN_SAFE_DISTANCE
+			elseif mode == "Prach" then Config.Factory.DUST_CAS_DISTANCE
+			else Config.Factory.CAS_DISTANCE
 		local wind = active:GetAttribute("WindDirection")
 		local upwind = true
-		if mode == "Amoniak" and chassis and typeof(wind) == "Vector3" then
+		if (mode == "Amoniak" or mode == "Chlor") and chassis and typeof(wind) == "Vector3" then
 			local toCas = (chassis.Position - center) * Vector3.new(1, 0, 1)
 			upwind = toCas.Magnitude > 1 and toCas.Unit:Dot(wind) < 0
 			model:SetAttribute("CasUpwind", upwind)
@@ -11047,7 +11291,7 @@ function FactoryService.Init()
 				InstructorService.TriggerRule("FACTORY_CAS_DOWNWIND")
 			end
 		end
-		setStep(model, "CasDone", placed and secured and upwind and distM >= minCasDist, if mode == "Amoniak" then "CAS stojí na návětrné straně v bezpečném odstupu ≥ 50 m." else string.format("CAS stojí v bezpečném odstupu ≥ %d m.", minCasDist))
+		setStep(model, "CasDone", placed and secured and upwind and distM >= minCasDist, if mode == "Amoniak" or mode == "Chlor" then "CAS stojí na návětrné straně v bezpečném odstupu ≥ 50 m." else string.format("CAS stojí v bezpečném odstupu ≥ %d m.", minCasDist))
 
 		if mode == "Amoniak" then
 			local sock = model:FindFirstChild("Rukav")
@@ -11138,6 +11382,150 @@ function FactoryService.Init()
 				end
 				if all then
 					setStep(model, "AllDone", true, "Únik amoniaku je zlikvidován.")
+				end
+			end
+		elseif mode == "Chlor" then
+			local sock = model:FindFirstChild("Rukav")
+			if sock and sock:IsA("Model") and typeof(wind) == "Vector3" then
+				local at = sock:GetPivot().Position
+				sock:PivotTo(CFrame.lookAt(at, at + wind))
+			end
+			local spans: { Cordon.Span } = {}
+			for _, tape in ipairs(active:GetChildren()) do
+				local a, b = tape:GetAttribute("From"), tape:GetAttribute("To")
+				if tape.Name == "DeployedTape" and typeof(a) == "Vector3" and typeof(b) == "Vector3" then
+					table.insert(spans, { A = a, B = b })
+				end
+			end
+			local covered = Cordon.Covered(center, spans, Config.Factory.CHLORINE_ZONE_RADIUS * Config.STUDS_PER_METER, 72)
+			local zoneDone = covered >= 70
+			model:SetAttribute("ZonePercent", if zoneDone then 100 else math.floor(covered / 72 * 100))
+			setStep(model, "ZoneDone", zoneDone, "Nebezpečná zóna 30 m pro chlor je vytyčená páskou.")
+
+			local cloud = model:FindFirstChild("ChlorineCloud")
+			local conc = if cloud then ((cloud:GetAttribute("Concentration") or 0) :: number) else 0
+			if model:GetAttribute("LeakStopped") ~= true and cloud and conc < 100 then
+				conc = math.min(100, conc + 6 * stepDt)
+				cloud:SetAttribute("Concentration", conc)
+			end
+			model:SetAttribute("ChlorinePercent", math.max(0, math.round(conc)))
+			if cloud then
+				local vapor = cloud:FindFirstChild("ChlorPary")
+				if vapor and vapor:IsA("ParticleEmitter") then
+					vapor.Enabled = conc > 1
+					vapor.Rate = math.max(0, conc * 0.6)
+				end
+			end
+			if conc <= 5 then
+				setStep(model, "KnockdownDone", true, "Mrak plynného chloru byl zředěn vodní mlhou.")
+			elseif model:GetAttribute("KnockdownDone") == true then
+				model:SetAttribute("KnockdownDone", false)
+			end
+			local cloudPos = if cloud and cloud:IsA("BasePart") then cloud.Position else center
+			local detRadius = Config.Factory.CHLORINE_RADIUS * 1.4
+			for _, p in ipairs(Players:GetPlayers()) do
+				local char = p.Character
+				local root = char and char.PrimaryPart
+				local hum = char and char:FindFirstChildOfClass("Humanoid")
+				local lel = 0
+				if root and conc > 0 then
+					local detDist = flatDist(root.Position, cloudPos) / Config.STUDS_PER_METER
+					if detDist < detRadius then
+						lel = math.clamp(math.round((1 - detDist / detRadius) * conc * 0.6), 0, 100)
+					end
+				end
+				p:SetAttribute("GasUnit", "ppm Cl2")
+				p:SetAttribute("GasLel", lel)
+				if root and lel >= 1 and char:FindFirstChild("DetektorPlynu") and model:GetAttribute("GasMeasured") ~= true then
+					model:SetAttribute("GasMeasured", true)
+					InstructorService.LogEvent("Detektor plynů naměřil koncentraci chloru (ppm Cl2).")
+					updateChlorineSurvey(model)
+				end
+				if root and hum and hum.Health > 0 and conc > 5 then
+					local dM = flatDist(root.Position, center) / Config.STUDS_PER_METER
+					if dM < Config.Factory.CHLORINE_RADIUS then
+						exposed[p] = true
+						local masked = p:GetAttribute("ScbaMaskOn") == true and ((p:GetAttribute("ScbaAirBar") or 0) :: number) > 0
+						if masked then
+							setStep(model, "MaskDone", true, "Hasič zasahuje v mraku chloru s maskou IDP.")
+						else
+							InstructorService.TriggerRule("CHLORINE_NO_MASK", p)
+							hum:TakeDamage(Config.Factory.CHLORINE_DAMAGE * stepDt)
+						end
+					end
+				end
+				if p:GetAttribute("Down") == true then
+					exposed[p] = nil
+				end
+			end
+			local deconWater = hasDeconWater(model)
+			model:SetAttribute("DeconWater", deconWater)
+			local deconLeft = 0
+			for _ in pairs(exposed) do
+				deconLeft += 1
+			end
+			model:SetAttribute("DeconLeft", deconLeft)
+			setStep(model, "DeconDone", model:GetAttribute("DeconBuilt") == true and deconWater and rinsed > 0 and deconLeft == 0, "Hasiči, kteří byli v zóně, prošli dekontaminačním stanovištěm.")
+			if model:GetAttribute("AllDone") ~= true then
+				local all = true
+				for _, s in ipairs({ "CasDone", "SurveyDone", "ZoneDone", "DrainsDone", "ShelterDone", "MaskDone", "LeakStopped", "KnockdownDone", "DeconDone" }) do
+					if model:GetAttribute(s) ~= true then
+						all = false
+						break
+					end
+				end
+				if all then
+					setStep(model, "AllDone", true, "Únik chloru (UN 1017) je zlikvidován.")
+				end
+			end
+		elseif mode == "Prach" then
+			local left = 0
+			for _, child in ipairs(model:GetChildren()) do
+				if child:GetAttribute("IsDust") == true and FireService.IsBurning(child) then
+					left += 1
+				end
+			end
+			model:SetAttribute("FiresLeft", left)
+			setStep(model, "FiresDone", left == 0, "Všechna ohniska hořlavého prachu jsou uhašená.")
+			if model:GetAttribute("WaterDone") ~= true and NozzleServerService.IsChargedLineNear(center, 35) then
+				setStep(model, "WaterDone", true, "Mlhový proud je připravený u haly.")
+			end
+			local silo = model:FindFirstChild("DustSilo")
+			local duct = model:FindFirstChild("ExtractionDuct")
+			for _, p in ipairs(Players:GetPlayers()) do
+				p:SetAttribute("GasLel", 0)
+				local char = p.Character
+				local root = char and char.PrimaryPart
+				if root then
+					local dM = flatDist(root.Position, center) / Config.STUDS_PER_METER
+					if dM < 30 then
+						setStep(model, "SurveyDone", true, "Průzkum požáru hořlavých prachů dokončen.")
+					end
+					if dM < 18 then
+						local masked = p:GetAttribute("ScbaMaskOn") == true and ((p:GetAttribute("ScbaAirBar") or 0) :: number) > 0
+						if masked then
+							setStep(model, "MaskDone", true, "Hasič zasahuje v hale s maskou IDP.")
+						end
+					end
+					if model:GetAttribute("FiresDone") == true and char:FindFirstChild("Termokamera") then
+						local nearSilo = silo and silo:IsA("BasePart") and (root.Position - silo.Position).Magnitude < 22
+						local nearDuct = duct and duct:IsA("BasePart") and (root.Position - duct.Position).Magnitude < 22
+						if nearSilo or nearDuct then
+							setStep(model, "ThermalDone", true, "Silo i odsávací potrubí zkontrolováno termokamerou (ML P.34).")
+						end
+					end
+				end
+			end
+			if model:GetAttribute("AllDone") ~= true then
+				local all = true
+				for _, s in ipairs({ "CasDone", "SurveyDone", "PowerDone", "MaskDone", "WaterDone", "FiresDone", "ThermalDone" }) do
+					if model:GetAttribute(s) ~= true then
+						all = false
+						break
+					end
+				end
+				if all then
+					setStep(model, "AllDone", true, "Požár hořlavých prachů je zlikvidován.")
 				end
 			end
 		else
@@ -11291,7 +11679,7 @@ function FireService.ApplyWaterToPart(
 		return
 	end
 	local flowScale = flowLpm / Config.Water.DEFAULT_FLOW
-	if hitPart:GetAttribute("SurfaceTemp") ~= nil or CollectionService:HasTag(hitPart, "CompartmentZone") or CollectionService:HasTag(hitPart, "AmmoniaCloud") then
+	if hitPart:GetAttribute("SurfaceTemp") ~= nil or CollectionService:HasTag(hitPart, "CompartmentZone") or CollectionService:HasTag(hitPart, "AmmoniaCloud") or CollectionService:HasTag(hitPart, "ChlorineCloud") then
 		markHit(hitPart, pattern, flowLpm)
 	end
 
@@ -11343,6 +11731,31 @@ function FireService.ApplyWaterToPart(
 		return
 	end
 
+	-- 2d. Louže zkapalněného chloru reaguje s vodou — zrychluje odpařování (BŘ ML L.16 odst. 10c)
+	if CollectionService:HasTag(hitPart, "ChlorinePool") then
+		InstructorService.TriggerRule("CHLORINE_WATER_POOL", shooter)
+		local factory = hitPart:FindFirstAncestor("ScenarioFactory")
+		local cloud = factory and factory:FindFirstChild("ChlorineCloud")
+		if cloud then
+			local conc = (cloud:GetAttribute("Concentration") or 0) :: number
+			cloud:SetAttribute("Concentration", math.min(100, conc + 25.0 * dt))
+		end
+		return
+	end
+
+	-- 2e. Ředění mraku plynného chloru vodní mlhou / clonou (BŘ ML L.16 odst. 9b)
+	if CollectionService:HasTag(hitPart, "ChlorineCloud") then
+		if pattern == Config.NozzlePatterns.FOG or pattern == Config.NozzlePatterns.SHIELD then
+			local conc = (hitPart:GetAttribute("Concentration") or 0) :: number
+			hitPart:SetAttribute("Concentration", math.max(0, conc - 24.0 * flowScale * dt))
+		end
+		local factory = hitPart:FindFirstAncestor("ScenarioFactory")
+		if factory and factory:GetAttribute("DrainsDone") ~= true then
+			InstructorService.TriggerRule("CHLORINE_DRAIN_POLLUTION", shooter)
+		end
+		return
+	end
+
 	-- 3. Přímý zásah ohniska FireNode
 	if not CollectionService:HasTag(hitPart, "FireNode") then
 		return
@@ -11360,6 +11773,26 @@ function FireService.ApplyWaterToPart(
 	local trafo = hitPart:FindFirstAncestor("ScenarioTrafo")
 	if trafo and trafo:GetAttribute("PowerOn") == true and shooter then
 		shock(shooter, "TRAFO_WATER_LIVE", Config.Trafo.WATER_DAMAGE, dt)
+	end
+
+	-- Speciální nebezpečí: požár hořlavých prachů + kompaktní proud = výbuch prachovzdušné směsi (BŘ ML P.34)
+	if hitPart:GetAttribute("IsDust") == true and pattern == Config.NozzlePatterns.COMPACT then
+		InstructorService.TriggerRule("DUST_EXPLOSION_STREAM", shooter)
+		hitPart:SetAttribute("Heat", math.min(900, heat + 140 * dt))
+		local exp = Instance.new("Explosion")
+		exp.Position = hitPart.Position
+		exp.BlastRadius = 10
+		exp.BlastPressure = 0
+		exp.DestroyJointRadiusPercent = 0
+		exp.ExplosionType = Enum.ExplosionType.NoCraters
+		exp.Parent = Workspace
+		if shooter and shooter.Character then
+			local hum = shooter.Character:FindFirstChildOfClass("Humanoid")
+			if hum then
+				hum:TakeDamage(18 * dt)
+			end
+		end
+		return
 	end
 
 	-- Speciální nebezpečí: vzkypění horkého kapalného paliva kompaktním proudem
@@ -11450,6 +11883,11 @@ function FireService.ApplyAgentToPart(node: BasePart, agentId: string, dt: numbe
 		return
 	end
 	if node:GetAttribute("Active") ~= true then
+		return
+	end
+	if node:GetAttribute("IsDust") == true then
+		InstructorService.TriggerRule("DUST_EXPLOSION_EXT", shooter)
+		node:SetAttribute("Heat", math.min(900, (node:GetAttribute("Heat") or 400) :: number + 60 * dt))
 		return
 	end
 	lastHosing[shooter] = os.clock()
@@ -15757,6 +16195,11 @@ local function applyJet(
 			FireService.ApplyWaterToPart(bottle, pattern, flow, stepDt, player)
 		end
 	end
+	for _, pool in ipairs(CollectionService:GetTagged("ChlorinePool")) do
+		if pool:IsA("BasePart") and WaterJet.HitsPool(trace, pool, hitDist) then
+			FireService.ApplyWaterToPart(pool, pattern, flow, stepDt, player)
+		end
+	end
 	for _, zone in ipairs(CollectionService:GetTagged("CompartmentZone")) do
 		if zone:IsA("BasePart") then
 			for i = 2, #trace.Points do
@@ -15869,6 +16312,32 @@ function NozzleServerService.ApplyStream(
 				or (toCloud.Magnitude > 0.1 and toCloud.Unit:Dot(dir) >= math.cos(halfAngleRad + 0.35))
 			if dist <= maxDist and aimed then
 				FireService.ApplyWaterToPart(cloud, pattern, flowAt(pattern, flow, dist), stepDt, player)
+			end
+		end
+	end
+
+	-- Mrak plynného chloru lze ředit mlhou / clonou; louže zkapalněného chloru ale reaguje s vodou!
+	for _, cloud in ipairs(CollectionService:GetTagged("ChlorineCloud")) do
+		if cloud:IsA("BasePart") then
+			local dist = zoneDistance(cloud, origin)
+			local toCloud = cloud.Position - origin
+			local aimed = dist <= 1.0
+				or rayEntersPart(origin, dir, maxDist, cloud)
+				or (toCloud.Magnitude > 0.1 and toCloud.Unit:Dot(dir) >= math.cos(halfAngleRad + 0.35))
+			if dist <= maxDist and aimed then
+				FireService.ApplyWaterToPart(cloud, pattern, flowAt(pattern, flow, dist), stepDt, player)
+			end
+		end
+	end
+	for _, pool in ipairs(CollectionService:GetTagged("ChlorinePool")) do
+		if pool:IsA("BasePart") then
+			local dist = zoneDistance(pool, origin)
+			local toPool = pool.Position - origin
+			local aimed = dist <= 1.0
+				or rayEntersPart(origin, dir, maxDist, pool)
+				or (toPool.Magnitude > 0.1 and toPool.Unit:Dot(dir) >= math.cos(halfAngleRad + 0.15))
+			if dist <= maxDist and aimed then
+				FireService.ApplyWaterToPart(pool, pattern, flowAt(pattern, flow, dist), stepDt, player)
 			end
 		end
 	end
@@ -16697,6 +17166,13 @@ end
 
 local function isLocalized(model: Model): boolean
 	if model.Name == "ScenarioFactory" then
+		local v = model:GetAttribute("Variant")
+		if v == "Chlor" then
+			return model:GetAttribute("LeakStopped") == true or model:GetAttribute("KnockdownDone") == true
+		elseif v == "Prach" then
+			local left = firesLeft(model)
+			return model:GetAttribute("FiresDone") == true or (left ~= nil and left <= 1)
+		end
 		return model:GetAttribute("ValveDone") == true or model:GetAttribute("KnockdownDone") == true
 	end
 	local left = firesLeft(model)
@@ -16710,6 +17186,12 @@ end
 -- GasDone a BatteryDone mají jen některé scénáře, jinde atribut chybí
 local function isLiquidated(model: Model): boolean
 	if model.Name == "ScenarioFactory" then
+		local v = model:GetAttribute("Variant")
+		if v == "Chlor" then
+			return model:GetAttribute("LeakStopped") == true and model:GetAttribute("KnockdownDone") == true
+		elseif v == "Prach" then
+			return model:GetAttribute("FiresDone") == true
+		end
 		return model:GetAttribute("ValveDone") == true and model:GetAttribute("KnockdownDone") == true
 	end
 	return model:GetAttribute("FiresDone") == true
@@ -16807,6 +17289,10 @@ local function onSurvey(player: Player, situationId: any, persons: any, profile:
 			reply = "Velitel zásahu, KOPIS rozumí. Zemní plyn (UN 1971, výbušný se vzduchem). Nehaste, vylučte zdroje zapálení, měřte % DMV a přivolejte technika plynu (24). Konec."
 		elseif profile.Id == "Factory" and model:GetAttribute("Variant") == "Amoniak" then
 			reply = "Velitel zásahu, KOPIS rozumí. Amoniak (UN 1005, Kemler 268 — toxický žíravý plyn lehčí než vzduch). Utěsněte kanalizaci, použijte CENTRAL STOP, srážejte páry mlhou a pracujte v IDP. Konec."
+		elseif profile.Id == "Factory" and model:GetAttribute("Variant") == "Chlor" then
+			reply = "Velitel zásahu, KOPIS rozumí. Chlor (UN 1017, Kemler 265 — jedovatý plyn 2,5× těžší než vzduch). Vytyčte zónu 30 m, nestříkejte vodu na kapalnou louži, přesuňte osoby do horních pater a utěsněte únik i kanalizaci. Konec."
+		elseif profile.Id == "Factory" and model:GetAttribute("Variant") == "Prach" then
+			reply = "Velitel zásahu, KOPIS rozumí. Požár hořlavých prachů (ML P.34). Vypněte odsávání (CENTRAL STOP), zákaz plného proudu, hasicích přístrojů i PPV — hrozí výbuch prachu! Haste jen roztříštěným / mlhovým proudem. Konec."
 		elseif profile.Id == "Factory" and model:GetAttribute("Variant") == "FalesnyPoplach" then
 			reply = "Velitel zásahu, KOPIS rozumí. Planý poplach EPS potvrzen, zaznamenáváme vadné čidlo. Konec."
 		elseif profile.Id == "Garage" and model:GetAttribute("Variant") == "Acetylen" then
@@ -17008,8 +17494,8 @@ function ScenarioService.LoadScenario(scenarioId: Types.ScenarioId, variant: str
 	local container = Instance.new("Folder")
 	container.Name = "ActiveScenario"
 	local windAngle = math.rad(math.random(20, 70))
-	-- U úniku látky, plynu a amoniaku fouká od místa příjezdu (+Z) k nehodě, družstvo tak může přijet s větrem v zádech
-	local along = if scenarioId == "Incident" or scenarioId == "GasPipe" or (scenarioId == "Factory" and variant ~= "FalesnyPoplach") then -1 else 1
+	-- U úniku látky, plynu, amoniaku a chloru fouká od místa příjezdu (+Z) k nehodě, družstvo tak může přijet s větrem v zádech
+	local along = if scenarioId == "Incident" or scenarioId == "GasPipe" or (scenarioId == "Factory" and (variant == "Amoniak" or variant == "Chlor")) then -1 else 1
 	local windDir = Vector3.new(math.cos(windAngle), 0, along * math.sin(windAngle)).Unit
 	container:SetAttribute("WindDirection", windDir)
 	container:SetAttribute("WindSpeed", 4.5)
@@ -17046,6 +17532,7 @@ function ScenarioService.LoadScenario(scenarioId: Types.ScenarioId, variant: str
 	RadioService.Reset()
 	for _, p in ipairs(Players:GetPlayers()) do
 		p:SetAttribute("GasLel", 0)
+		p:SetAttribute("GasUnit", "% DMV")
 	end
 
 	local simState = ReplicatedStorage:FindFirstChild("SimulationState")
@@ -19139,6 +19626,23 @@ function VentilationService.Init()
 		end
 		local fanRunning = ppv and ppv:GetAttribute("FanRunning") == true
 
+		-- BŘ ML P.34 odst. 7f: nasazení PPV při požáru hořlavých prachů rozvíří prach a způsobí výbuch
+		local factory = active:FindFirstChild("ScenarioFactory")
+		if fanRunning and ppv and ppv.PrimaryPart and factory and factory:IsA("Model") and factory.PrimaryPart and factory:GetAttribute("Variant") == "Prach" and factory:GetAttribute("FiresDone") ~= true then
+			if (ppv.PrimaryPart.Position - factory.PrimaryPart.Position).Magnitude < 45 then
+				InstructorService.TriggerRule("DUST_EXPLOSION_PPV")
+				local exp = Instance.new("Explosion")
+				exp.Position = factory.PrimaryPart.Position + Vector3.new(0, 2, 0)
+				exp.BlastRadius = 14
+				exp.BlastPressure = 0
+				exp.DestroyJointRadiusPercent = 0
+				exp.ExplosionType = Enum.ExplosionType.NoCraters
+				exp.Parent = Workspace
+				ppv:SetAttribute("FanRunning", false)
+				fanRunning = false
+			end
+		end
+
 		for _, zone in ipairs(CollectionService:GetTagged("CompartmentZone")) do
 			if not zone:IsA("BasePart") then
 				continue
@@ -19545,26 +20049,30 @@ function BinocularsController.Init()
 			return
 		end
 		local active = Workspace:FindFirstChild("ActiveScenario")
-		local plate = active and active:FindFirstChild("AdrPlate", true)
+		local plate = active and (active:FindFirstChild("AdrPlate", true) or active:FindFirstChild("ChlorinePlacard", true))
 		local cam = Workspace.CurrentCamera
 		if plate and plate:IsA("BasePart") and cam then
+			local isChlorine = plate.Name == "ChlorinePlacard"
 			local toPlate = plate.Position - cam.CFrame.Position
 			local dist = toPlate.Magnitude
 			local aimDot = if dist > 1 then cam.CFrame.LookVector:Dot(toPlate.Unit) else 0
-			local incident = active and active:FindFirstChild("ScenarioIncident")
-			local already = incident ~= nil and incident:GetAttribute("IdentifyDone") == true
+			local already = if isChlorine
+				then (active:FindFirstChild("ScenarioFactory") ~= nil and active:FindFirstChild("ScenarioFactory"):GetAttribute("PlacardSeen") == true)
+				else (active:FindFirstChild("ScenarioIncident") ~= nil and active:FindFirstChild("ScenarioIncident"):GetAttribute("IdentifyDone") == true)
 			if already or spotted then
-				statusLabel.Text = "ADR tabulka přečtena: 80 / 1789 — žíravá kapalina"
-			elseif dist <= MAX_DIST and aimDot > 0.992 then
+				statusLabel.Text = if isChlorine
+					then "Štítek přečten: 265 / 1017 — jedovatý chlor (Cl2)"
+					else "ADR tabulka přečtena: 80 / 1789 — žíravá kapalina"
+			elseif dist <= MAX_DIST and aimDot > (if isChlorine then 0.988 else 0.992) then
 				readAccum += dt
-				statusLabel.Text = string.format("Čtení ADR tabulky… %d %%", math.min(100, math.floor(readAccum / READ_SEC * 100)))
+				statusLabel.Text = string.format(if isChlorine then "Čtení štítku… %d %%" else "Čtení ADR tabulky… %d %%", math.min(100, math.floor(readAccum / READ_SEC * 100)))
 				if readAccum >= READ_SEC then
 					spotted = true
 					Remotes.Get("BinocularsSpot"):FireServer(plate)
 				end
 			else
 				readAccum = math.max(0, readAccum - dt * 0.5)
-				statusLabel.Text = "Zamiřte kříž na oranžovou ADR tabulku"
+				statusLabel.Text = if isChlorine then "Zamiřte kříž na štítek 265 / 1017" else "Zamiřte kříž na oranžovou ADR tabulku"
 			end
 		else
 			statusLabel.Text = "Přiblížení 4×"
@@ -22019,16 +22527,26 @@ function GasDetectorController.Init()
 		if not equipped then
 			return
 		end
+		local rawUnit = player:GetAttribute("GasUnit")
+		local unit = if typeof(rawUnit) == "string" and rawUnit ~= "" then rawUnit else "% DMV"
+		title.Text = "DETEKTOR PLYNŮ (" .. unit .. ")"
 		local lel = player:GetAttribute("GasLel")
 		local n = if typeof(lel) == "number" then math.clamp(math.round(lel), 0, 100) else 0
-		if n >= 20 then
-			value.Text = string.format("%d %% DMV  ALARM!", n)
+		local alarmAt, warnAt = 20, 10
+		if unit == "ppm Cl2" then
+			alarmAt, warnAt = 6, 1
+		elseif unit == "ppm NH3" then
+			alarmAt, warnAt = 50, 25
+		end
+		local dispUnit = if unit == "% DMV" then "%% DMV" else unit
+		if n >= alarmAt then
+			value.Text = string.format("%d %s  ALARM!", n, dispUnit)
 			value.TextColor3 = Theme.Colors.AccentRed
-		elseif n >= 10 then
-			value.Text = string.format("%d %% DMV  POZOR", n)
+		elseif n >= warnAt then
+			value.Text = string.format("%d %s  POZOR", n, dispUnit)
 			value.TextColor3 = Theme.Colors.AccentAmber
 		else
-			value.Text = string.format("%d %% DMV", n)
+			value.Text = string.format("%d %s", n, dispUnit)
 			value.TextColor3 = Theme.Colors.AccentGreen
 		end
 	end)
@@ -23946,6 +24464,34 @@ local FACTORY_AMMONIA_STEPS: { Step } = {
 	{ Attribute = "AllDone", Text = function() return "11. Únik zlikvidován" end },
 }
 
+local FACTORY_CHLORINE_STEPS: { Step } = {
+	{ Attribute = "CasDone", Text = function(s) return string.format("1. CAS ≥ 50 m návětrně: %d m", num(s, "CasDistance")) end },
+	{ Attribute = "SurveyDone", Text = function(s) return string.format("2. Průzkum: štítek + detektor (%d ze 2)", num(s, "SurveyCount")) end },
+	{ Attribute = "ZoneDone", Text = function(s) return string.format("3. Zóna 30 m páskou: %d %%", num(s, "ZonePercent")) end },
+	{ Attribute = "DeconBuilt", Text = function(s)
+		local water = if s:GetAttribute("DeconWater") == true then "voda připojena" else "připojit hadici C"
+		return "4. Dekontaminace předem: " .. water
+	end },
+	{ Attribute = "DrainsDone", Text = function() return "5. Utěsnit kanálovou vpusť rychloucpávkou" end },
+	{ Attribute = "ShelterDone", Text = function() return "6. Varovat osoby (horní patra)" end },
+	{ Attribute = "MaskDone", Text = function() return "7. Do mraku jen s maskou IDP" end },
+	{ Attribute = "LeakStopped", Text = function() return "8. Utěsnit únik chloru (těsnicí klín)" end },
+	{ Attribute = "KnockdownDone", Text = function(s) return string.format("9. Zředit mrak mlhou: %d %%", num(s, "ChlorinePercent")) end },
+	{ Attribute = "DeconDone", Text = function(s) return string.format("10. Oplach po odchodu ze zóny: zbývá %d", num(s, "DeconLeft")) end },
+	{ Attribute = "AllDone", Text = function() return "11. Únik chloru zlikvidován" end },
+}
+
+local FACTORY_DUST_STEPS: { Step } = {
+	{ Attribute = "CasDone", Text = function(s) return string.format("1. CAS aspoň 25 m daleko: %d m", num(s, "CasDistance")) end },
+	{ Attribute = "SurveyDone", Text = function() return "2. Průzkum požáru prachů (ML P.34)" end },
+	{ Attribute = "PowerDone", Text = function() return "3. Vypnout odsávání (CENTRAL STOP)" end },
+	{ Attribute = "MaskDone", Text = function() return "4. Do haly s maskou IDP" end },
+	{ Attribute = "WaterDone", Text = function() return "5. Mlhový proud pod tlakem u haly" end },
+	{ Attribute = "FiresDone", Text = function(s) return string.format("6. Hašení jen mlhou: zbývá ohnisek %d", num(s, "FiresLeft")) end },
+	{ Attribute = "ThermalDone", Text = function() return "7. Kontrola sila termokamerou" end },
+	{ Attribute = "AllDone", Text = function() return "8. Požár prachů zlikvidován" end },
+}
+
 local FACTORY_FALSE_ALARM_STEPS: { Step } = {
 	{ Attribute = "CasDone", Text = function(s) return string.format("1. CAS aspoň 10 m daleko: %d m", num(s, "CasDistance")) end },
 	{ Attribute = "EpsChecked", Text = function() return "2. Zkontrolovat ústřednu EPS" end },
@@ -23962,6 +24508,8 @@ local PANELS: { Panel } = {
 	{ Model = "ScenarioIncident", Title = "ÚNIK NEBEZPEČNÉ LÁTKY", Done = "MÍSTO ZÁSAHU PŘEDÁNO", Steps = INCIDENT_STEPS },
 	{ Model = "ScenarioGasPipe", Title = "ÚNIK PLYNU Z PLYNOVODU", Done = "MÍSTO PŘEDÁNO PLYNÁRNÁM", Steps = GASPIPE_STEPS },
 	{ Model = "ScenarioFactory", Variant = "FalesnyPoplach", Title = "TOVÁRNA: PLANÝ POPLACH EPS", Done = "PLANÝ POPLACH VYŘEŠEN", Steps = FACTORY_FALSE_ALARM_STEPS },
+	{ Model = "ScenarioFactory", Variant = "Chlor", Title = "TOVÁRNA: ÚNIK CHLORU", Done = "ÚNIK CHLORU ZLIKVIDOVÁN", Steps = FACTORY_CHLORINE_STEPS },
+	{ Model = "ScenarioFactory", Variant = "Prach", Title = "TOVÁRNA: HOŘLAVÉ PRACHY", Done = "POŽÁR PRACHŮ ZLIKVIDOVÁN", Steps = FACTORY_DUST_STEPS },
 	{ Model = "ScenarioFactory", Title = "TOVÁRNA: ÚNIK AMONIAKU", Done = "ÚNIK ZLIKVIDOVÁN", Steps = FACTORY_AMMONIA_STEPS },
 	{ Model = "ScenarioCar", Drive = "ICE", Title = "POŽÁR AUTA: BENZIN", Done = "ZÁSAH SPLNĚN", Steps = ICE_STEPS },
 	{ Model = "ScenarioCar", Drive = "LPG", Title = "POŽÁR AUTA: LPG", Done = "ZÁSAH SPLNĚN", Steps = LPG_STEPS },
@@ -25686,7 +26234,8 @@ return SoundController
             <Properties>
               <string name="Name">StartMenuController</string>
               <string name="Source"><![CDATA[--!strict
--- Úvodní menu: vlevo družstvo 1+5, vpravo volba scénáře, dole společné zahájení zásahu.
+-- Úvodní menu: nahoře kompaktní výběr družstva 1+5 (1 řada bez popisů), uprostřed jednotná mřížka scénářů (2 sloupce bez skrolování),
+-- pod ní detail vybraného scénáře a dole tlačítko zahájení.
 -- Stav drží server (RoleAssignments, SimulationState), všichni hráči proto vidí totéž.
 
 local Workspace = game:GetService("Workspace")
@@ -25701,7 +26250,20 @@ local Theme = require(script.Parent.Parent:WaitForChild("UI"):WaitForChild("Them
 
 local StartMenuController = {}
 
-local WIDTH, HEIGHT = 980, 600
+local WIDTH, HEIGHT = 1140, 596
+local CARD_BG = Color3.fromRGB(30, 34, 42)
+local CARD_BG_SEL = Color3.fromRGB(32, 50, 42)
+local CARD_BORDER = Color3.fromRGB(58, 64, 76)
+local PILL_BG = Color3.fromRGB(46, 51, 62)
+
+local ROLE_LABELS: { [string]: string } = {
+	VZ = "Velitel družstva",
+	Strojnik = "Strojník",
+	H1 = "Hasič 1",
+	H2 = "Hasič 2",
+	H3 = "Hasič 3",
+	H4 = "Hasič 4",
+}
 
 local player = Players.LocalPlayer
 local gui: ScreenGui
@@ -25804,6 +26366,7 @@ function StartMenuController.Init()
 	panel.Size = UDim2.fromOffset(WIDTH, HEIGHT)
 	panel.BackgroundColor3 = Theme.Colors.BgDark
 	panel.BackgroundTransparency = 0.04
+	panel.ClipsDescendants = true
 	panel.Parent = gui
 	Theme.Corner(panel, 12)
 	Theme.Stroke(panel, Theme.Colors.AccentRed, 2)
@@ -25818,37 +26381,42 @@ function StartMenuController.Init()
 	end
 	fit()
 	gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit)
-	-- Velikost okna kamera zjistí až po spuštění, někdy později než gui
 	local cam = Workspace.CurrentCamera
 	if cam then
 		cam:GetPropertyChangedSignal("ViewportSize"):Connect(fit)
 	end
 
-	text(panel, "FIRETRAINER", 30, Theme.Colors.TextMain, UDim2.fromOffset(24, 14), UDim2.fromOffset(400, 34), true)
-	text(panel, "Výcvik hasičského družstva 1+5", 16, Theme.Colors.TextMuted, UDim2.fromOffset(24, 46), UDim2.fromOffset(400, 20))
+	-- Horní lišta
+	local header = Instance.new("Frame")
+	header.Size = UDim2.fromOffset(WIDTH, 54)
+	header.BackgroundColor3 = Color3.fromRGB(20, 23, 28)
+	header.BorderSizePixel = 0
+	header.Parent = panel
+	text(header, "FIRETRAINER", 26, Theme.Colors.TextMain, UDim2.fromOffset(27, 11), UDim2.fromOffset(220, 32), true)
+	local sub = text(header, "Výcvik hasičského družstva 1+5 · Bojový řád JPO ČR", 15, Theme.Colors.TextMuted, UDim2.fromOffset(260, 16), UDim2.fromOffset(853, 22))
+	sub.TextXAlignment = Enum.TextXAlignment.Right
 
-	-- Družstvo
-	text(panel, "1. Sestavte družstvo", 18, Theme.Colors.AccentAmber, UDim2.fromOffset(24, 80), UDim2.fromOffset(440, 22), true)
+	-- 1. Družstvo 1+5 (1 kompaktní řada bez popisů)
+	text(panel, "1. DRUŽSTVO 1+5", 15, Theme.Colors.AccentAmber, UDim2.fromOffset(27, 64), UDim2.fromOffset(260, 20), true)
+	local reserve = text(panel, "", 13, Theme.Colors.TextMuted, UDim2.fromOffset(300, 64), UDim2.fromOffset(813, 20))
+	reserve.TextXAlignment = Enum.TextXAlignment.Right
+
 	local slots: { [string]: { Button: TextButton, Name: TextLabel, Stroke: UIStroke } } = {}
 	for i, roleId in ipairs(RoleCatalog.Order) do
 		local info = RoleCatalog.Roles[roleId]
-		local b = button(panel, UDim2.fromOffset(24, 108 + (i - 1) * 62), UDim2.fromOffset(450, 56), Theme.Colors.BgPanel)
+		local b = button(panel, UDim2.fromOffset(27 + (i - 1) * 182, 88), UDim2.fromOffset(172, 46), CARD_BG)
 		b.Name = "Role_" .. roleId
-		local strip = Instance.new("Frame")
-		strip.Size = UDim2.new(0, 5, 1, -12)
-		strip.Position = UDim2.fromOffset(6, 6)
-		strip.BackgroundColor3 = info.Color
-		strip.BorderSizePixel = 0
-		strip.Parent = b
-		text(b, info.Title, 16, Theme.Colors.TextMain, UDim2.fromOffset(20, 5), UDim2.fromOffset(270, 20), true)
-		text(b, info.ShortDesc, 13, Theme.Colors.TextMuted, UDim2.fromOffset(20, 24), UDim2.fromOffset(280, 30))
-		local name = text(b, "", 15, Theme.Colors.TextMain, UDim2.fromOffset(305, 0), UDim2.new(0, 135, 1, 0), true)
-		name.TextXAlignment = Enum.TextXAlignment.Right
+
+		local roleTitle = text(b, ROLE_LABELS[roleId] or info.Title, 14, Theme.Colors.TextMain, UDim2.fromOffset(8, 6), UDim2.new(1, -16, 0, 18), true)
+		roleTitle.TextXAlignment = Enum.TextXAlignment.Center
+		local name = text(b, "", 13, Theme.Colors.TextMuted, UDim2.fromOffset(8, 24), UDim2.new(1, -16, 0, 18))
+		name.TextXAlignment = Enum.TextXAlignment.Center
 		name.TextTruncate = Enum.TextTruncate.AtEnd
+
 		local stroke = Instance.new("UIStroke")
 		stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-		stroke.Thickness = 2
-		stroke.Color = info.Color
+		stroke.Thickness = 1
+		stroke.Color = CARD_BORDER
 		stroke.Parent = b
 		slots[roleId] = { Button = b, Name = name, Stroke = stroke }
 		b.MouseButton1Click:Connect(function()
@@ -25859,84 +26427,89 @@ function StartMenuController.Init()
 			end
 		end)
 	end
-	local reserve = text(panel, "", 14, Theme.Colors.TextMuted, UDim2.fromOffset(24, 484), UDim2.fromOffset(450, 34))
 
-	-- Scénáře (seskupené karty s přepínadlem variant)
-	text(panel, "2. Zvolte scénář", 18, Theme.Colors.AccentAmber, UDim2.fromOffset(506, 80), UDim2.fromOffset(440, 22), true)
+	-- 2. Výběr scénáře (jednotná mřížka 2×4 bez skrolování a bez ořezávání rámečků)
+	text(panel, "2. VÝBĚR SCÉNÁŘE", 15, Theme.Colors.AccentAmber, UDim2.fromOffset(27, 148), UDim2.fromOffset(300, 20), true)
 	type CardEntry = {
 		Group: ScenarioCatalog.ScenarioGroup,
 		Button: TextButton,
 		Stroke: UIStroke,
-		Mark: TextLabel,
-		Desc: TextLabel,
-		Pills: { [string]: { Button: TextButton, Stroke: UIStroke } },
+		Badge: Frame,
+		Pills: { [string]: TextButton },
 	}
 	local cards: { CardEntry } = {}
 	local groups = ScenarioCatalog.Groups()
-	local pitch = 82
-	local scroller = Instance.new("ScrollingFrame")
-	scroller.Name = "ScenarioList"
-	scroller.Position = UDim2.fromOffset(506, 108)
-	scroller.Size = UDim2.fromOffset(456, 412)
-	scroller.BackgroundTransparency = 1
-	scroller.BorderSizePixel = 0
-	scroller.CanvasSize = UDim2.new(0, 0, 0, #groups * pitch)
-	scroller.ScrollBarThickness = 6
-	scroller.ScrollBarImageColor3 = Theme.Colors.TextMuted
-	scroller.ScrollingDirection = Enum.ScrollingDirection.Y
-	scroller.Parent = panel
+	local grid = Instance.new("Frame")
+	grid.Name = "ScenarioList"
+	grid.Position = UDim2.fromOffset(23, 172)
+	grid.Size = UDim2.fromOffset(1094, 336)
+	grid.BackgroundTransparency = 1
+	grid.Parent = panel
+
 	for i, group in ipairs(groups) do
 		local hasVariants = #group.Variants > 1
-		local b = button(scroller, UDim2.fromOffset(0, (i - 1) * pitch), UDim2.fromOffset(444, pitch - 8), Theme.Colors.BgPanel)
+		local col = (i - 1) % 2
+		local row = math.floor((i - 1) / 2)
+		local b = button(grid, UDim2.fromOffset(4 + col * 550, 4 + row * 82), UDim2.fromOffset(536, 74), CARD_BG)
 		if not hasVariants then
 			local single = group.Variants[1]
 			b.Name = "Scenario_" .. single.Id .. "_" .. single.Variant
 		else
 			b.Name = "Group_" .. group.Id
 		end
+
 		local strip = Instance.new("Frame")
-		strip.Size = UDim2.new(0, 5, 1, -12)
-		strip.Position = UDim2.fromOffset(6, 6)
+		strip.Size = UDim2.new(0, 5, 1, -16)
+		strip.Position = UDim2.fromOffset(8, 8)
 		strip.BackgroundColor3 = group.Color
 		strip.BorderSizePixel = 0
 		strip.Parent = b
-		text(b, group.Title, 17, Theme.Colors.TextMain, UDim2.fromOffset(20, 4), UDim2.fromOffset(330, 22), true)
-		local desc = text(b, group.Variants[1].Desc, 13, Theme.Colors.TextMuted, UDim2.fromOffset(20, 24), UDim2.fromOffset(365, if hasVariants then 20 else 36))
-		local mark = text(b, "VYBRÁNO", 12, Theme.Colors.AccentGreen, UDim2.fromOffset(370, 4), UDim2.fromOffset(70, 18), true)
-		mark.TextXAlignment = Enum.TextXAlignment.Right
+
+		text(b, group.Title, 17, Theme.Colors.TextMain, UDim2.fromOffset(22, 8), UDim2.fromOffset(390, 24), true)
+
+		local badge = Instance.new("Frame")
+		badge.AnchorPoint = Vector2.new(1, 0)
+		badge.Position = UDim2.new(1, -12, 0, 10)
+		badge.Size = UDim2.fromOffset(80, 22)
+		badge.BackgroundColor3 = Theme.Colors.AccentGreen
+		badge.BorderSizePixel = 0
+		badge.Visible = false
+		badge.Parent = b
+		Theme.Corner(badge, 5)
+		local badgeText = text(badge, "VYBRÁNO", 12, Color3.new(1, 1, 1), UDim2.fromOffset(0, 0), UDim2.fromScale(1, 1), true)
+		badgeText.TextXAlignment = Enum.TextXAlignment.Center
+
 		local stroke = Instance.new("UIStroke")
 		stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-		stroke.Thickness = 2
-		stroke.Color = Theme.Colors.AccentGreen
+		stroke.Thickness = 1
+		stroke.Color = CARD_BORDER
 		stroke.Parent = b
 
-		local pills: { [string]: { Button: TextButton, Stroke: UIStroke } } = {}
+		local pills: { [string]: TextButton } = {}
 		if hasVariants then
-			local x = 20
+			local x = 22
 			for _, info in ipairs(group.Variants) do
 				local label = info.VariantLabel or info.Variant
-				local w = math.max(76, #label * 9 + 22)
-				local pill = button(b, UDim2.fromOffset(x, pitch - 34), UDim2.fromOffset(w, 22), Theme.Colors.BgButton)
+				local w = math.max(84, #label * 9 + 24)
+				local pill = button(b, UDim2.fromOffset(x, 38), UDim2.fromOffset(w, 26), PILL_BG)
 				pill.Name = "Scenario_" .. info.Id .. "_" .. info.Variant
 				pill.Font = Enum.Font.SourceSansBold
 				pill.TextSize = 13
 				pill.TextColor3 = Theme.Colors.TextMain
 				pill.Text = label
-				local pStroke = Instance.new("UIStroke")
-				pStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-				pStroke.Thickness = 1.5
-				pStroke.Color = Theme.Colors.AccentGreen
-				pStroke.Enabled = false
-				pStroke.Parent = pill
-				pills[info.Variant] = { Button = pill, Stroke = pStroke }
+				pills[info.Variant] = pill
 				pill.MouseButton1Click:Connect(function()
 					action:FireServer("Pick", info.Id, info.Variant)
 				end)
 				x += w + 8
 			end
+		else
+			local single = text(b, group.Variants[1].Desc, 13, Theme.Colors.TextMuted, UDim2.fromOffset(22, 40), UDim2.fromOffset(500, 22))
+			single.TextWrapped = false
+			single.TextTruncate = Enum.TextTruncate.AtEnd
 		end
 
-		table.insert(cards, { Group = group, Button = b, Stroke = stroke, Mark = mark, Desc = desc, Pills = pills })
+		table.insert(cards, { Group = group, Button = b, Stroke = stroke, Badge = badge, Pills = pills })
 		b.MouseButton1Click:Connect(function()
 			local pickedId = simState:GetAttribute("PickedId")
 			local pickedVar = simState:GetAttribute("PickedVariant")
@@ -25953,14 +26526,21 @@ function StartMenuController.Init()
 		end)
 	end
 
-	-- Zahájení
-	local hint = text(panel, "", 15, Theme.Colors.TextMuted, UDim2.fromOffset(24, 528), UDim2.fromOffset(450, 52))
-	local backBtn = button(panel, UDim2.fromOffset(506, 530), UDim2.fromOffset(170, 48), Theme.Colors.BgButton)
+	-- Oddělovač a spodní lišta
+	local divider = Instance.new("Frame")
+	divider.Position = UDim2.fromOffset(27, 518)
+	divider.Size = UDim2.fromOffset(WIDTH - 54, 1)
+	divider.BackgroundColor3 = CARD_BORDER
+	divider.BorderSizePixel = 0
+	divider.Parent = panel
+
+	local hint = text(panel, "", 14, Theme.Colors.TextMuted, UDim2.fromOffset(27, 526), UDim2.fromOffset(620, 48))
+	local backBtn = button(panel, UDim2.fromOffset(668, 528), UDim2.fromOffset(174, 46), Theme.Colors.BgButton)
 	backBtn.Name = "Back"
 	backBtn.Font = Enum.Font.SourceSansBold
 	backBtn.TextSize = 16
 	backBtn.TextColor3 = Theme.Colors.TextMain
-	local startBtn = button(panel, UDim2.fromOffset(690, 530), UDim2.fromOffset(266, 48), Theme.Colors.AccentRed)
+	local startBtn = button(panel, UDim2.fromOffset(854, 528), UDim2.fromOffset(259, 46), Theme.Colors.AccentRed)
 	startBtn.Name = "Start"
 	startBtn.Font = Enum.Font.SourceSansBold
 	startBtn.TextSize = 19
@@ -25978,10 +26558,14 @@ function StartMenuController.Init()
 		for _, roleId in ipairs(RoleCatalog.Order) do
 			local slot = slots[roleId]
 			local holder = (roles:GetAttribute(roleId) or "") :: string
-			slot.Stroke.Enabled = holder == player.Name
-			slot.Button.AutoButtonColor = holder == "" or holder == player.Name
-			slot.Name.Text = if holder == "" then "volné" elseif holder == player.Name then "VY" else displayName(holder)
-			slot.Name.TextColor3 = if holder == "" then Theme.Colors.TextMuted else Theme.Colors.TextMain
+			local isMe = holder == player.Name
+			slot.Button.BackgroundColor3 = if isMe then Color3.fromRGB(32, 54, 42) else CARD_BG
+			slot.Stroke.Thickness = if isMe then 2 else 1
+			slot.Stroke.Color = if isMe then Theme.Colors.AccentGreen else CARD_BORDER
+			slot.Button.AutoButtonColor = holder == "" or isMe
+			slot.Name.Text = if holder == "" then "volné" elseif isMe then "VY" else displayName(holder)
+			slot.Name.TextColor3 = if isMe then Theme.Colors.AccentGreen elseif holder == "" then Theme.Colors.TextMuted else Theme.Colors.TextMain
+			slot.Name.Font = if isMe then Enum.Font.SourceSansBold else Enum.Font.SourceSans
 		end
 		local free = {}
 		for _, p in ipairs(Players:GetPlayers()) do
@@ -25993,26 +26577,19 @@ function StartMenuController.Init()
 
 		local pickedId = simState:GetAttribute("PickedId")
 		local pickedVar = simState:GetAttribute("PickedVariant")
+
 		for _, card in ipairs(cards) do
 			local groupPicked = card.Group.Id == pickedId
-			card.Stroke.Enabled = groupPicked
-			card.Mark.Visible = groupPicked
+			card.Button.BackgroundColor3 = if groupPicked then CARD_BG_SEL else CARD_BG
+			card.Stroke.Thickness = if groupPicked then 2 else 1
+			card.Stroke.Color = if groupPicked then Theme.Colors.AccentGreen else CARD_BORDER
+			card.Badge.Visible = groupPicked
 			card.Button.AutoButtonColor = canCommand
-			local activeInfo = card.Group.Variants[1]
-			if groupPicked then
-				for _, info in ipairs(card.Group.Variants) do
-					if info.Variant == pickedVar then
-						activeInfo = info
-						break
-					end
-				end
-			end
-			card.Desc.Text = activeInfo.Desc
 			for variantId, pill in pairs(card.Pills) do
 				local sel = groupPicked and variantId == pickedVar
-				pill.Stroke.Enabled = sel
-				pill.Button.BackgroundColor3 = if sel then Color3.fromRGB(36, 98, 56) else Theme.Colors.BgButton
-				pill.Button.AutoButtonColor = canCommand
+				pill.BackgroundColor3 = if sel then Theme.Colors.AccentGreen else PILL_BG
+				pill.TextColor3 = if sel then Color3.new(1, 1, 1) else Theme.Colors.TextMuted
+				pill.AutoButtonColor = canCommand
 			end
 		end
 
@@ -26023,7 +26600,7 @@ function StartMenuController.Init()
 		backBtn.Visible = running
 		backBtn.Text = if mine then "Zpět do zásahu" else "Připojit se"
 		hint.Text = if not canCommand
-			then string.format("Scénář volí a zásah zahajuje velitel: %s. Klikněte na funkci, kterou chcete v družstvu mít.", displayName(commander))
+			then string.format("Scénář volí a zásah zahajuje velitel: %s. Klikněte na svou funkci v družstvu.", displayName(commander))
 			elseif running then "Zásah běží. Spuštěním znovu se scéna obnoví a celé družstvo nastoupí od začátku."
 			else "Klikněte na svou funkci. Kdo si žádnou nevybere, dostane při zahájení první volnou."
 	end

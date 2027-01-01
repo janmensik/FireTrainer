@@ -737,10 +737,10 @@ function ProceduralBuilder.BuildGasPipeScenario(container: Instance): Model
 	return GasPipeBuilder.Build(container, CFrame.new(26, 0, -40))
 end
 
--- Scénář G: průmyslový komplex (továrna) — únik amoniaku (ML L.15) nebo planý poplach EPS
+-- Scénář G: průmyslový komplex (továrna) — únik amoniaku (ML L.15), chloru (ML L.16), hořlavých prachů (ML P.34) nebo planý poplach EPS
 function ProceduralBuilder.BuildFactoryScenario(container: Instance, variant: string?): Model
 	ProceduralBuilder.BuildEnvironment(container)
-	return FactoryBuilder.Build(container, CFrame.new(38, 0, -36), variant)
+	return FactoryBuilder.Build(container, CFrame.new(38, 0, -36), variant, addFireNode)
 end
 
 return ProceduralBuilder

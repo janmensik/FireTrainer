@@ -392,6 +392,34 @@ local FACTORY_AMMONIA_STEPS: { Step } = {
 	{ Attribute = "AllDone", Text = function() return "11. Únik zlikvidován" end },
 }
 
+local FACTORY_CHLORINE_STEPS: { Step } = {
+	{ Attribute = "CasDone", Text = function(s) return string.format("1. CAS ≥ 50 m návětrně: %d m", num(s, "CasDistance")) end },
+	{ Attribute = "SurveyDone", Text = function(s) return string.format("2. Průzkum: štítek + detektor (%d ze 2)", num(s, "SurveyCount")) end },
+	{ Attribute = "ZoneDone", Text = function(s) return string.format("3. Zóna 30 m páskou: %d %%", num(s, "ZonePercent")) end },
+	{ Attribute = "DeconBuilt", Text = function(s)
+		local water = if s:GetAttribute("DeconWater") == true then "voda připojena" else "připojit hadici C"
+		return "4. Dekontaminace předem: " .. water
+	end },
+	{ Attribute = "DrainsDone", Text = function() return "5. Utěsnit kanálovou vpusť rychloucpávkou" end },
+	{ Attribute = "ShelterDone", Text = function() return "6. Varovat osoby (horní patra)" end },
+	{ Attribute = "MaskDone", Text = function() return "7. Do mraku jen s maskou IDP" end },
+	{ Attribute = "LeakStopped", Text = function() return "8. Utěsnit únik chloru (těsnicí klín)" end },
+	{ Attribute = "KnockdownDone", Text = function(s) return string.format("9. Zředit mrak mlhou: %d %%", num(s, "ChlorinePercent")) end },
+	{ Attribute = "DeconDone", Text = function(s) return string.format("10. Oplach po odchodu ze zóny: zbývá %d", num(s, "DeconLeft")) end },
+	{ Attribute = "AllDone", Text = function() return "11. Únik chloru zlikvidován" end },
+}
+
+local FACTORY_DUST_STEPS: { Step } = {
+	{ Attribute = "CasDone", Text = function(s) return string.format("1. CAS aspoň 25 m daleko: %d m", num(s, "CasDistance")) end },
+	{ Attribute = "SurveyDone", Text = function() return "2. Průzkum požáru prachů (ML P.34)" end },
+	{ Attribute = "PowerDone", Text = function() return "3. Vypnout odsávání (CENTRAL STOP)" end },
+	{ Attribute = "MaskDone", Text = function() return "4. Do haly s maskou IDP" end },
+	{ Attribute = "WaterDone", Text = function() return "5. Mlhový proud pod tlakem u haly" end },
+	{ Attribute = "FiresDone", Text = function(s) return string.format("6. Hašení jen mlhou: zbývá ohnisek %d", num(s, "FiresLeft")) end },
+	{ Attribute = "ThermalDone", Text = function() return "7. Kontrola sila termokamerou" end },
+	{ Attribute = "AllDone", Text = function() return "8. Požár prachů zlikvidován" end },
+}
+
 local FACTORY_FALSE_ALARM_STEPS: { Step } = {
 	{ Attribute = "CasDone", Text = function(s) return string.format("1. CAS aspoň 10 m daleko: %d m", num(s, "CasDistance")) end },
 	{ Attribute = "EpsChecked", Text = function() return "2. Zkontrolovat ústřednu EPS" end },
@@ -408,6 +436,8 @@ local PANELS: { Panel } = {
 	{ Model = "ScenarioIncident", Title = "ÚNIK NEBEZPEČNÉ LÁTKY", Done = "MÍSTO ZÁSAHU PŘEDÁNO", Steps = INCIDENT_STEPS },
 	{ Model = "ScenarioGasPipe", Title = "ÚNIK PLYNU Z PLYNOVODU", Done = "MÍSTO PŘEDÁNO PLYNÁRNÁM", Steps = GASPIPE_STEPS },
 	{ Model = "ScenarioFactory", Variant = "FalesnyPoplach", Title = "TOVÁRNA: PLANÝ POPLACH EPS", Done = "PLANÝ POPLACH VYŘEŠEN", Steps = FACTORY_FALSE_ALARM_STEPS },
+	{ Model = "ScenarioFactory", Variant = "Chlor", Title = "TOVÁRNA: ÚNIK CHLORU", Done = "ÚNIK CHLORU ZLIKVIDOVÁN", Steps = FACTORY_CHLORINE_STEPS },
+	{ Model = "ScenarioFactory", Variant = "Prach", Title = "TOVÁRNA: HOŘLAVÉ PRACHY", Done = "POŽÁR PRACHŮ ZLIKVIDOVÁN", Steps = FACTORY_DUST_STEPS },
 	{ Model = "ScenarioFactory", Title = "TOVÁRNA: ÚNIK AMONIAKU", Done = "ÚNIK ZLIKVIDOVÁN", Steps = FACTORY_AMMONIA_STEPS },
 	{ Model = "ScenarioCar", Drive = "ICE", Title = "POŽÁR AUTA: BENZIN", Done = "ZÁSAH SPLNĚN", Steps = ICE_STEPS },
 	{ Model = "ScenarioCar", Drive = "LPG", Title = "POŽÁR AUTA: LPG", Done = "ZÁSAH SPLNĚN", Steps = LPG_STEPS },

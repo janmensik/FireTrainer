@@ -56,16 +56,26 @@ function GasDetectorController.Init()
 		if not equipped then
 			return
 		end
+		local rawUnit = player:GetAttribute("GasUnit")
+		local unit = if typeof(rawUnit) == "string" and rawUnit ~= "" then rawUnit else "% DMV"
+		title.Text = "DETEKTOR PLYNŮ (" .. unit .. ")"
 		local lel = player:GetAttribute("GasLel")
 		local n = if typeof(lel) == "number" then math.clamp(math.round(lel), 0, 100) else 0
-		if n >= 20 then
-			value.Text = string.format("%d %% DMV  ALARM!", n)
+		local alarmAt, warnAt = 20, 10
+		if unit == "ppm Cl2" then
+			alarmAt, warnAt = 6, 1
+		elseif unit == "ppm NH3" then
+			alarmAt, warnAt = 50, 25
+		end
+		local dispUnit = if unit == "% DMV" then "%% DMV" else unit
+		if n >= alarmAt then
+			value.Text = string.format("%d %s  ALARM!", n, dispUnit)
 			value.TextColor3 = Theme.Colors.AccentRed
-		elseif n >= 10 then
-			value.Text = string.format("%d %% DMV  POZOR", n)
+		elseif n >= warnAt then
+			value.Text = string.format("%d %s  POZOR", n, dispUnit)
 			value.TextColor3 = Theme.Colors.AccentAmber
 		else
-			value.Text = string.format("%d %% DMV", n)
+			value.Text = string.format("%d %s", n, dispUnit)
 			value.TextColor3 = Theme.Colors.AccentGreen
 		end
 	end)

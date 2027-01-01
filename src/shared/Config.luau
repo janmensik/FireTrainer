@@ -257,12 +257,16 @@ Config.GasPipe = {
 	LEL_RADIUS = 32.0, -- m, dosah měřitelné koncentrace % DMV
 }
 
--- Průmyslový komplex (továrna): únik amoniaku (ML L.15) a planý poplach EPS
+-- Průmyslový komplex (továrna): únik amoniaku (ML L.15), chloru (ML L.16), hořlavých prachů (ML P.34) a planý poplach EPS
 Config.Factory = {
 	CAS_DISTANCE = 50.0, -- m
 	ZONE_RADIUS = 20.0, -- m, nebezpečná zóna při úniku amoniaku
 	AMMONIA_RADIUS = 22.0, -- m, dosah čpavkového mraku
 	AMMONIA_DAMAGE = 7.0, -- poškození/s bez masky IDP v mraku
+	CHLORINE_ZONE_RADIUS = 30.0, -- m, předběžná nebezpečná zóna chloru (ML L.16)
+	CHLORINE_RADIUS = 26.0, -- m, dosah chlorového mraku (těžší než vzduch)
+	CHLORINE_DAMAGE = 9.0, -- poškození/s bez masky IDP v mraku chloru
+	DUST_CAS_DISTANCE = 25.0, -- m, odstup CAS u požáru hořlavých prachů (ML P.34)
 }
 
 -- Požár trafostanice a spadlý vodič vn 22 kV (BŘ ML N.14). Vzdálenosti v metrech, časy jsou zkrácené

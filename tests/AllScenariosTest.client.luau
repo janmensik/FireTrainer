@@ -139,7 +139,7 @@ local function run()
 				table.insert(missing, info.Id .. "_" .. info.Variant)
 			end
 		end
-		check("menu: vsech 13 variant ma tlacitko", #missing == 0, table.concat(missing, ", "))
+		check("menu: vsech 15 variant ma tlacitko", #missing == 0, table.concat(missing, ", "))
 
 		local radioGui = player.PlayerGui:WaitForChild("RadioGui")
 		check("radio: Displej je ScrollingFrame", radioGui:FindFirstChild("Displej", true) ~= nil and radioGui:FindFirstChild("Displej", true):IsA("ScrollingFrame"))
@@ -499,6 +499,112 @@ local function run()
 		local profile = RadioCatalog.Current()
 		local steps = RadioCatalog.Steps(profile)
 		check("EPS: text predani ve vysilacce", steps[3] ~= nil and steps[3].Text == "Předání uživateli objektu (58)", steps[3] and steps[3].Text or "nil")
+	end)
+
+	-- 15. Factory / Chlor (ML L.16)
+	runSection("FACTORY CHLOR", function()
+		local ok, fac = loadScenario("Factory", "Chlor", "ScenarioFactory")
+		check("chlor: nacten s ChlorineDrum, ChlorinePool, ChlorineCloud, AdminDoor a WindPole", ok and fac ~= nil and fac:FindFirstChild("ChlorineDrum") ~= nil and fac:FindFirstChild("ChlorinePool") ~= nil and fac:FindFirstChild("ChlorineCloud") ~= nil and fac:FindFirstChild("AdminDoor") ~= nil and fac:FindFirstChild("WindPole") ~= nil)
+		if not fac then return end
+		secureCas(CFrame.new(4, 0, 130), true)
+		check("chlor: CasUpwind a CasDone", waitFor(2, function() return fac:GetAttribute("CasUpwind") == true and fac:GetAttribute("CasDone") == true end))
+		local pool = fac:FindFirstChild("ChlorinePool")
+		if pool then
+			local from = pool.Position + Vector3.new(-6, 4, 0)
+			stream:InvokeServer(from, (pool.Position - from).Unit, "Fog", 0.5)
+			check("chlor: voda na louzi vyvola CHLORINE_WATER_POOL", rule("CHLORINE_WATER_POOL"))
+		end
+		local cloud = fac:FindFirstChild("ChlorineCloud")
+		if cloud then
+			local from = cloud.Position + Vector3.new(-10, 0, 0)
+			stream:InvokeServer(from, (cloud.Position - from).Unit, "Fog", 0.5)
+			check("chlor: mlha bez ucpane vpusti vyvola CHLORINE_DRAIN_POLLUTION", rule("CHLORINE_DRAIN_POLLUTION"))
+		end
+		local drain = fac:FindFirstChild("Drain1")
+		if drain then
+			srv:InvokeServer("hold", "Ucpavka") task.wait(0.2)
+			tp(drain.Position.X, drain.Position.Z)
+			press(drain:FindFirstChildOfClass("ProximityPrompt"))
+			check("chlor: DrainsDone s 1 ucpavkou", waitFor(2, function() return fac:GetAttribute("DrainsDone") == true end))
+		end
+		local admin = fac:FindFirstChild("AdminDoor")
+		if admin then
+			tp(admin.Position.X - 3, admin.Position.Z)
+			press(admin:FindFirstChildOfClass("ProximityPrompt"))
+			check("chlor: ShelterDone (horni patra)", waitFor(2, function() return fac:GetAttribute("ShelterDone") == true end))
+		end
+		local leak = fac:FindFirstChild("ChlorineLeak")
+		if leak then
+			srv:InvokeServer("hold", "TesniciKlin") task.wait(0.2)
+			tp(leak.Position.X - 3, leak.Position.Z)
+			press(leak:FindFirstChildOfClass("ProximityPrompt"))
+			check("chlor: LeakStopped tesnicim klinem", waitFor(2, function() return fac:GetAttribute("LeakStopped") == true end))
+		end
+		if cloud then
+			check("chlor: SurveyDone neni splneno pred stitkem a detektorem", fac:GetAttribute("SurveyDone") ~= true)
+			local placard = fac:FindFirstChild("ChlorinePlacard")
+			if placard then remotes.BinocularsSpot:FireServer(placard) end
+			check("chlor: PlacardSeen dalekohledem (SurveyDone jeste false)", waitFor(2, function() return fac:GetAttribute("PlacardSeen") == true end) and fac:GetAttribute("SurveyDone") ~= true)
+			srv:InvokeServer("hold", "DetektorPlynu")
+			setScba(true)
+			tp(cloud.Position.X - 6, cloud.Position.Z) task.wait(0.8)
+			check("chlor: detektor ppm Cl2 + GasMeasured + SurveyDone + MaskDone", player:GetAttribute("GasUnit") == "ppm Cl2" and (player:GetAttribute("GasLel") or 0) > 0 and fac:GetAttribute("GasMeasured") == true and fac:GetAttribute("SurveyDone") == true and fac:GetAttribute("MaskDone") == true)
+			set(cloud, "Concentration", 0)
+			check("chlor: KnockdownDone", waitFor(2, function() return fac:GetAttribute("KnockdownDone") == true end))
+		end
+		report("Status", "02")
+		report("Survey", "Chlorine", false)
+		report("Status", "03")
+		report("Status", "04")
+		check("chlor: radio 02 -> Survey -> 03 -> 04 funguje", heard("Reported_02") and heard("Reported_Survey") and heard("Reported_03") and heard("Reported_04"))
+		local center = fac.PrimaryPart.Position
+		local deconAt = center + Vector3.new(0, 0, 92)
+		srv:InvokeServer("hold", "Dekontaminace") task.wait(0.2)
+		tp(deconAt.X, deconAt.Z)
+		remotes.PlaceEquipment:FireServer("Dekontaminace", CFrame.new(deconAt.X, 0, deconAt.Z))
+		check("chlor: DeconBuilt (30 m)", waitFor(2, function() return fac:GetAttribute("DeconBuilt") == true end))
+		local decon = fac:FindFirstChild("DeconStation")
+		local basin = decon and decon.PrimaryPart and decon.PrimaryPart:FindFirstChildOfClass("ProximityPrompt")
+		if basin then
+			set(fac, "DeconWaterForce", true) task.wait(0.35)
+			tp(deconAt.X, deconAt.Z)
+			press(basin)
+			check("chlor: DeconDone s vodou", waitFor(2, function() return fac:GetAttribute("DeconDone") == true end))
+		end
+	end)
+
+	-- 16. Factory / Prach (ML P.34)
+	runSection("FACTORY PRACH", function()
+		local ok, fac = loadScenario("Factory", "Prach", "ScenarioFactory")
+		check("prach: nacten s DustSilo a ohnisky DustFire", ok and fac ~= nil and fac:FindFirstChild("DustSilo") ~= nil and fac:FindFirstChild("DustFloorFire") ~= nil and fac:FindFirstChild("DustDuctFire") ~= nil and fac:FindFirstChild("DustSiloFire") ~= nil)
+		if not fac then return end
+		secureCas(CFrame.new(4, 0, 50), true)
+		check("prach: CasDone >= 25 m", waitFor(2, function() return fac:GetAttribute("CasDone") == true end))
+		local cbtn = fac:FindFirstChild("CentralStopBtn")
+		if cbtn then tp(cbtn.Position.X - 3, cbtn.Position.Z) press(cbtn:FindFirstChildOfClass("ProximityPrompt")) end
+		check("prach: PowerDone (CENTRAL STOP)", waitFor(2, function() return fac:GetAttribute("PowerDone") == true end))
+		local floorFire = fac:FindFirstChild("DustFloorFire")
+		if floorFire then
+			local from = floorFire.Position + Vector3.new(-6, 2, 0)
+			stream:InvokeServer(from, (floorFire.Position - from).Unit, "Compact", 0.5)
+			check("prach: kompaktni proud vyvola DUST_EXPLOSION_STREAM", rule("DUST_EXPLOSION_STREAM"))
+			local h0 = floorFire:GetAttribute("Heat") or 0
+			stream:InvokeServer(from, (floorFire.Position - from).Unit, "Fog", 1.5)
+			check("prach: mlha bezpecne srazi teplotu ohniska", (floorFire:GetAttribute("Heat") or 999) < h0, string.format("%.1f -> %.1f", h0, floorFire:GetAttribute("Heat") or 0))
+		end
+		extinguishAll(fac)
+		check("prach: FiresDone po uhaseni vsech 3 ohnisek", waitFor(2, function() return fac:GetAttribute("FiresDone") == true end))
+		local silo = fac:FindFirstChild("DustSilo")
+		if silo then
+			srv:InvokeServer("hold", "Termokamera") task.wait(0.2)
+			tp(silo.Position.X - 6, silo.Position.Z)
+			check("prach: ThermalDone termokamerou u sila", waitFor(2, function() return fac:GetAttribute("ThermalDone") == true end))
+		end
+		report("Status", "02")
+		report("Survey", "DustFire", false)
+		report("Status", "03")
+		report("Status", "04")
+		check("prach: radio 02 -> Survey -> 03 -> 04 funguje", heard("Reported_02") and heard("Reported_Survey") and heard("Reported_03") and heard("Reported_04"))
 	end)
 
 	log(string.format("SOUHRN: %d / %d OK (%d FAIL)", passed, passed + failed, failed))
